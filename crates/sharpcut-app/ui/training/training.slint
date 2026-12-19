@@ -1,0 +1,906 @@
+import { Icons } from "../icons.slint";
+import { AppState } from "../state.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Icon } from "../controls/icon.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ListRow } from "../controls/list-row.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { Slider } from "../controls/slider.slint";
+import { TabBar } from "../controls/tab-bar.slint";
+import { TextField } from "../controls/text-field.slint";
+import { ModeSwitch, ViewsState } from "../controls/mode-switch.slint";
+
+// Fractions of the picture.
+export struct TrainBox {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    label: string,
+}
+
+export struct TrainPart {
+    name: string,
+    download: string,
+    disk: string,
+}
+
+export global TrainingState {
+    in property <bool> shown;
+    // 0 label, 1 setup, 2 train.
+    in-out property <int> tab;
+
+    in property <string> dataset;
+    in property <[string]> classes;
+    in-out property <int> class-index;
+    in property <string> video;
+    in property <string> video-time;
+    in-out property <float> video-position;
+    in property <image> picture;
+    in property <int> picture-width;
+    in property <int> picture-height;
+    // The picture is the video at the slider, not a saved frame.
+    in property <bool> previewing;
+    in property <int> frame-index: -1;
+    in property <int> frame-count;
+    in property <[TrainBox]> boxes;
+    // 0 none, 1 dataset unreadable, 2 bad class name, 3 video unreadable, 4 not saved.
+    in property <int> error;
+    in property <bool> reading;
+
+    callback open();
+    callback close();
+    callback pick-dataset();
+    callback pick-video();
+    callback seek(float);
+    callback step-video(int);
+    callback add-frame();
+    callback add-spread();
+    callback show-frame(int);
+    callback remove-frame();
+    // Corners of a drag, as fractions of the picture.
+    callback draw-box(float, float, float, float);
+    callback remove-box(int);
+    callback add-class(string);
+    callback remove-class();
+
+    in property <[TrainPart]> parts;
+    in property <string> download-total;
+    in property <string> disk-total;
+    in property <string> location;
+    in property <bool> supported: true;
+    in property <bool> old-macos;
+    in property <bool> installed;
+    in property <bool> has-weights;
+    in property <bool> cuda;
+    in-out property <bool> with-weights;
+    in property <bool> setting-up;
+    // 0 uv, 1 Python, 2 packages, 3 YOLOX, 4 weights.
+    in property <int> setup-step;
+    in property <string> setup-bytes;
+    // 0 none, 1 download, 2 checksum, 3 tool, 4 disk.
+    in property <int> setup-error;
+    in property <string> setup-detail;
+
+    callback weights-changed();
+    callback install();
+    callback cancel-setup();
+    callback remove-env();
+    callback reinstall();
+    // The action awaiting confirmation: 1 reinstall, 2 uninstall.
+    in-out property <int> asked;
+
+    in-out property <string> name;
+    in-out property <string> version;
+    in-out property <int> size;
+    in-out property <string> epochs;
+    in-out property <string> batch;
+    in-out property <bool> pretrained;
+    // The simple view's stand-in for size, epochs and batch: fast, balanced, best.
+    in-out property <int> quality: 1;
+    // AP50 in percent.
+    in property <int> accuracy;
+    // 0 ready, 1 no environment, 2 no dataset, 3 no classes, 4 no boxes.
+    in property <int> blocked;
+    // 0 idle, 1 running, 2 done, 3 failed, 4 cancelled.
+    in property <int> run-state;
+    // Of the running one.
+    in property <bool> paused;
+    in property <int> epoch;
+    in property <int> epoch-count;
+    in property <float> progress;
+    in property <string> loss;
+    in property <string> device;
+    in property <string> ap50;
+    in property <bool> heldout;
+    in property <bool> exporting;
+    in property <string> message;
+    in property <string> model-folder;
+    // Into the model manager: 0 done, 1 one like it is there, 2 failed.
+    in property <int> import;
+
+    callback start();
+    callback cancel-training();
+    callback show-model();
+
+    in property <bool> quit-question;
+    callback quit-confirmed();
+    callback quit-dismissed();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-primary;
+    font-size: Theme.fs-md;
+    wrap: TextWrap.word-wrap;
+}
+
+// Secondary information and column headings.
+component Hint inherits Note {
+    color: Theme.text-secondary;
+}
+
+component Problem inherits Note {
+    color: Theme.danger;
+}
+
+component Picture inherits Rectangle {
+    property <float> ratio: TrainingState.picture-height > 0 ? TrainingState.picture-width / TrainingState.picture-height : 16 / 9;
+    property <length> shown-width: min(self.width, self.height * ratio);
+    property <length> shown-height: shown-width / ratio;
+    background: Theme.bg-1;
+
+    canvas := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.shown-width;
+        height: root.shown-height;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: TrainingState.picture;
+            image-fit: ImageFit.fill;
+        }
+
+        drag := TouchArea {
+            enabled: !TrainingState.previewing && TrainingState.frame-index >= 0 && TrainingState.class-index >= 0;
+            mouse-cursor: self.enabled ? MouseCursor.crosshair : MouseCursor.default;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                    TrainingState.draw-box(self.pressed-x / self.width, self.pressed-y / self.height, self.mouse-x / self.width, self.mouse-y / self.height);
+                }
+            }
+        }
+
+        if drag.pressed: Rectangle {
+            x: min(drag.pressed-x, drag.mouse-x);
+            y: min(drag.pressed-y, drag.mouse-y);
+            width: abs(drag.mouse-x - drag.pressed-x);
+            height: abs(drag.mouse-y - drag.pressed-y);
+            border-width: 1px;
+            border-color: Theme.accent;
+        }
+
+        for box[i] in TrainingState.boxes: Rectangle {
+            x: box.x * canvas.width;
+            y: box.y * canvas.height;
+            width: box.w * canvas.width;
+            height: box.h * canvas.height;
+            border-width: 2px;
+            border-color: Theme.accent;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: tag.preferred-width + 8px;
+                height: tag.preferred-height + 2px;
+                background: Theme.accent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: @tr("Remove box {}", box.label);
+                accessible-action-default => {
+                    TrainingState.remove-box(i);
+                }
+
+                tag := Text {
+                    accessible-role: AccessibleRole.none;
+                    text: box.label + " ×";
+                    color: Theme.on-accent;
+                    font-size: Theme.fs-xs;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        TrainingState.remove-box(i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Nav inherits IconButton {
+    tooltip: self.label;
+}
+
+component LabelTab inherits HorizontalLayout {
+    spacing: 16px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 8px;
+
+        if !ViewsState.training: Note {
+            text: @tr("Choose a video, add frames, then drag a box around every thing to find. 20 frames or more works best.");
+        }
+
+        Picture {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Nav {
+                icon: Icons.step-back;
+                label: @tr("Step one frame back");
+                enabled: TrainingState.video != "";
+                clicked => {
+                    TrainingState.step-video(-1);
+                }
+            }
+
+            Slider {
+                horizontal-stretch: 1;
+                label: @tr("Video position");
+                step: 0.01;
+                enabled: TrainingState.video != "";
+                value <=> TrainingState.video-position;
+                changed(v) => {
+                    TrainingState.seek(v);
+                }
+            }
+
+            Nav {
+                icon: Icons.step-forward;
+                label: @tr("Step one frame forward");
+                enabled: TrainingState.video != "";
+                clicked => {
+                    TrainingState.step-video(1);
+                }
+            }
+
+            Note {
+                text: TrainingState.video-time;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: @tr("Add Frame");
+                has-icon: true;
+                icon: Icons.plus;
+                enabled: TrainingState.dataset != "" && TrainingState.previewing && !TrainingState.reading;
+                clicked => {
+                    TrainingState.add-frame();
+                }
+            }
+
+            Button {
+                text: @tr("Add 20 Frames");
+                has-icon: true;
+                icon: Icons.film;
+                enabled: TrainingState.dataset != "" && TrainingState.video != "" && !TrainingState.reading;
+                clicked => {
+                    TrainingState.add-spread();
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            Nav {
+                icon: Icons.chevron-left;
+                label: @tr("Previous saved frame");
+                enabled: TrainingState.frame-count > 0;
+                clicked => {
+                    TrainingState.show-frame(TrainingState.frame-index - 1);
+                }
+            }
+
+            Note {
+                text: @tr("Frame {} of {}", TrainingState.frame-index + 1, TrainingState.frame-count);
+                vertical-alignment: center;
+            }
+
+            Nav {
+                icon: Icons.chevron-right;
+                label: @tr("Next saved frame");
+                enabled: TrainingState.frame-count > 0;
+                clicked => {
+                    TrainingState.show-frame(TrainingState.frame-index + 1);
+                }
+            }
+
+            Button {
+                text: @tr("Remove Frame");
+                has-icon: true;
+                icon: Icons.trash;
+                enabled: !TrainingState.previewing && TrainingState.frame-index >= 0;
+                clicked => {
+                    TrainingState.remove-frame();
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        width: 260px;
+        spacing: 8px;
+        Hint {
+            text: @tr("Dataset");
+        }
+
+        Note {
+            text: TrainingState.dataset == "" ? @tr("None") : TrainingState.dataset;
+            wrap: TextWrap.char-wrap;
+        }
+
+        Button {
+            text: @tr("Choose Folder…");
+            has-icon: true;
+            icon: Icons.folder-open;
+            clicked => {
+                TrainingState.pick-dataset();
+            }
+        }
+
+        Note {
+            text: TrainingState.video == "" ? @tr("No video") : TrainingState.video;
+            wrap: TextWrap.no-wrap;
+            overflow: TextOverflow.elide;
+        }
+
+        Button {
+            text: @tr("Choose Video…");
+            has-icon: true;
+            icon: Icons.film;
+            clicked => {
+                TrainingState.pick-video();
+            }
+        }
+
+        Hint {
+            text: @tr("Classes");
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+
+            list := VerticalLayout {
+                alignment: start;
+                for class[i] in TrainingState.classes: ListRow {
+                    title: class;
+                    selected: i == TrainingState.class-index;
+                    clicked => {
+                        TrainingState.class-index = i;
+                    }
+                }
+            }
+        }
+
+        field := TextField {
+            field-name: @tr("New class");
+            placeholder: @tr("New class");
+            enabled: TrainingState.dataset != "";
+            accepted(text) => {
+                TrainingState.add-class(text);
+                self.text = "";
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: @tr("Add");
+                has-icon: true;
+                icon: Icons.plus;
+                enabled: TrainingState.dataset != "" && field.text != "";
+                clicked => {
+                    TrainingState.add-class(field.text);
+                    field.text = "";
+                }
+            }
+
+            Button {
+                text: @tr("Remove Class");
+                has-icon: true;
+                icon: Icons.trash;
+                enabled: TrainingState.class-index >= 0;
+                clicked => {
+                    TrainingState.remove-class();
+                }
+            }
+        }
+
+        if TrainingState.error != 0: Problem {
+            text: TrainingState.error == 1 ? @tr("That folder's dataset cannot be read.")
+                : TrainingState.error == 2 ? @tr("A class needs its own name.")
+                : TrainingState.error == 3 ? @tr("The video cannot be read.")
+                : @tr("The dataset could not be saved.");
+        }
+    }
+}
+
+component SetupTab inherits ScrollArea {
+    content-height: content.preferred-height;
+    property <bool> idle: !TrainingState.setting-up && TrainingState.run-state != 1;
+    property <bool> wanting: !TrainingState.installed || (TrainingState.with-weights && !TrainingState.has-weights);
+
+    content := VerticalLayout {
+        alignment: start;
+        spacing: 12px;
+
+        if !ViewsState.training: VerticalLayout {
+            spacing: 6px;
+            Note {
+                text: @tr("Teach SharpCut to find your own things in videos.");
+                font-weight: Theme.fw-semibold;
+            }
+            Note {
+                text: @tr("1. Label: draw boxes around them in some frames of a video.");
+            }
+            Note {
+                text: @tr("2. Setup: install the training tools. This is needed once.");
+            }
+            Note {
+                text: @tr("3. Train: the result appears in Detect Objects.");
+            }
+        }
+
+        if !ViewsState.training && !TrainingState.installed: Hint {
+            text: @tr("The tools are {} to download and take {} on disk.", TrainingState.download-total, TrainingState.disk-total);
+        }
+
+        if ViewsState.training: Note {
+            text: @tr("Training needs its own copy of Python and PyTorch.");
+        }
+
+        if ViewsState.training: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                Hint {
+                    width: 90px;
+                    horizontal-alignment: right;
+                    text: @tr("Download");
+                }
+
+                Hint {
+                    width: 90px;
+                    horizontal-alignment: right;
+                    text: @tr("On disk");
+                }
+            }
+
+            for part in TrainingState.parts: HorizontalLayout {
+                spacing: 12px;
+                Note {
+                    horizontal-stretch: 1;
+                    text: part.name;
+                }
+
+                Note {
+                    width: 90px;
+                    horizontal-alignment: right;
+                    text: part.download;
+                }
+
+                Note {
+                    width: 90px;
+                    horizontal-alignment: right;
+                    text: part.disk;
+                }
+            }
+        }
+
+        if ViewsState.training: Note {
+            text: @tr("Download {}, {} on disk", TrainingState.download-total, TrainingState.disk-total);
+            font-weight: Theme.fw-semibold;
+        }
+
+        if ViewsState.training: Hint {
+            text: @tr("Stored in {}", TrainingState.location);
+        }
+
+        if ViewsState.training && TrainingState.cuda: Hint {
+            text: @tr("The NVIDIA build needs driver 580 or newer.");
+        }
+
+        if !TrainingState.has-weights: VerticalLayout {
+            spacing: 4px;
+            Checkbox {
+                text: ViewsState.training ? @tr("COCO starting weights") : @tr("Start from a general object model (recommended)");
+                enabled: !TrainingState.setting-up;
+                checked <=> TrainingState.with-weights;
+                toggled => {
+                    TrainingState.weights-changed();
+                }
+            }
+            HorizontalLayout {
+                padding-left: 24px;
+                Hint {
+                    text: @tr("Much better results from few frames.");
+                }
+            }
+        }
+
+        if !TrainingState.supported: Problem {
+            text: TrainingState.old-macos ? @tr("Training needs macOS 14 or later.")
+                : @tr("Training is not supported on this computer.");
+        }
+
+        if TrainingState.installed && !TrainingState.setting-up: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Icon {
+                source: Icons.check;
+                size: 16px;
+                tint: Theme.success;
+                y: (parent.height - self.height) / 2;
+            }
+            Note {
+                text: @tr("Installed.");
+                wrap: TextWrap.no-wrap;
+            }
+        }
+
+        if TrainingState.setting-up: VerticalLayout {
+            spacing: 4px;
+            Note {
+                text: (TrainingState.setup-step == 0 ? @tr("Downloading uv…")
+                    : TrainingState.setup-step == 1 ? @tr("Installing Python…")
+                    : TrainingState.setup-step == 2 ? @tr("Installing packages…")
+                    : TrainingState.setup-step == 3 ? @tr("Downloading YOLOX…")
+                    : @tr("Downloading weights…")) + " " + TrainingState.setup-bytes;
+            }
+
+            ProgressStrip {
+                indeterminate: true;
+            }
+        }
+
+        if TrainingState.setup-error != 0: Problem {
+            text: (TrainingState.setup-error == 1 ? @tr("Download failed.")
+                : TrainingState.setup-error == 2 ? @tr("A download does not match its checksum.")
+                : TrainingState.setup-error == 3 ? @tr("Installing failed.")
+                : TrainingState.setup-error == 5 ? @tr("No network connection.")
+                : TrainingState.setup-error == 6 ? @tr("The server stopped responding.")
+                : TrainingState.setup-error == 7 ? @tr("The server refused the download.")
+                : TrainingState.setup-error == 8 ? @tr("The disk is full.")
+                : @tr("Writing to disk failed.")) + " " + TrainingState.setup-detail;
+        }
+
+        if TrainingState.setting-up: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Cancel Setup");
+                has-icon: true;
+                icon: Icons.close;
+                clicked => {
+                    TrainingState.cancel-setup();
+                }
+            }
+        }
+
+        if root.idle && TrainingState.asked == 0 && (root.wanting || TrainingState.installed): HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if root.wanting: Button {
+                text: @tr("Download and Install");
+                kind: ButtonKind.primary;
+                has-icon: true;
+                icon: Icons.download;
+                enabled: TrainingState.supported;
+                clicked => {
+                    TrainingState.install();
+                }
+            }
+            if TrainingState.installed: Button {
+                text: @tr("Reinstall");
+                has-icon: true;
+                icon: Icons.reload;
+                enabled: TrainingState.supported;
+                clicked => {
+                    TrainingState.asked = 1;
+                }
+            }
+            if TrainingState.installed: Button {
+                text: @tr("Uninstall");
+                has-icon: true;
+                icon: Icons.trash;
+                clicked => {
+                    TrainingState.asked = 2;
+                }
+            }
+        }
+
+        if root.idle && TrainingState.asked != 0: VerticalLayout {
+            spacing: 8px;
+            Note {
+                text: TrainingState.asked == 1 ? @tr("Reinstall the training tools? They are downloaded again.")
+                    : @tr("Uninstall the training tools?");
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Button {
+                    text: @tr("Cancel");
+                    clicked => {
+                        TrainingState.asked = 0;
+                    }
+                }
+                Button {
+                    text: TrainingState.asked == 1 ? @tr("Reinstall") : @tr("Uninstall");
+                    kind: ButtonKind.danger;
+                    clicked => {
+                        if (TrainingState.asked == 1) {
+                            TrainingState.reinstall();
+                        } else {
+                            TrainingState.remove-env();
+                        }
+                        TrainingState.asked = 0;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+component TrainTab inherits ScrollArea {
+    content-height: content.preferred-height;
+    property <bool> idle: TrainingState.run-state != 1;
+
+    content := VerticalLayout {
+        alignment: start;
+        spacing: 12px;
+
+        Field {
+            label: @tr("Model name");
+            TextField {
+                field-name: @tr("Model name");
+                enabled: root.idle;
+                text <=> TrainingState.name;
+            }
+        }
+
+        if !ViewsState.training: Field {
+            label: @tr("Quality");
+            Dropdown {
+                label: @tr("Quality");
+                enabled: root.idle;
+                model: [@tr("quality" => "Fast"), @tr("quality" => "Balanced"), @tr("quality" => "Best")];
+                current-index <=> TrainingState.quality;
+            }
+        }
+
+        if !ViewsState.training: Field {
+            label: "";
+            Hint {
+                text: @tr("Higher quality takes longer to train.");
+            }
+        }
+
+        if ViewsState.training: Field {
+            label: @tr("Version");
+            TextField {
+                field-name: @tr("Version");
+                enabled: root.idle;
+                text <=> TrainingState.version;
+            }
+        }
+
+        if ViewsState.training: Field {
+            label: @tr("Model size");
+            Dropdown {
+                label: @tr("Model size");
+                enabled: root.idle;
+                model: ["YOLOX-Nano", "YOLOX-Tiny", "YOLOX-S"];
+                current-index <=> TrainingState.size;
+            }
+        }
+
+        if ViewsState.training: Field {
+            label: @tr("Epochs");
+            TextField {
+                field-name: @tr("Epochs");
+                enabled: root.idle;
+                text <=> TrainingState.epochs;
+            }
+        }
+
+        if ViewsState.training: Field {
+            label: @tr("Batch size");
+            TextField {
+                field-name: @tr("Batch size");
+                enabled: root.idle;
+                text <=> TrainingState.batch;
+            }
+        }
+
+        if ViewsState.training: Checkbox {
+            text: @tr("Start from COCO weights");
+            enabled: root.idle && TrainingState.has-weights;
+            checked <=> TrainingState.pretrained;
+        }
+
+        if TrainingState.blocked != 0 && root.idle: Problem {
+            text: TrainingState.blocked == 1 ? @tr("Install the environment on the Setup tab first.")
+                : TrainingState.blocked == 2 ? @tr("Choose a dataset on the Label tab first.")
+                : TrainingState.blocked == 3 ? @tr("The dataset has no classes.")
+                : @tr("The dataset has no boxes.");
+        }
+
+        if TrainingState.run-state == 1: VerticalLayout {
+            spacing: 4px;
+            Note {
+                text: TrainingState.paused ? @tr("Paused")
+                    : TrainingState.exporting ? @tr("Exporting…")
+                    : TrainingState.epoch == 0 ? @tr("Starting…")
+                    : ViewsState.training ? @tr("Epoch {} of {}, loss {}", TrainingState.epoch, TrainingState.epoch-count, TrainingState.loss)
+                    : @tr("Learning: {}% done", Math.floor(TrainingState.progress * 100));
+            }
+
+            ProgressStrip {
+                value: TrainingState.progress;
+                indeterminate: TrainingState.epoch == 0 && !TrainingState.paused;
+            }
+        }
+
+        if ViewsState.training && TrainingState.device != "": Note {
+            text: @tr("Running on {}", TrainingState.device);
+        }
+
+        if TrainingState.run-state == 2: VerticalLayout {
+            spacing: 4px;
+            Note {
+                text: !ViewsState.training ? (TrainingState.heldout ? @tr("Accuracy on frames it did not learn from: {}%", TrainingState.accuracy)
+                    : @tr("Accuracy on the frames it learned from: {}%", TrainingState.accuracy))
+                    : TrainingState.heldout ? @tr("AP50 on held-out frames: {}", TrainingState.ap50)
+                    : @tr("AP50 on the training frames: {}", TrainingState.ap50);
+                color: Theme.text-primary;
+            }
+
+            Note {
+                text: TrainingState.import == 0 ? @tr("Added to the model manager. A copy is in {}.", TrainingState.model-folder)
+                    : TrainingState.import == 1 ? @tr("A model with this name and version is already installed, so this one was not added. It is in {}.", TrainingState.model-folder)
+                    : @tr("Model saved to {}. Import it in the model manager.", TrainingState.model-folder);
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Show in folder");
+                    has-icon: true;
+                    icon: Icons.folder-open;
+                    clicked => {
+                        TrainingState.show-model();
+                    }
+                }
+            }
+        }
+
+        if TrainingState.run-state == 3: Problem {
+            text: @tr("Training failed: {}", TrainingState.message);
+        }
+
+        if TrainingState.run-state == 4: Note {
+            text: @tr("Training cancelled.");
+        }
+    }
+}
+
+export component TrainingLayer inherits Rectangle {
+    visible: TrainingState.shown;
+
+    DialogFrame {
+        open: TrainingState.shown;
+        title: @tr("Train Model");
+        // Labelling takes the whole window, for the picture.
+        card-width: TrainingState.tab == 0 ? 10000px : 640px;
+        primary-text: TrainingState.tab == 2 ? (TrainingState.run-state == 1 ? @tr("Cancel Training") : @tr("Start Training")) : "";
+        primary-enabled: TrainingState.run-state == 1 || (TrainingState.blocked == 0 && !TrainingState.setting-up);
+        primary-icon: TrainingState.run-state == 1 ? Icons.close : Icons.play;
+        // Beside "Cancel Training" a second Cancel would read as the same button.
+        cancel-button: TrainingState.tab == 2 && TrainingState.run-state != 1;
+        accepted => {
+            if (TrainingState.run-state == 1) {
+                TrainingState.cancel-training();
+            } else {
+                TrainingState.start();
+            }
+        }
+        cancelled => {
+            TrainingState.close();
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            TabBar {
+                horizontal-stretch: 1;
+                model: [@tr("tab" => "Label"), @tr("tab" => "Setup"), @tr("tab" => "Train")];
+                current <=> TrainingState.tab;
+                selected => {
+                    TrainingState.asked = 0;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                ModeSwitch {
+                    advanced <=> ViewsState.training;
+                    toggled => {
+                        ViewsState.changed();
+                    }
+                }
+            }
+        }
+
+        if TrainingState.shown && TrainingState.tab == 0: LabelTab {
+            height: max(280px, root.height - 152px);
+        }
+        if TrainingState.shown && TrainingState.tab == 1: SetupTab {
+            height: min(self.content-height, root.height - 210px);
+        }
+        if TrainingState.shown && TrainingState.tab == 2: TrainTab {
+            height: min(self.content-height, root.height - 210px);
+        }
+    }
+}
+
+export component TrainingQuit inherits Rectangle {
+    visible: TrainingState.quit-question;
+
+    DialogFrame {
+        open: TrainingState.quit-question;
+        title: @tr("Stop training?");
+        primary-text: @tr("Quit");
+        primary-danger: true;
+        accepted => {
+            TrainingState.quit-confirmed();
+        }
+        cancelled => {
+            TrainingState.quit-dismissed();
+        }
+
+        Note {
+            text: @tr("Quitting ends the setup or training in progress.");
+        }
+    }
+}

@@ -1,0 +1,16 @@
+import { Theme } from "../theme.slint";
+
+// Drawn just outside the owner's bounds so it never shifts layout.
+export component FocusRing inherits Rectangle {
+    in property <bool> active;
+    in property <length> radius: Theme.r-md;
+    Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: root.radius + 2px;
+        border-width: root.active ? 2px : 0px;
+        border-color: Theme.focus-ring;
+    }
+}

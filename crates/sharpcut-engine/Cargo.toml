@@ -1,0 +1,37 @@
+[package]
+name = "sharpcut-engine"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+sharpcut-media = { path = "../sharpcut-media" }
+sharpcut-previews = { path = "../sharpcut-previews" }
+sharpcut-ml = { path = "../sharpcut-ml" }
+unicode-normalization = "0.1.26"
+cpal = "0.17"
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"
+serde_json = "1"
+json5 = "1"
+dirs = "6"
+rtrb = "0.4.1"
+trash = "5.4.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware", "AudioHardwareDeprecated", "HostTime", "objc2-core-audio-types"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFString"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Devices_FunctionDiscovery", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_WindowsProgramming", "Win32_System_Registry", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"
+sharpcut-testmedia = { path = "../sharpcut-testmedia" }

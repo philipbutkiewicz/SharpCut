@@ -1,0 +1,294 @@
+import { AppState, SegmentDetail } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+export component SegmentsPanel inherits Rectangle {
+    callback restore-focus();
+    // Narrows when the three side panels would not fit beside the video.
+    horizontal-stretch: 0;
+    min-width: 180px;
+    preferred-width: 280px;
+    max-width: 280px;
+    accessible-role: AccessibleRole.list;
+    accessible-label: @tr("Segments");
+    background: Theme.bg-1;
+
+    Rectangle {
+        width: 1px;
+        x: 0px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: Theme.bg-2;
+            Text {
+                x: 14px;
+                text: @tr("Segments").to-uppercase();
+                color: Theme.text-secondary;
+                font-size: Theme.fs-xs;
+                font-weight: Theme.fw-semibold;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            Text {
+                x: parent.width - self.width - 40px;
+                text: AppState.segment-list.length;
+                color: Theme.text-disabled;
+                font-size: Theme.fs-xs;
+                font-family: Theme.font-mono;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            IconButton {
+                x: parent.width - self.width - 6px;
+                y: (parent.height - self.height) / 2;
+                button-size: 26px;
+                icon: Icons.chevron-right;
+                label: @tr("Hide segments");
+                tooltip: @tr("Hide segments");
+                clicked => {
+                    AppState.toggle-segments();
+                    root.restore-focus();
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        if AppState.segment-list.length == 0: VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            alignment: center;
+            vertical-stretch: 1;
+            Icon {
+                source: Icons.scissors;
+                size: 24px;
+                tint: Theme.text-disabled;
+                x: (parent.width - self.width) / 2;
+            }
+            Text {
+                text: AppState.insert-cut-key != "" ? @tr("No segments yet. Press {} to insert a cut.", AppState.insert-cut-key) : @tr("No segments yet.");
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                wrap: TextWrap.word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                for row[index] in AppState.segment-list: rowbox := Rectangle {
+                    property <SegmentDetail> detail: AppState.segment-details[index];
+                    // The times take two lines in a narrow panel.
+                    property <bool> narrow: root.width < 232px;
+                    height: self.narrow ? 84px : 68px;
+                    property <length> indent: self.narrow ? 28px : 32px;
+                    property <length> edge: self.narrow ? 6px : 10px;
+                    border-radius: Theme.r-md;
+                    accessible-role: AccessibleRole.list-item;
+                    accessible-label: AppState.segment-label(row.name, row.number) + ", " + row.start-text + " - " + row.end-text;
+                    accessible-description: self.detail.duration-text + " " + self.detail.size-text;
+                    accessible-item-selected: index == AppState.selected-segment;
+                    accessible-action-default => {
+                        AppState.select-segment(index);
+                    }
+                    property <bool> selected: index == AppState.selected-segment;
+                    property <bool> tools: self.selected || rowtouch.has-hover;
+                    background: selected ? Theme.selection-strong : (rowtouch.has-hover ? Theme.surface-hover : transparent);
+                    animate background { duration: Theme.dur-fast; }
+                    // The content is inside, so hovering a button does not end the row's hover.
+                    rowtouch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            AppState.select-segment(index);
+                            root.restore-focus();
+                        }
+                        double-clicked => {
+                            AppState.request-rename(index);
+                        }
+                        if rowbox.selected: Rectangle {
+                            x: 0px;
+                            y: 8px;
+                            width: 3px;
+                            height: parent.height - 16px;
+                            border-radius: 1.5px;
+                            background: Theme.accent;
+                        }
+                        Rectangle {
+                            x: 14px;
+                            y: 12px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 3px;
+                            background: row.color;
+                        }
+                        Text {
+                            x: rowbox.indent;
+                            y: 8px;
+                            width: parent.width - rowbox.indent - (rowbox.tools ? 104px : 10px);
+                            text: AppState.segment-label(row.name, row.number);
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-md;
+                            font-weight: rowbox.selected ? Theme.fw-medium : Theme.fw-regular;
+                            overflow: TextOverflow.elide;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        if !rowbox.narrow: Text {
+                            x: rowbox.indent;
+                            y: 29px;
+                            width: parent.width - 42px;
+                            text: row.start-text + " - " + row.end-text;
+                            color: Theme.text-secondary;
+                            font-size: Theme.fs-xs;
+                            font-family: Theme.font-mono;
+                            overflow: TextOverflow.elide;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        if rowbox.narrow: VerticalLayout {
+                            x: rowbox.indent;
+                            y: 29px;
+                            width: parent.width - 42px;
+                            height: 30px;
+                            Text {
+                                text: row.start-text;
+                                color: Theme.text-secondary;
+                                font-size: Theme.fs-xs;
+                                font-family: Theme.font-mono;
+                                accessible-role: AccessibleRole.none;
+                            }
+                            Text {
+                                text: row.end-text;
+                                color: Theme.text-secondary;
+                                font-size: Theme.fs-xs;
+                                font-family: Theme.font-mono;
+                                accessible-role: AccessibleRole.none;
+                            }
+                        }
+                        Text {
+                            x: rowbox.indent;
+                            y: parent.height - self.height - 8px;
+                            text: rowbox.detail.duration-text;
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-xs;
+                            font-family: Theme.font-mono;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        Text {
+                            x: parent.width - self.width - rowbox.edge;
+                            y: parent.height - self.height - 8px;
+                            text: rowbox.detail.size-text;
+                            color: Theme.text-secondary;
+                            font-size: Theme.fs-xs;
+                            font-family: Theme.font-mono;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        if rowbox.tools: HorizontalLayout {
+                            x: parent.width - 100px;
+                            y: 4px;
+                            width: 96px;
+                            height: 24px;
+                            spacing: 0px;
+                            IconButton {
+                                icon: Icons.chevron-up;
+                                label: @tr("Move up");
+                                tooltip: @tr("Move up");
+                                enabled: index > 0;
+                                button-size: 24px;
+                                glyph: 14px;
+                                clicked => {
+                                    AppState.move-segment(index, true);
+                                    root.restore-focus();
+                                }
+                            }
+                            IconButton {
+                                icon: Icons.chevron-down;
+                                label: @tr("Move down");
+                                tooltip: @tr("Move down");
+                                enabled: index < AppState.segment-list.length - 1;
+                                button-size: 24px;
+                                glyph: 14px;
+                                clicked => {
+                                    AppState.move-segment(index, false);
+                                    root.restore-focus();
+                                }
+                            }
+                            IconButton {
+                                icon: Icons.pencil;
+                                label: @tr("Rename");
+                                tooltip: @tr("Rename");
+                                button-size: 24px;
+                                glyph: 14px;
+                                clicked => {
+                                    AppState.request-rename(index);
+                                }
+                            }
+                            IconButton {
+                                icon: Icons.trash;
+                                label: @tr("Delete");
+                                tooltip: @tr("Delete");
+                                button-size: 24px;
+                                glyph: 14px;
+                                clicked => {
+                                    AppState.delete-segment(index);
+                                    root.restore-focus();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if AppState.segment-list.length > 0: Rectangle {
+            height: AppState.segments-total-size != "" ? 50px : 34px;
+            background: Theme.bg-2;
+            accessible-role: AccessibleRole.text;
+            accessible-label: @tr("Total") + " " + AppState.segments-total-duration + " " + AppState.segments-total-size;
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                background: Theme.border;
+            }
+            Text {
+                x: 14px;
+                y: 9px;
+                text: @tr("Total");
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                accessible-role: AccessibleRole.none;
+            }
+            Text {
+                x: parent.width - self.width - 14px;
+                y: 9px;
+                text: AppState.segments-total-duration;
+                color: Theme.text-primary;
+                font-size: Theme.fs-sm;
+                font-family: Theme.font-mono;
+                accessible-role: AccessibleRole.none;
+            }
+            Text {
+                x: parent.width - self.width - 14px;
+                y: 28px;
+                text: AppState.segments-total-size;
+                color: Theme.text-secondary;
+                font-size: Theme.fs-xs;
+                font-family: Theme.font-mono;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+    }
+}

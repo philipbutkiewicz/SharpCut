@@ -1,0 +1,9 @@
+SharpCut @VERSION@, built from commit @COMMIT@.
+Copyright © 2021-2026 Conflagrate
+Free software under the GNU General Public License v3 (LICENSE.txt). No warranty.
+
+Source code
+
+SharpCut: https://github.com/philipbutkiewicz/SharpCut
+FFmpeg and the other libraries shipped here: LIBRARY-SOURCES.txt (exact versions and sources).
+If it names scripts/build-ffmpeg-macos.sh, that script in the SharpCut source rebuilds them.

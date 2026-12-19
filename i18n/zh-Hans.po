@@ -1,0 +1,3889 @@
+# SharpCut Simplified Chinese catalog.
+msgid ""
+msgstr ""
+"Project-Id-Version: SharpCut\n"
+"Language: zh-Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "% alike"
+msgstr "% 一致"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "% changed"
+msgstr "% 变化"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "0.25 to 4"
+msgstr "0.25 至 4"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "0.5 seconds"
+msgstr "0.5 秒"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "1 second"
+msgstr "1 秒"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "1. Label: draw boxes around them in some frames of a video."
+msgstr "1. 标注：在视频的若干帧中框出目标。"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "2 seconds"
+msgstr "2 秒"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "2. Setup: install the training tools. This is needed once."
+msgstr "2. 安装：安装训练工具，只需一次。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "3. Train: the result appears in Detect Objects."
+msgstr "3. 训练：结果会出现在“检测物体”中。"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "32-bit float"
+msgstr "32 位浮点"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "5 seconds"
+msgstr "5 秒"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "A class needs its own name."
+msgstr "每个类别需要唯一的名称。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "A download does not match its checksum."
+msgstr "下载的文件与校验和不符。"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputNotReady)
+msgid "A file has not been read yet"
+msgstr "有文件尚未读取完毕"
+
+#: crates/sharpcut-engine/src/messages.rs (NameInvalidCharsReplaced)
+msgid ""
+"A file name contained characters that are not allowed and they were replaced"
+msgstr "某个文件名包含不允许的字符，已被替换"
+
+#: crates/sharpcut-engine/src/messages.rs (NameTooLongTruncated)
+msgid "A file name was too long and has been shortened"
+msgstr "某个文件名过长，已被缩短"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "A file with this name exists"
+msgstr "同名文件已存在"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaDecode)
+msgid "A frame could not be decoded"
+msgstr "无法解码某一帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid ""
+"A model with this name and version is already installed, so this one was not "
+"added. It is in {}."
+msgstr "已安装同名同版本的模型，因此未添加此模型。它位于 {}。"
+
+#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
+msgid "A segment already starts at this frame"
+msgstr "已有片段从此帧开始"
+
+#: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
+msgid "A segment cannot start at or after the end of the video"
+msgstr "片段不能从视频结尾或其之后开始"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateUnterminated)
+msgid "A variable in the file name template is not closed"
+msgstr "文件名模板中有变量未闭合"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "AP50 on held-out frames: {}"
+msgstr "保留帧上的 AP50：{}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "AP50 on the training frames: {}"
+msgstr "训练帧上的 AP50：{}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "AVI"
+msgstr "AVI"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Abort"
+msgstr "中止"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Abort all"
+msgstr "全部中止"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Aborting"
+msgstr "正在中止"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "About SharpCut"
+msgstr "关于 SharpCut"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Accuracy on frames it did not learn from: {}%"
+msgstr "未参与学习的帧上的准确率：{}%"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Accuracy on the frames it learned from: {}%"
+msgstr "参与学习的帧上的准确率：{}%"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add"
+msgstr "添加"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Add 20 Frames"
+msgstr "添加 20 帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Add Frame"
+msgstr "添加帧"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Add Media…"
+msgstr "添加媒体…"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add URL…"
+msgstr "添加 URL…"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Add a chapter at 0:00"
+msgstr "在 0:00 处添加章节"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Add a number"
+msgstr "添加编号"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Add as another segment"
+msgstr "将文件添加为另一个视频片段"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Add as segment"
+msgstr "添加为片段"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMergeNeedsTwo)
+msgid "Add at least two files"
+msgstr "请至少添加两个文件"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Add audio track"
+msgstr "添加音轨"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add files"
+msgstr "添加文件"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add files…"
+msgstr "添加文件…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add folder…"
+msgstr "添加文件夹…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Add media"
+msgstr "添加媒体"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add or drop files"
+msgstr "添加或拖入文件"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add or drop projects"
+msgstr "添加或拖入项目"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add projects"
+msgstr "添加项目"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Add subtitle track"
+msgstr "添加字幕轨"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Add {n} file as a subsequent segment"
+msgid_plural "Add {n} files as subsequent segments"
+msgstr[0] "将 {n} 个文件添加为后续片段"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Added to the model manager. A copy is in {}."
+msgstr "已添加到模型管理器。副本位于 {}。"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Address"
+msgstr "地址"
+
+#: crates/sharpcut-app/ui/controls/mode-switch.slint
+msgid "Advanced"
+msgstr "高级"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "After"
+msgstr "之后"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "After finishing"
+msgstr "完成后"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "All files"
+msgstr "所有文件"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "All frames"
+msgstr "所有帧"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Already exported"
+msgstr "已导出"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Already used by {}"
+msgstr "已被 {} 使用"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionExistingProjectBacked)
+msgid "An existing project file was kept as a backup before it was replaced"
+msgstr "替换前已将现有项目文件保留为备份"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportUnavailable)
+msgid "An export is already running"
+msgstr "已有导出正在进行"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesSameAsSource)
+msgid "An output file would overwrite the source file"
+msgstr "某个输出文件会覆盖源文件"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTrackEmpty)
+msgid "An output track has no source"
+msgstr "有输出轨道没有来源"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Analyzing"
+msgstr "正在分析"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Another container where the source's cannot hold the streams"
+msgstr "源容器无法容纳流时改用其他容器"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Appearance"
+msgstr "外观"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Apply"
+msgstr "应用"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Apply to"
+msgstr "应用于"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Archive"
+msgstr "存档"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "At most {}"
+msgstr "最高 {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Attachment"
+msgstr "附件"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Audio"
+msgstr "音频"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Audio bitrate"
+msgstr "音频比特率"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Audio codec"
+msgstr "音频编解码器"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportAvOffset)
+msgid "Audio starts {ms} ms off from the video"
+msgstr "音频起点与视频相差 {ms} 毫秒"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Audio track"
+msgstr "音轨"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Audio {}"
+msgstr "音频 {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Auto deinterlace"
+msgstr "自动去隔行"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Auto-save project file"
+msgstr "自动保存项目文件"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Automatic"
+msgstr "自动"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Back to lossless"
+msgstr "返回无损"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Background class"
+msgstr "背景类别"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Balanced"
+msgstr "均衡"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Batch"
+msgstr "批量"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Batch Export…"
+msgstr "批量导出…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Batch export"
+msgstr "批量导出"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Batch size"
+msgstr "批大小"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Before"
+msgstr "之前"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Best"
+msgstr "最佳"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bicubic"
+msgstr "双三次"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bilinear"
+msgstr "双线性"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Bit depth"
+msgstr "位深度"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bitrate"
+msgstr "比特率"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMatchRules)
+msgid "Black bars keep the aspect ratio, missing audio becomes silence"
+msgstr "用黑边保持宽高比，缺失的音频以静音填充"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Black or blank picture"
+msgstr "黑屏或纯色画面"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Blank"
+msgstr "空白画面"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Blue/Green"
+msgstr "蓝绿"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Box format"
+msgstr "边框格式"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Boxes after NMS"
+msgstr "NMS 后的边框"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Boxes are fractions of the input"
+msgstr "边框为输入的比例值"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Buffering…"
+msgstr "缓冲中…"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Buffering… {}%"
+msgstr "缓冲中… {}%"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "COCO starting weights"
+msgstr "COCO 初始权重"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "CSV chapters"
+msgstr "CSV 章节"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "CSV…"
+msgstr "CSV…"
+
+#: crates/sharpcut-engine/src/messages.rs (CacheCleared)
+msgid "Cache cleared"
+msgstr "缓存已清除"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache size limit"
+msgstr "缓存大小上限"
+
+#: crates/sharpcut-app/ui/controls/dialog-card.slint
+msgid "Cancel"
+msgstr "取消"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Cancel Setup"
+msgstr "取消安装"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Cancel Training"
+msgstr "取消训练"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Cancelled"
+msgstr "已取消"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Cancelling"
+msgstr "正在取消"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cannot be cut exactly"
+msgstr "无法精确剪辑"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Capture Frame"
+msgstr "截取画面"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Capture frame"
+msgstr "截取画面"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Captured frames"
+msgstr "截取的画面"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Centre and size"
+msgstr "中心与尺寸"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Certainty"
+msgstr "确定程度"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Change"
+msgstr "更改"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Changed since"
+msgstr "之后已更改"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Channel order"
+msgstr "通道顺序"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Channels"
+msgstr "声道"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Chapter for each file"
+msgstr "每个文件一个章节"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Chapter name"
+msgstr "章节名称"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Chapters"
+msgstr "章节"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Chapters in merged files"
+msgstr "合并文件包含章节"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Chapters in separate files"
+msgstr "单独文件包含章节"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Check every"
+msgstr "检查间隔"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Check for Updates"
+msgstr "检查更新"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Check for updates on start"
+msgstr "启动时检查更新"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Check the name, class names and numbers."
+msgstr "请检查名称、类别名称和数值。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose Folder…"
+msgstr "选择文件夹…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose Video…"
+msgstr "选择视频…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose a dataset on the Label tab first."
+msgstr "请先在“标注”选项卡中选择数据集。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid ""
+"Choose a video, add frames, then drag a box around every thing to find. 20 "
+"frames or more works best."
+msgstr "选择视频，添加帧，然后拖动框出每个要查找的目标。20 帧以上效果最好。"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportWorkingFolderUnset)
+msgid "Choose a working folder first"
+msgstr "请先选择工作文件夹"
+
+#: crates/sharpcut-app/ui/tools/transcode.slint
+msgid "Choose an output folder"
+msgstr "请选择输出文件夹"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNeedsFolder)
+msgid "Choose an output folder for addresses"
+msgstr "网址需要选择输出文件夹"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Choose at least one."
+msgstr "请至少选择一项。"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Choose folder…"
+msgstr "选择文件夹…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Chroma smooth"
+msgstr "色度平滑"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Classes"
+msgstr "类别"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Classifier"
+msgstr "分类器"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Clear"
+msgstr "清空"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Clear All Segments"
+msgstr "清除所有片段"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Clear Finished"
+msgstr "清除已完成"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Clear cache"
+msgstr "清除缓存"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Clear markers"
+msgstr "清除标记"
+
+#: crates/sharpcut-app/ui/controls/dialog-card.slint
+msgid "Close"
+msgstr "关闭"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Close File"
+msgstr "关闭文件"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Close file"
+msgstr "关闭文件"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Close panel"
+msgstr "关闭面板"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Color scheme"
+msgstr "配色方案"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Column {}: {}"
+msgstr "第 {} 列: {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Combed frames"
+msgstr "有梳状纹的帧"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Confidence (%)"
+msgstr "置信度 (%)"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Confirm removal"
+msgstr "确认移除"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteConfirm)
+msgid "Confirm this address to open it. Anything after ? was not saved"
+msgstr "请确认此地址以打开。? 之后的内容未保存"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Connecting…"
+msgstr "正在连接…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Container"
+msgstr "容器"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Continue"
+msgstr "继续"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Convert to SDR"
+msgstr "转换为 SDR"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Copied"
+msgstr "已复制"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Copy"
+msgstr "复制"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Copying"
+msgstr "正在复制"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Could not check for updates"
+msgstr "无法检查更新"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportLogFailed)
+msgid "Could not write the log for {name}"
+msgstr "无法写入 {name} 的日志"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Cover"
+msgstr "封面"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cover image"
+msgstr "封面图片"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Create segments"
+msgstr "创建片段"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop bottom"
+msgstr "底部裁剪"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop left"
+msgstr "左侧裁剪"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop left, right"
+msgstr "裁剪：左、右"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop right"
+msgstr "右侧裁剪"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop top"
+msgstr "顶部裁剪"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop top, bottom"
+msgstr "裁剪：上、下"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Current file"
+msgstr "当前文件"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Custom"
+msgstr "自定义"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Custom speed"
+msgstr "自定义速度"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Cut"
+msgstr "剪辑"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cut mode"
+msgstr "剪辑模式"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "DVD video (MPEG-2)"
+msgstr "DVD 视频 (MPEG-2)"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "DVD-size MP4"
+msgstr "DVD 尺寸 MP4"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Dark"
+msgstr "深色"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Data"
+msgstr "数据"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Dataset"
+msgstr "数据集"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deblock"
+msgstr "去块"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Default"
+msgstr "默认"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "Default from Settings"
+msgstr "设置中的默认值"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Default working folder"
+msgstr "默认工作文件夹"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deinterlace"
+msgstr "去隔行"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deinterlacer"
+msgstr "反交错器"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete"
+msgstr "删除"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete list not saved: {}"
+msgstr "未能保存删除列表: {}"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete list saved: {}"
+msgstr "删除列表已保存: {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Delete preset"
+msgstr "删除预设"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete source files?"
+msgstr "删除源文件?"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Delete sources"
+msgstr "删除源文件"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Deleted"
+msgstr "已删除"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Denoise"
+msgstr "降噪"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Detect"
+msgstr "检测"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Detect Objects"
+msgstr "检测物体"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Detect Objects…"
+msgstr "检测物体…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Detect…"
+msgstr "检测…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Detelecine"
+msgstr "反胶卷过带"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Device"
+msgstr "设备"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Discard"
+msgstr "放弃"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Discard changes?"
+msgstr "放弃更改？"
+
+#: crates/sharpcut-app/ui/controls/banner.slint
+msgid "Dismiss"
+msgstr "忽略"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Done"
+msgstr "完成"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download"
+msgstr "下载"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgctxt "action"
+msgid "Download"
+msgstr "下载"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download and Install"
+msgstr "下载并安装"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download failed."
+msgstr "下载失败。"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Download first"
+msgstr "先下载"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Download page"
+msgstr "下载页面"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download {}, {} on disk"
+msgstr "下载 {}，占用磁盘 {}"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Downloading"
+msgstr "正在下载"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading YOLOX…"
+msgstr "正在下载 YOLOX…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading uv…"
+msgstr "正在下载 uv…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading weights…"
+msgstr "正在下载权重…"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Drop {} #{} {}"
+msgstr "丢弃{} #{} {}"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Dropped"
+msgstr "已丢弃"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Edit"
+msgstr "编辑"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Edit model"
+msgstr "编辑模型"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Editing"
+msgstr "剪辑"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Encoder"
+msgstr "编码器"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Encoding"
+msgstr "正在编码"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "End"
+msgstr "结束"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Enter a name"
+msgstr "请输入名称"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Enter a time such as 1:02.500"
+msgstr "请输入时间，例如 1:02.500"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Enter an http, https or ftp address"
+msgstr "请输入 http、https 或 ftp 地址"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Enter the address again"
+msgstr "请重新输入地址"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Enter the same address"
+msgstr "请输入相同的地址"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Epoch {} of {}, loss {}"
+msgstr "第 {} 轮，共 {} 轮，损失 {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Epochs"
+msgstr "轮数"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Esc cancels, Backspace clears"
+msgstr "Esc 取消，Backspace 清除"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Estimated size: {}"
+msgstr "预计大小：{}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Exact cut"
+msgstr "精确剪辑"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioExclusiveFailed)
+msgid "Exclusive mode is not available, playing through the system mixer"
+msgstr "独占模式不可用，改用系统混音器播放"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Existing files"
+msgstr "现有文件"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Export"
+msgstr "导出"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Export Chapters"
+msgstr "导出章节"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportCancelled)
+msgid "Export cancelled"
+msgstr "导出已取消"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Export everything again"
+msgstr "全部重新导出"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Export result"
+msgstr "导出结果"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Export spec…"
+msgstr "导出规格…"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Exporting"
+msgstr "正在导出"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportFailed)
+msgid "Exporting {name} failed"
+msgstr "导出 {name} 失败"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Exporting…"
+msgstr "正在导出…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Export…"
+msgstr "导出…"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Failed"
+msgstr "失败"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Failed: {}"
+msgstr "失败: {}"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Fallback folder"
+msgstr "备用文件夹"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Fallback folder…"
+msgstr "备用文件夹…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Fast"
+msgstr "快"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Fast"
+msgstr "快速"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Field match"
+msgstr "场匹配"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "File"
+msgstr "文件"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Files"
+msgstr "文件"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Fill"
+msgstr "填充"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Filtering"
+msgstr "过滤"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Filters"
+msgstr "滤镜"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Filters ({})"
+msgstr "滤镜（{}）"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Finalizing"
+msgstr "正在完成"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds faces"
+msgstr "查找人脸"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds nudity so it can be removed"
+msgstr "查找裸露内容以便删除"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds people, vehicles, animals and everyday things"
+msgstr "查找人、车辆、动物和日常物品"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "First"
+msgstr "第一个"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Fit"
+msgstr "适应"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flagged frames"
+msgstr "有标记的帧"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flip horizontally"
+msgstr "水平翻转"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flip vertically"
+msgstr "垂直翻转"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Folder"
+msgstr "文件夹"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Follow a file"
+msgstr "跟随某个文件"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Frame rate"
+msgstr "帧率"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Frame {} of {}"
+msgstr "第 {} 帧，共 {} 帧"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Frozen"
+msgstr "画面冻结"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Frozen picture"
+msgstr "画面静止"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "GIF"
+msgstr "GIF"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Gameplay"
+msgstr "游戏录像"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "General"
+msgstr "常规"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "GitHub Page"
+msgstr "GitHub 页面"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to End"
+msgstr "跳到结尾"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Segment End"
+msgstr "跳到片段结尾"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Segment Start"
+msgstr "跳到片段开头"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Start"
+msgstr "跳到开头"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Typed Time…"
+msgstr "跳到输入的时间…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to end"
+msgstr "跳到结尾"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to file end"
+msgstr "跳到文件结尾"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to file start"
+msgstr "跳到文件开头"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to segment end"
+msgstr "跳到片段结尾"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to segment start"
+msgstr "跳到片段开头"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to start"
+msgstr "跳到开头"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to time"
+msgstr "跳到时间"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Go to typed time"
+msgstr "跳到输入的时间"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Grayscale"
+msgstr "灰度"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "H.264 Everyday"
+msgstr "日常 H.264"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "H.264, 4K and 1440p"
+msgstr "H.264，4K 和 1440p"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "HDR"
+msgstr "HDR"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolHdrMix)
+msgid "HDR and SDR files are mixed"
+msgstr "HDR 与 SDR 文件混合"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolToneMapUnavailable)
+msgid "HDR cannot be converted to SDR: FFmpeg has no zscale filter"
+msgstr "无法将 HDR 转为 SDR：FFmpeg 缺少 zscale 滤镜"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportHdrNotice)
+msgid "HDR metadata may be lost in MPEG-TS"
+msgstr "HDR 元数据在 MPEG-TS 中可能丢失"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Hardware encoding"
+msgstr "硬件编码"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaHwFailed)
+msgid "Hardware video decoding failed"
+msgstr "硬件视频解码失败"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerHwFallback)
+msgid "Hardware video decoding is not available, using software decoding"
+msgstr "硬件视频解码不可用，改用软件解码"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Height"
+msgstr "高度"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Help"
+msgstr "帮助"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Hide jobs"
+msgstr "隐藏任务"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Hide markers"
+msgstr "隐藏标记"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Hide segments"
+msgstr "隐藏片段"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Hide timeline"
+msgstr "隐藏时间轴"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "High"
+msgstr "高"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Higher quality takes longer to train."
+msgstr "质量越高，训练越久。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Import spec…"
+msgstr "导入规格…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "In the model's order, separated by commas."
+msgstr "按模型顺序，用逗号分隔。"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Include subfolders"
+msgstr "包括子文件夹"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Input height"
+msgstr "输入高度"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Input width"
+msgstr "输入宽度"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Inputs"
+msgstr "输入"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Insert Cut"
+msgstr "插入剪辑点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Insert cut"
+msgstr "插入剪辑点"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgctxt "action"
+msgid "Install"
+msgstr "安装"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Install .onnx…"
+msgstr "安装 .onnx…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Install model"
+msgstr "安装模型"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Install the environment on the Setup tab first."
+msgstr "请先在“安装”选项卡中安装环境。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Installed"
+msgstr "已安装"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installed."
+msgstr "已安装。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing Python…"
+msgstr "正在安装 Python…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing failed."
+msgstr "安装失败。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing packages…"
+msgstr "正在安装软件包…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Interlace"
+msgstr "交错"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Is an output"
+msgstr "是输出文件"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Jobs"
+msgstr "任务"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs are not finished. Quit and abort them?"
+msgstr "任务尚未完成。要中止任务并退出吗？"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs queue finished"
+msgstr "任务队列已完成"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs queue finished, {n} failed"
+msgid_plural "Jobs queue finished, {n} failed"
+msgstr[0] "任务队列已完成，{n} 个失败"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Keep"
+msgstr "保留"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Keep all"
+msgstr "全部保留"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Keep aspect ratio"
+msgstr "保持宽高比"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Keep markers"
+msgstr "保留标记"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Keep sources"
+msgstr "保留源文件"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Kept"
+msgstr "已保留"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Keyframe cut"
+msgstr "关键帧剪辑"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Keyframe snap"
+msgstr "关键帧对齐"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Label"
+msgstr "标注"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Lanczos"
+msgstr "Lanczos"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Language"
+msgstr "语言"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Larger YOLOX models are slower and more accurate."
+msgstr "YOLOX 模型越大越慢，也越准确。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Last"
+msgstr "最后一个"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Lead-in frames hidden"
+msgstr "引导帧已隐藏"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Lead-in hidden, starts at {}"
+msgstr "引导部分已隐藏，起点 {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Learning: {}% done"
+msgstr "学习中：已完成 {}%"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Licenses"
+msgstr "许可证"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Light"
+msgstr "浅色"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Light"
+msgstr "轻"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Linear"
+msgstr "线性"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Log in"
+msgstr "登录"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Login required"
+msgstr "需要登录"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Look for"
+msgstr "查找对象"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Looking for audio devices…"
+msgstr "正在查找音频设备…"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Low"
+msgstr "低"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Low motion"
+msgstr "低运动"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MKV"
+msgstr "MKV"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MOV"
+msgstr "MOV"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MP4"
+msgstr "MP4"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MPEG-TS"
+msgstr "MPEG-TS"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "MPG"
+msgstr "MPG"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Machine Learning"
+msgstr "机器学习"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Manage models…"
+msgstr "管理模型…"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Mark the parts of the video with:"
+msgstr "标记视频中包含以下内容的片段："
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Marker {}"
+msgstr "标记 {}"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Markers"
+msgstr "标记"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Mean"
+msgstr "均值"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Medium"
+msgstr "中"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Medium"
+msgstr "中"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Medium"
+msgstr "中"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Merge Files…"
+msgstr "合并文件…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Merge cuts"
+msgstr "合并剪辑"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Merge files"
+msgstr "合并文件"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Merged name template"
+msgstr "合并文件名模板"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Merged timeline"
+msgstr "合并后的时间线"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Minimum seconds"
+msgstr "最短秒数"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Missing"
+msgstr "缺失"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Missing video"
+msgstr "缺少视频"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Mode"
+msgstr "模式"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Model"
+msgstr "模型"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Model files"
+msgstr "模型文件"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model name"
+msgstr "模型名称"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model saved to {}. Import it in the model manager."
+msgstr "模型已保存到 {}。请在模型管理器中导入。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model size"
+msgstr "模型大小"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Model spec"
+msgstr "模型规格"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Models"
+msgstr "模型"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Models…"
+msgstr "模型…"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Mouse wheel step"
+msgstr "鼠标滚轮步长"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Move down"
+msgstr "下移"
+
+#: crates/sharpcut-engine/src/messages.rs (EditSplitOutside)
+msgid "Move the playhead inside a segment to split it"
+msgstr "请将播放头移到片段内部再进行分割"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Move up"
+msgstr "上移"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Move {}"
+msgstr "移动 {}"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Moved to keyframe, starts at {}"
+msgstr "已移至关键帧，起点 {}"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Moved to the trash"
+msgstr "已移到回收站"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Much better results from few frames."
+msgstr "帧数较少时效果好得多。"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Mute"
+msgstr "静音"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "My presets"
+msgstr "我的预设"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "NMS overlap (%)"
+msgstr "NMS 重叠 (%)"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Name"
+msgstr "名称"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Name cannot be listed"
+msgstr "名称无法写入列表"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Name template"
+msgstr "名称模板"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Navigation"
+msgstr "导航"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Nearest"
+msgstr "最近邻"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "New class"
+msgstr "新类别"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Next Cut"
+msgstr "下一个剪辑点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Next cut"
+msgstr "下一个剪辑点"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Next saved frame"
+msgstr "下一个已保存的帧"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Next to source"
+msgstr "源文件旁"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Next to the first file"
+msgstr "第一个文件旁"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioNoDevice)
+msgid "No audio output device is available"
+msgstr "没有可用的音频输出设备"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "No complete segment"
+msgstr "没有完整的片段"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "No default in Settings"
+msgstr "设置中无默认值"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoEncoder)
+msgid "No encoder for {codec} is available"
+msgstr "没有可用的 {codec} 编码器"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoSilenceEncoder)
+msgid ""
+"No encoder for {codec} silence. Choose another track layout or drop the track"
+msgstr "没有可生成 {codec} 静音的编码器。请选择其他轨道布局或删除该轨道"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "No jobs."
+msgstr "没有任务。"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "No markers"
+msgstr "无标记"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "No model is installed."
+msgstr "未安装任何模型。"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "No model is installed. Get one with Manage models."
+msgstr "尚未安装模型。请在“管理模型”中添加。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "No network connection."
+msgstr "没有网络连接。"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "No projects found"
+msgstr "未找到项目"
+
+#: crates/sharpcut-engine/src/messages.rs (EditNothingSelected)
+msgid "No segment is selected"
+msgstr "未选择片段"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "No segments yet."
+msgstr "还没有片段。"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "No segments yet. Press {} to insert a cut."
+msgstr "还没有片段。按 {} 插入剪切。"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "No source file qualified"
+msgstr "没有符合条件的源文件"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "No source file was removed"
+msgstr "未删除任何源文件"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "No video"
+msgstr "无视频"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
+msgid "No videos in this folder"
+msgstr "此文件夹中没有视频"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "None"
+msgstr "无"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Not a file"
+msgstr "不是文件"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
+msgid "Not enough free space: {needed} needed, {free} free"
+msgstr "可用空间不足：需要 {needed}，可用 {free}"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Not every job that used it finished"
+msgstr "使用它的任务未全部完成"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Not exported"
+msgstr "未导出"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Not set"
+msgstr "未设置"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Not supported by this container"
+msgstr "此容器不支持"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Nothing"
+msgstr "无"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid ""
+"Nothing found. Lower the confidence, or check the layout, colour order and "
+"value range."
+msgstr "未找到任何内容。请降低置信度，或检查布局、通道顺序和取值范围。"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid ""
+"Nothing to open: folders and project files cannot be combined with other "
+"drops"
+msgstr "无法打开：文件夹和项目文件不能与其他拖入的项目一起打开"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Nothing was found."
+msgstr "未发现任何内容。"
+
+#: crates/sharpcut-engine/src/messages.rs (EditNothingLeft)
+msgid "Nothing would be left"
+msgstr "不会剩下任何内容"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "OK"
+msgstr "确定"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Object"
+msgstr "对象"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Off"
+msgstr "关"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "On disk"
+msgstr "占用磁盘"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "One per field"
+msgstr "每场一帧"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "One per frame"
+msgstr "每帧一帧"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Online file"
+msgstr "在线文件"
+
+#: crates/sharpcut-engine/src/messages.rs (UrlUnsupported)
+msgid "Only http, https and ftp addresses are supported"
+msgstr "仅支持 http、https 和 ftp 地址"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Open"
+msgstr "打开"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Folder…"
+msgstr "打开文件夹…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Media…"
+msgstr "打开媒体…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Project…"
+msgstr "打开项目…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Recent"
+msgstr "打开最近项目"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open URL"
+msgstr "打开 URL"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open URL…"
+msgstr "打开 URL…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open a video or drop files here"
+msgstr "打开视频或将文件拖到此处"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Open a video to test."
+msgstr "打开视频以进行测试。"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Open files"
+msgstr "打开文件"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open folder"
+msgstr "打开文件夹"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Open in the editor"
+msgstr "在编辑器中打开"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Open licenses folder"
+msgstr "打开许可证文件夹"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open media"
+msgstr "打开媒体"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Open project"
+msgstr "打开项目"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Open {n} file as a subsequent segment"
+msgid_plural "Open {n} files as subsequent segments"
+msgstr[0] "将 {n} 个文件作为后续片段打开"
+
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening file… {}%"
+msgstr "正在打开文件… {}%"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Original size"
+msgstr "原始大小"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Other apps get no sound on this device."
+msgstr "其他应用在此设备上没有声音。"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Output"
+msgstr "输出"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Output folder"
+msgstr "输出文件夹"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Output follows DVD-Video limits"
+msgstr "输出符合 DVD 视频限制"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMatchTarget)
+msgid "Output is {size} at {fps} fps"
+msgstr "输出：{size}，{fps} fps"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Output layout"
+msgstr "输出格式"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Output missing or empty"
+msgstr "输出缺失或为空"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Output {}"
+msgstr "输出 {}"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Outputs"
+msgstr "输出"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Override system settings (exclusive mode)"
+msgstr "覆盖系统设置（独占模式）"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Overwrite"
+msgstr "覆盖"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Overwrite existing files"
+msgstr "覆盖现有文件"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Padding value"
+msgstr "填充值"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Password"
+msgstr "密码"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Pause"
+msgstr "暂停"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Pause all"
+msgstr "全部暂停"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Paused"
+msgstr "已暂停"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Pin panel"
+msgstr "固定面板"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Play"
+msgstr "播放"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Play or Pause"
+msgstr "播放或暂停"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Play or pause"
+msgstr "播放或暂停"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Playback"
+msgstr "播放"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
+msgid "Playback reached the end"
+msgstr "播放已到结尾"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Playback speed"
+msgstr "播放速度"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Position and duration"
+msgstr "位置和时长"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Preparing…"
+msgstr "正在准备…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Preset"
+msgstr "预设"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Preset name"
+msgstr "预设名称"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Press a key"
+msgstr "请按一个键"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Previous Cut"
+msgstr "上一个剪辑点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Previous cut"
+msgstr "上一个剪辑点"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Previous saved frame"
+msgstr "上一个已保存的帧"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Probability"
+msgstr "概率"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Profile"
+msgstr "配置文件"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Progressive"
+msgstr "逐行"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Project"
+msgstr "项目"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Project converted"
+msgstr "项目已转换"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Project files"
+msgstr "项目文件"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Project files were ignored because other files were dropped with them"
+msgstr "项目文件已被忽略，因为同时拖入了其他文件"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Project working folder"
+msgstr "项目工作文件夹"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Quality"
+msgstr "质量"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Quiet"
+msgstr "静音"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Quit"
+msgstr "退出"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Quitting ends the setup or training in progress."
+msgstr "退出将终止正在进行的安装或训练。"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Rate control"
+msgstr "码率控制"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encode"
+msgstr "重新编码"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Re-encode edges where needed"
+msgstr "按需重新编码边界"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encode start"
+msgstr "重新编码开头"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Re-encode to Match"
+msgstr "重新编码以匹配"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encoded"
+msgstr "已重新编码"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Re-encoded, starts at {}"
+msgstr "已重新编码，起点 {}"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Re-encoding"
+msgstr "正在重新编码"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Ready"
+msgstr "就绪"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Red"
+msgstr "红色"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Redo"
+msgstr "重做"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Reinstall"
+msgstr "重新安装"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Reinstall the training tools? They are downloaded again."
+msgstr "要重新安装训练工具吗？将重新下载。"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink"
+msgstr "重新链接"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Relink Media…"
+msgstr "重新链接媒体…"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink anyway"
+msgstr "仍然重新链接"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink media"
+msgstr "重新链接媒体"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink needed: {0} cannot be read"
+msgstr "需要重新链接：无法读取 {0}"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink needed: {0} was not found"
+msgstr "需要重新链接：找不到 {0}"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Reload"
+msgstr "重新加载"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Remove"
+msgstr "移除"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove Class"
+msgstr "移除类别"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Remove Cut"
+msgstr "删除剪辑点"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove Frame"
+msgstr "移除帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove box {}"
+msgstr "移除框 {}"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Remove cut"
+msgstr "删除剪辑点"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Remove marker"
+msgstr "移除标记"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Remove {}"
+msgstr "移除 {}"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Remux"
+msgstr "重新封装"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Remux…"
+msgstr "重新封装…"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Rename"
+msgstr "重命名"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Rename segment"
+msgstr "重命名片段"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Renderer"
+msgstr "渲染器"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Replace"
+msgstr "替换"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Replace the current file"
+msgstr "打开此文件以替换当前文件"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Replaces an existing file"
+msgstr "将替换现有文件"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Reset"
+msgstr "重置"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Reset all"
+msgstr "全部重置"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Resize"
+msgstr "缩放方式"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Resolution"
+msgstr "分辨率"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Restart required"
+msgstr "需要重启"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Resume"
+msgstr "继续"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Resume all"
+msgstr "全部继续"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Retry with Software"
+msgstr "用软件重试"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Reverse mouse wheel"
+msgstr "反转鼠标滚轮"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Revert"
+msgstr "还原"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Review"
+msgstr "查看"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Rotate"
+msgstr "旋转"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Run in Background"
+msgstr "后台运行"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Run on"
+msgstr "运行设备"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Running on {}"
+msgstr "运行于 {}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSdrToHdr)
+msgid "SDR files are converted to HDR"
+msgstr "SDR 文件将转换为 HDR"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Same as source"
+msgstr "与源相同"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Sample every (s)"
+msgstr "采样间隔（秒）"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Sample rate"
+msgstr "采样率"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Save"
+msgstr "保存"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Save As…"
+msgstr "另存为…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Save Project"
+msgstr "保存项目"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Save as"
+msgstr "另存为"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Save chapters"
+msgstr "保存章节"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Save delete list"
+msgstr "保存删除列表"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Save preset"
+msgstr "保存预设"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Save project"
+msgstr "保存项目"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Save project as"
+msgstr "项目另存为"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Save the changes to the project?"
+msgstr "要保存对项目的更改吗？"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Save to"
+msgstr "保存到"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Saved"
+msgstr "已保存"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureSaved)
+msgid "Saved {name}"
+msgstr "已保存 {name}"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Save…"
+msgstr "保存…"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Scaling"
+msgstr "缩放"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Scores"
+msgstr "分数"
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Scroll timeline"
+msgstr "滚动时间线"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Search"
+msgstr "搜索"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Search classes"
+msgstr "搜索类别"
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Seek"
+msgstr "定位"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaSeek)
+msgid "Seeking in the media file failed"
+msgstr "在媒体文件中定位失败"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Segment"
+msgstr "片段"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Segment {0} was dropped because its times were not valid"
+msgstr "片段 {0} 的时间无效，已被丢弃"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportOpenSegments)
+msgid "Segment {names} has no end"
+msgid_plural "Segments {names} have no end"
+msgstr[0] "片段 {names} 没有结束点"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactNoCleanStart)
+msgid ""
+"Segment {name} cannot be cut exactly here (no clean keyframe to join at). "
+"Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（没有可衔接的关键帧）。请在关键帧处剪切，或单独导"
+"出为 MP4 或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactNoEncoder)
+msgid ""
+"Segment {name} cannot be cut exactly here (no encoder for this format). Use "
+"a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（没有此格式的编码器）。请在关键帧处剪切，或单独导"
+"出为 MP4 或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactOpenGop)
+msgid ""
+"Segment {name} cannot be cut exactly here (open GOP). Use a keyframe cut, or "
+"export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（开放 GOP）。请在关键帧处剪切，或单独导出为 MP4 "
+"或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactMultiview)
+msgid ""
+"Segment {name} cannot be cut exactly here (spatial video). Use a keyframe "
+"cut, or export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（空间视频）。请在关键帧处剪切，或单独导出为 MP4 "
+"或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactDynamicHdr)
+msgid ""
+"Segment {name} cannot be cut exactly here (this kind of HDR metadata cannot "
+"be kept). Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（无法保留此类 HDR 元数据）。请在关键帧处剪切，或"
+"单独导出为 MP4 或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactFormat)
+msgid ""
+"Segment {name} cannot be cut exactly here (this video format cannot be "
+"matched). Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"此处无法精确剪切片段 {name}（无法匹配此视频格式）。请在关键帧处剪切，或单独导"
+"出为 MP4 或 MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSegmentUnsupported)
+msgid "Segment {name} cannot be cut exactly, use keyframe cutting for it"
+msgstr "无法精确剪辑片段 {name}，请改用关键帧剪辑"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportEmptySegment)
+msgid "Segment {name} contains no video"
+msgstr "片段 {name} 不含视频"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Segment {}"
+msgstr "片段 {}"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Segments"
+msgstr "片段"
+
+#: crates/sharpcut-engine/src/messages.rs (LlcImported)
+msgid "Segments imported from {name}"
+msgstr "已从 {name} 导入片段"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Select all"
+msgstr "全选"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Select cut under playhead"
+msgstr "选中播放头所在的剪辑"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Select none"
+msgstr "全不选"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Separate files"
+msgstr "单独文件"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Cut End"
+msgstr "设置剪辑结束点"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Cut Start"
+msgstr "设置剪辑起始点"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set End from Typed Time…"
+msgstr "用输入的时间设置结束点…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Start from Typed Time…"
+msgstr "用输入的时间设置起始点…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Set cut end"
+msgstr "设置剪辑结束点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Set cut start"
+msgstr "设置剪辑起始点"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Set end from typed time"
+msgstr "用输入的时间设置结束点"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "Set for this project"
+msgstr "已为此项目设置"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Set start from typed time"
+msgstr "用输入的时间设置起始点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Settings"
+msgstr "设置"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Settings…"
+msgstr "设置…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Setup"
+msgstr "安装"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "SharpCut"
+msgstr "SharpCut"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut is up to date"
+msgstr "SharpCut 已是最新版本"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut project"
+msgstr "SharpCut 项目"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "SharpCut projects"
+msgstr "SharpCut 项目"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut {} is available"
+msgstr "SharpCut {} 现已可用"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Sharpen"
+msgstr "锐化"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Shortcuts"
+msgstr "快捷键"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Detection Boxes"
+msgstr "显示检测框"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Jobs"
+msgstr "显示任务"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Markers"
+msgstr "显示标记"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Segments"
+msgstr "显示片段"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Thumbnails"
+msgstr "显示缩略图"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Timeline"
+msgstr "显示时间轴"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Waveform"
+msgstr "显示波形"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Show in folder"
+msgstr "在文件夹中显示"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show jobs"
+msgstr "显示任务"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show markers"
+msgstr "显示标记"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide jobs"
+msgstr "显示或隐藏任务"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide markers"
+msgstr "显示或隐藏标记"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide segments"
+msgstr "显示或隐藏片段"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide the timeline"
+msgstr "显示或隐藏时间轴"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show segments"
+msgstr "显示片段"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show timeline"
+msgstr "显示时间轴"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Silence"
+msgstr "静音"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Skip file"
+msgstr "跳过文件"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Skip markers"
+msgstr "跳过标记"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Slow"
+msgstr "慢"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Smaller files"
+msgstr "更小的文件"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Some folders could not be read"
+msgstr "部分文件夹无法读取"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportConsentRequired)
+msgid "Some segments need your decision before export"
+msgstr "导出前需要您处理部分片段"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionInternalError)
+msgid "Something went wrong. Save your work and restart SharpCut"
+msgstr "出现问题。请保存工作并重新启动 SharpCut"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Source files"
+msgstr "源文件"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Source timeline"
+msgstr "源时间线"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Speed"
+msgstr "速度"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Speed must be 0.25 to 4"
+msgstr "速度必须在 0.25 至 4 之间"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Cut"
+msgstr "分割剪辑点"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Split cut"
+msgstr "分割剪辑点"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Standard deviation"
+msgstr "标准差"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Start"
+msgstr "开始"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgctxt "action"
+msgid "Start"
+msgstr "开始"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgctxt "chapter"
+msgid "Start"
+msgstr "开始"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start Training"
+msgstr "开始训练"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Start detection"
+msgstr "开始检测"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start from COCO weights"
+msgstr "从 COCO 权重开始"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start from a general object model (recommended)"
+msgstr "从通用物体模型开始（推荐）"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Start moves to keyframe"
+msgstr "起点移至关键帧"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Start needs re-encoding"
+msgstr "开头需要重新编码"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Start re-encoded, starts at {}"
+msgstr "开头已重新编码，起点 {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Starting…"
+msgstr "正在启动…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Status"
+msgstr "状态"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Step Back"
+msgstr "后退一帧"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Step Forward"
+msgstr "前进一帧"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Step back"
+msgstr "后退一帧"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Step forward"
+msgstr "前进一帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Step one frame back"
+msgstr "后退一帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Step one frame forward"
+msgstr "前进一帧"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Stop training?"
+msgstr "停止训练？"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Stored in {}"
+msgstr "存储位置：{}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Stream copy"
+msgstr "流复制"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Stream copy, starts at {}"
+msgstr "流复制，起点 {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Streams"
+msgstr "流"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Strength"
+msgstr "强度"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Stretch"
+msgstr "拉伸"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Strong"
+msgstr "强"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Subtitles"
+msgstr "字幕"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Subtitles {}"
+msgstr "字幕 {}"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "System (currently Dark)"
+msgstr "跟随系统（当前为深色）"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "System (currently Light)"
+msgstr "跟随系统（当前为浅色）"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "System default"
+msgstr "系统默认"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "TV, DVD and CCTV"
+msgstr "电视、DVD 和监控"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Takes effect for the next file you open."
+msgstr "对下一个打开的文件生效。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Teach SharpCut to find your own things in videos."
+msgstr "教 SharpCut 在视频中找出你关心的东西。"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Test"
+msgstr "测试"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Test on current frame"
+msgstr "在当前帧上测试"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Testing…"
+msgstr "正在测试…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "That folder's dataset cannot be read."
+msgstr "无法读取该文件夹中的数据集。"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "That key is reserved"
+msgstr "该按键已被保留"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The NVIDIA build needs driver 580 or newer."
+msgstr "NVIDIA 版本需要 580 或更高版本的驱动。"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioExclusiveBusy)
+msgid "The audio device is in use, playing through the system mixer"
+msgstr "音频设备正被占用，改用系统混音器播放"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioOpenFailed)
+msgid "The audio output could not be started"
+msgstr "无法启动音频输出"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerAudioDeviceLost)
+msgid "The audio output was lost, playing on the system clock without sound"
+msgstr "音频输出已丢失，改用系统时钟无声播放"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteCache)
+msgid "The cache could not be written"
+msgstr "无法写入缓存"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The converted project was saved as:"
+msgstr "转换后的项目已保存为："
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset could not be saved."
+msgstr "无法保存数据集。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset has no boxes."
+msgstr "数据集中没有标注框。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset has no classes."
+msgstr "数据集中没有类别。"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDestReadOnly)
+msgid "The destination is read-only"
+msgstr "目标位置为只读"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDiskFull)
+msgid "The disk is full"
+msgstr "磁盘已满"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The disk is full."
+msgstr "磁盘已满。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The download failed."
+msgstr "下载失败。"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolEncoderFailed)
+msgid "The encoder {encoder} failed"
+msgstr "编码器 {encoder} 出错"
+
+#: crates/sharpcut-engine/src/messages.rs (EditEndNotAfterStart)
+msgid "The end must be after the start of the segment"
+msgstr "结束点必须在片段起始点之后"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The end of segment {0} was past the end of the video and was shortened"
+msgstr "片段 {0} 的结束点超出视频结尾，已缩短"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid ""
+"The file does not name what it finds. Enter the names in the model's order, "
+"separated by commas."
+msgstr "文件中没有类别名称。请按模型顺序输入，用逗号分隔。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The file does not say what picture size it expects. 640 is usual."
+msgstr "文件未说明所需的图像尺寸，通常为 640。"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadAudioTrack)
+msgid "The file has no such audio track"
+msgstr "文件中没有这条音轨"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerNoVideo)
+msgid "The file has no video stream"
+msgstr "文件中没有视频流"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
+msgid "The file name template gives several files the same name"
+msgstr "文件名模板使多个文件重名"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateEmpty)
+msgid "The file name template is empty"
+msgstr "文件名模板为空"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateSameAsSource)
+msgid "The file name template produces the name of the source file"
+msgstr "文件名模板生成的名称与源文件相同"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateUnknownVariable)
+msgid "The file name template uses an unknown variable: {name}"
+msgstr "文件名模板使用了未知变量：{name}"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteChanged)
+msgid "The file on the server has changed"
+msgstr "服务器上的文件已更改"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteNotFound)
+msgid "The file was not found on the server"
+msgstr "服务器上未找到该文件"
+
+#: crates/sharpcut-engine/src/messages.rs (FileTooLarge)
+msgid ""
+"The file would be {actual} bytes, but the file system allows at most {limit} "
+"bytes"
+msgstr "文件将有 {actual} 字节，但文件系统最多允许 {limit} 字节"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersNotAtZero)
+msgid "The first chapter does not start at 0:00"
+msgstr "第一个章节不是从 0:00 开始"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureFailed)
+msgid "The frame could not be read"
+msgstr "无法读取该画面"
+
+#: crates/sharpcut-engine/src/messages.rs (EditLastSegmentOpen)
+msgid "The last segment has no end yet, set its end first"
+msgstr "最后一个片段还没有结束点，请先设置"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The layout could not be read from the file. Choose it and test."
+msgstr "无法从文件中读取布局。请选择后测试。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The manifest is missing or not valid."
+msgstr "清单缺失或无效。"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaNoStreams)
+msgid "The media file contains no audio or video streams"
+msgstr "媒体文件不含音频或视频流"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaOpen)
+msgid "The media file could not be opened"
+msgstr "无法打开媒体文件"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaIo)
+msgid "The media file could not be read"
+msgstr "无法读取媒体文件"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaTruncated)
+msgid "The media file is damaged or cut short"
+msgstr "媒体文件已损坏或被截断"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaTruncatedPartial)
+msgid "The media file is damaged or cut short, only part of it could be read"
+msgstr "媒体文件已损坏或被截断，只能读取一部分"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The media file was not found"
+msgstr "找不到媒体文件"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model could not be run with these settings."
+msgstr "无法按这些设置运行模型。"
+
+#: crates/sharpcut-engine/src/messages.rs (ObjectsModel)
+msgid "The model could not be run."
+msgstr "无法运行模型。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model file does not match its checksum."
+msgstr "模型文件与校验和不符。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model files could not be read or written."
+msgstr "无法读取或写入模型文件。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model's output does not fit this layout."
+msgstr "模型输出与此布局不符。"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "The name changes every run, so nothing is skipped"
+msgstr "名称每次运行都会变化，因此不会跳过任何项目"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewInvalidFramesPerMinute)
+msgid "The number of preview frames per minute is not valid"
+msgstr "每分钟预览帧数无效"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMuxFailed)
+msgid "The output file could not be written"
+msgstr "无法写入输出文件"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolEstimateTooLarge)
+msgid "The output may be too large for the destination"
+msgstr "输出对目标位置来说可能过大"
+
+#: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
+msgid ""
+"The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
+"UTF-16 units"
+msgstr "路径过长：{actual} 个 UTF-16 单元，上限为 {limit} 个"
+
+#: crates/sharpcut-engine/src/messages.rs (PathTooLongBytes)
+msgid ""
+"The path is too long: it is {actual} bytes and the limit is {limit} bytes"
+msgstr "路径过长：{actual} 字节，上限为 {limit} 字节"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureNotWritten)
+msgid "The picture could not be saved"
+msgstr "无法保存图片"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaBadSpeed)
+msgid "The playback speed is not supported"
+msgstr "不支持该播放速度"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadSpeed)
+msgid "The playback speed must be between 0.25 and 4"
+msgstr "播放速度必须在 0.25 至 4 之间"
+
+#: crates/sharpcut-engine/src/messages.rs (EditPlayheadInEarlierClip)
+msgid "The playhead is in a video before this segment"
+msgstr "播放头位于此片段之前的视频中"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadPlaylist)
+msgid "The playlist change was rejected"
+msgstr "播放列表更改被拒绝"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewIo)
+msgid "The preview file could not be read or written"
+msgstr "无法读取或写入预览文件"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewBadHeader)
+msgid "The preview file header is not valid"
+msgstr "预览文件头无效"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewTruncated)
+msgid "The preview file is incomplete"
+msgstr "预览文件不完整"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewTooManyFrames)
+msgid "The preview has {count} frame, which is too many for the file header"
+msgid_plural ""
+"The preview has {count} frames, which is too many for the file header"
+msgstr[0] "预览有 {count} 帧，超出文件头可容纳的数量"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSaveFailed)
+msgid "The project could not be saved"
+msgstr "无法保存项目"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionAutosaveFailed)
+msgid "The project could not be saved automatically"
+msgstr "无法自动保存项目"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSidecarNotWritable)
+msgid ""
+"The project could not be saved next to the video, it is kept in the app data "
+"folder instead"
+msgstr "无法将项目保存在视频旁，已改存到应用数据文件夹"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectUnreadable)
+msgid "The project file could not be read"
+msgstr "无法读取项目文件"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The project was converted without problems"
+msgstr "项目已顺利转换"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioDeviceNotFound)
+msgid "The selected audio output device was not found"
+msgstr "找不到所选的音频输出设备"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteUnreachable)
+msgid "The server cannot be reached"
+msgstr "无法连接服务器"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteTls)
+msgid "The server certificate is not trusted"
+msgstr "服务器证书不受信任"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteTimeout)
+msgid "The server did not answer in time"
+msgstr "服务器响应超时"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The server refused the download."
+msgstr "服务器拒绝了下载。"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteAuth)
+msgid "The server rejected the login"
+msgstr "服务器拒绝登录"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteServer)
+msgid "The server returned an error"
+msgstr "服务器返回错误"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The server stopped responding."
+msgstr "服务器停止响应。"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSettingsSaveFailed)
+msgid "The settings could not be saved"
+msgstr "无法保存设置"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesSourceHasNoName)
+msgid "The source file has no usable name"
+msgstr "源文件没有可用的名称"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The tools are {} to download and take {} on disk."
+msgstr "工具需下载 {}，占用磁盘 {}。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The video cannot be read."
+msgstr "无法读取视频。"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionAddFailed)
+msgid "The video could not be added"
+msgstr "无法添加视频"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerDecodeFailed)
+msgid "The video could not be decoded to the end"
+msgstr "无法将视频解码到结尾"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerOpenFailed)
+msgid "The video could not be opened"
+msgstr "无法打开视频"
+
+#: crates/sharpcut-engine/src/messages.rs (ObjectsMedia)
+msgid "The video could not be read."
+msgstr "无法读取视频。"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
+msgid "The video is still opening"
+msgstr "视频仍在打开中"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
+msgid "There are no segments to export"
+msgstr "没有可导出的片段"
+
+#: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
+msgid "There is no video to edit"
+msgstr "没有可编辑的视频"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "They are moved to the trash."
+msgstr "它们会被移到回收站。"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "This file is not a supported detection model."
+msgstr "该文件不是受支持的检测模型。"
+
+#: crates/sharpcut-engine/src/messages.rs (WorkingFolderCreateFailed)
+msgid "This folder cannot be created"
+msgstr "无法创建此文件夹"
+
+#: crates/sharpcut-engine/src/messages.rs (WorkingFolderReadOnly)
+msgid "This folder is read-only"
+msgstr "此文件夹为只读"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewBadMagic)
+msgid "This is not a SharpCut preview file"
+msgstr "这不是 SharpCut 预览文件"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportUnsupportedMedia)
+msgid "This media cannot be exported"
+msgstr "无法导出此媒体"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "This model is already installed."
+msgstr "该模型已安装。"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Threshold"
+msgstr "阈值"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Timeline"
+msgstr "时间轴"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Times"
+msgstr "时间"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersMergedTimes)
+msgid "Times are for the merged output"
+msgstr "时间按合并后的输出计算"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Toggle Full Screen"
+msgstr "切换全屏"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Toggle full screen"
+msgstr "切换全屏"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Tools"
+msgstr "工具"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Total"
+msgstr "总计"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Track layout"
+msgstr "轨道布局"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Track {} ({})"
+msgstr "音轨 {} ({})"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Train"
+msgstr "训练"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Train Model"
+msgstr "训练模型"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Train Model…"
+msgstr "训练模型…"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Training"
+msgstr "训练中"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training cancelled."
+msgstr "训练已取消。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training failed: {}"
+msgstr "训练失败：{}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training is not supported on this computer."
+msgstr "此电脑不支持训练。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training needs its own copy of Python and PyTorch."
+msgstr "训练需要单独的 Python 和 PyTorch。"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training needs macOS 14 or later."
+msgstr "训练需要 macOS 14 或更高版本。"
+
+#: crates/sharpcut-app/ui/tools/transcode.slint
+msgid "Transcode"
+msgstr "转码"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Transcode…"
+msgstr "转码…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Two corners"
+msgstr "两个角点"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Two-pass"
+msgstr "两遍编码"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Undo"
+msgstr "撤销"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Unfinished segment"
+msgstr "未完成的片段"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Uninstall"
+msgstr "卸载"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Uninstall the training tools?"
+msgstr "要卸载训练工具吗？"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Unmute"
+msgstr "取消静音"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Unpin panel"
+msgstr "取消固定面板"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Unreadable"
+msgstr "无法读取"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Unreadable project"
+msgstr "无法读取的项目"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Unsaved changes"
+msgstr "未保存的更改"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Use HH:MM:SS.mmm or seconds"
+msgstr "使用 HH:MM:SS.mmm 或秒数"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Use hardware decoding"
+msgstr "使用硬件解码"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Use keyframe"
+msgstr "使用关键帧"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Used by a queued job"
+msgstr "排队中的任务正在使用"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "User name"
+msgstr "用户名"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Value range"
+msgstr "取值范围"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verification failed"
+msgstr "校验失败"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verified"
+msgstr "已校验"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verify"
+msgstr "校验"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Version"
+msgstr "版本"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Very high"
+msgstr "很高"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Very little movement"
+msgstr "几乎无运动"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Video"
+msgstr "视频"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Video changed"
+msgstr "视频已更改"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Video codec"
+msgstr "视频编解码器"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Video files"
+msgstr "视频文件"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Video position"
+msgstr "视频位置"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "View"
+msgstr "视图"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Volume"
+msgstr "音量"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Waiting"
+msgstr "等待中"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Waiting for confirmation"
+msgstr "等待确认"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Web"
+msgstr "网页"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "WebM"
+msgstr "WebM"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Width"
+msgstr "宽度"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Working Folder…"
+msgstr "工作文件夹…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Working folder"
+msgstr "工作文件夹"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Working…"
+msgstr "处理中…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Write log"
+msgstr "写入日志"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Writing to disk failed."
+msgstr "写入磁盘失败。"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Wrong user name or password"
+msgstr "用户名或密码错误"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "YOLOX decoded / YOLOv5"
+msgstr "YOLOX 已解码 / YOLOv5"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "YouTube chapters"
+msgstr "YouTube 章节"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersTooFew)
+msgid "YouTube needs at least 3 chapters"
+msgstr "YouTube 至少需要 3 个章节"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "YouTube…"
+msgstr "YouTube…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom In"
+msgstr "放大"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom Out"
+msgstr "缩小"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom in"
+msgstr "放大"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom out"
+msgstr "缩小"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom to Fit"
+msgstr "缩放以适应窗口"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom to fit"
+msgstr "缩放以适应窗口"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "default"
+msgstr "默认"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "kbit/s"
+msgstr "kbit/s"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "mono"
+msgstr "单声道"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "not connected"
+msgstr "未连接"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "stereo"
+msgstr "立体声"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{0} (auto-saved)"
+msgstr "{0}（已自动保存）"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid ""
+"{0} has changed since the project was saved, so the segments may no longer "
+"match"
+msgstr "{0} 在项目保存后已更改，片段可能不再匹配"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeOpenGop)
+msgid ""
+"{clip} cannot be merged: a part starts on an open GOP keyframe. Export the "
+"segments separately"
+msgstr "无法合并 {clip}：某部分从开放 GOP 的关键帧开始。请分别导出各片段"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeAudio)
+msgid "{clip} cannot be merged: its audio format differs ({detail})"
+msgstr "无法合并 {clip}：音频格式不同（{detail}）"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeColor)
+msgid "{clip} cannot be merged: its colour or HDR metadata differs"
+msgstr "无法合并 {clip}：颜色或 HDR 元数据不同"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeAspect)
+msgid "{clip} cannot be merged: its pixel aspect ratio differs"
+msgstr "无法合并 {clip}：像素宽高比不同"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeRotation)
+msgid "{clip} cannot be merged: its rotation differs"
+msgstr "无法合并 {clip}：旋转角度不同"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeStreams)
+msgid "{clip} cannot be merged: its streams differ in number or order"
+msgstr "无法合并 {clip}：流的数量或顺序不同"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeVideo)
+msgid "{clip} cannot be merged: its video format differs ({detail})"
+msgstr "无法合并 {clip}：视频格式不同（{detail}）"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSourceChanged)
+msgid "{clip} changed since it was opened"
+msgstr "{clip} 在打开后已被更改"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportJoinMatched)
+msgid "{clip} will be converted to match the first file"
+msgstr "{clip} 将转换为与第一个文件一致"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDownmixed)
+msgid "{clip}: {from}-channel audio will be downmixed to {to}"
+msgstr "{clip}：{from} 声道音频将缩混为 {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportChaptersSkipped)
+msgid "{container} does not support chapters, they were left out"
+msgstr "{container} 不支持章节，已省略"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDone)
+msgid "{count} file exported"
+msgid_plural "{count} files exported"
+msgstr[0] "已导出 {count} 个文件"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesDuplicate)
+msgid "{count} file name is used more than once"
+msgid_plural "{count} file names are used more than once"
+msgstr[0] "有 {count} 个文件名被重复使用"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionFolderSkipped)
+msgid "{count} file was skipped"
+msgid_plural "{count} files were skipped"
+msgstr[0] "已跳过 {count} 个文件"
+
+#: crates/sharpcut-engine/src/messages.rs (MarkersFound)
+msgid "{count} marker found"
+msgid_plural "{count} markers found"
+msgstr[0] "找到 {count} 个标记"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSegmentsSkipped)
+msgid "{count} segment could not be restored and was skipped"
+msgid_plural "{count} segments could not be restored and were skipped"
+msgstr[0] "有 {count} 个片段无法恢复，已跳过"
+
+#: crates/sharpcut-engine/src/messages.rs (SegmentsWithoutEnd)
+msgid "{count} segment has no end"
+msgid_plural "{count} segments have no end"
+msgstr[0] "有 {count} 个片段没有结束点"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoTwoPass)
+msgid "{encoder} has no two-pass mode"
+msgstr "{encoder} 不支持两遍编码"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSkippedExisting)
+msgid "{name} already exists, so nothing was exported"
+msgstr "{name} 已存在，因此未导出任何内容"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputChanged)
+msgid "{name} changed since it was added"
+msgstr "{name} 在添加后已更改"
+
+#: crates/sharpcut-engine/src/messages.rs (LlcUnusable)
+msgid "{name} could not be imported"
+msgstr "无法导入 {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputUnreadable)
+msgid "{name} could not be read"
+msgstr "无法读取 {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (JobFailed)
+msgid "{name} failed"
+msgstr "{name} 失败"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolHiddenFrames)
+msgid ""
+"{name} has frames hidden by an edit list and cannot be merged without re-"
+"encoding"
+msgstr "{name} 含有被编辑列表隐藏的帧，不重新编码无法合并"
+
+#: crates/sharpcut-engine/src/messages.rs (DetectNoAudio)
+msgid "{name} has no audio"
+msgstr "{name} 没有音频"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoVideo)
+msgid "{name} has no video"
+msgstr "{name} 不含视频"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolClockRestart)
+msgid ""
+"{name} has timestamps that start over and cannot be merged without re-"
+"encoding"
+msgstr "{name} 的时间戳会重新开始，不重新编码无法合并"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolOutputIsSource)
+msgid "{name} is a source file and is not overwritten"
+msgstr "{name} 是源文件，不会被覆盖"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInterlaced)
+msgid ""
+"{name} is interlaced: turn on Deinterlace, or keep its size and use a "
+"software encoder"
+msgstr "{name} 为隔行扫描：请开启反交错，或保持尺寸并使用软件编码器"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersTooShort)
+msgid "{name} is shorter than 10 seconds"
+msgstr "{name} 短于 10 秒"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolReplaces)
+msgid "{name} will be replaced"
+msgstr "{name} 将被替换"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolDolbyVisionLost)
+msgid "{name}: Dolby Vision will be lost"
+msgstr "{name}：杜比视界将丢失"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolToneMapped)
+msgid "{name}: HDR will be converted to SDR"
+msgstr "{name}：HDR 将转换为 SDR"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNotCarried)
+msgid "{name}: attachments and data streams will not be carried over"
+msgstr "{name}：附件和数据流不会保留"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolCopyMismatch)
+msgid "{name}: audio differs, it cannot be copied"
+msgstr "{name}：音频不同，无法复制"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolAudioResampled)
+msgid "{name}: audio will be resampled to {rate} Hz"
+msgstr "{name}：音频将重采样为 {rate} Hz"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolDownmixed)
+msgid "{name}: extra audio channels are mixed down to {channels}"
+msgstr "{name}：多余的声道将缩混为 {channels}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolChaptersNotCarried)
+msgid "{name}: its chapters will not be carried over"
+msgstr "{name}：章节不会保留"
+
+#: crates/sharpcut-engine/src/messages.rs (MarkersNotSaved)
+msgid "{name}: markers could not be saved"
+msgstr "{name}：无法保存标记"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSubtitleStyles)
+msgid "{name}: subtitle styles differ from the first file and will not be kept"
+msgstr "{name}：字幕样式与第一个文件不同，将不会保留"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTooManyChannels)
+msgid "{name}: {codec} cannot hold this many channels"
+msgstr "{name}：{codec} 不支持这么多声道"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolShapeUnsupported)
+msgid "{name}: {container} cannot keep the rotation or pixel aspect"
+msgstr "{name}：{container} 无法保留旋转或像素宽高比"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolContainerLoses)
+msgid ""
+"{name}: {container} does not keep chapters, tags, titles or default flags"
+msgstr "{name}：{container} 不保留章节、标签、标题和默认标记"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolPixelFormat)
+msgid "{name}: {from} video will become {to}"
+msgstr "{name}：{from} 视频将变为 {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolStreamUnsupported)
+msgid "{name}: {stream} cannot be stored in {container}"
+msgstr "{name}：{stream} 无法存入 {container}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTrackIncompatible)
+msgid "{name}: {stream} does not match the output track"
+msgstr "{name}：{stream} 与输出轨道不匹配"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolStreamDropped)
+msgid "{name}: {stream} will be dropped"
+msgstr "{name}：{stream} 将被丢弃"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "{n} class"
+msgid_plural "{n} classes"
+msgstr[0] "{n} 个类别"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "{n} detection"
+msgid_plural "{n} detections"
+msgstr[0] "检测到 {n} 个"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} file has no trash on its drive and is deleted permanently."
+msgid_plural ""
+"{n} files have no trash on their drive and are deleted permanently."
+msgstr[0] "{n} 个文件所在驱动器没有回收站,将被永久删除。"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "{n} frame to re-encode"
+msgid_plural "{n} frames to re-encode"
+msgstr[0] "{n} 帧需重新编码"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "{n} job, paused"
+msgid_plural "{n} jobs, paused"
+msgstr[0] "{n} 个任务，已暂停"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "{n} job, {}%"
+msgid_plural "{n} jobs, {}%"
+msgstr[0] "{n} 个任务，{}%"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid ""
+"{n} segment does not fit this video. It stays in the project file and "
+"returns when the original is relinked."
+msgid_plural ""
+"{n} segments do not fit this video. They stay in the project file and return "
+"when the original is relinked."
+msgstr[0] ""
+"有 {n} 个片段超出了此视频。它们保留在项目文件中，重新链接原视频后会恢复。"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} source file removed"
+msgid_plural "{n} source files removed"
+msgstr[0] "已删除 {n} 个源文件"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} source file, {}"
+msgid_plural "{n} source files, {}"
+msgstr[0] "{n} 个源文件,{}"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "{n} subtitle track"
+msgid_plural "{n} subtitle tracks"
+msgstr[0] "{n} 条字幕轨道"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportStreamUnsupported)
+msgid "{stream} ({codec}) cannot be stored in {container}"
+msgstr "{container} 无法存储 {stream}（{codec}）"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
+msgid "{wanted} cannot hold these streams, using {used}"
+msgstr "{wanted} 无法容纳这些流，改用 {used}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Hardware)"
+msgstr "{}（硬件）"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Recommended)"
+msgstr "{}（推荐）"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Software)"
+msgstr "{}（软件）"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "{} ch"
+msgstr "{} 声道"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "{} in use"
+msgstr "已用 {}"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "{} kHz"
+msgstr "{} kHz"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "{} of {} chosen"
+msgstr "已选 {}/{}"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "{} of {} to export"
+msgstr "将导出 {}/{} 个"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "{}%"
+msgstr "{}%"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{}, source size"
+msgstr "{}，原始尺寸"
+
+#~ msgid "Show in Folder"
+#~ msgstr "在文件夹中显示"
+
+#~ msgid "Back"
+#~ msgstr "返回"
+
+#~ msgid "Download models"
+#~ msgstr "下载模型"
+
+#~ msgid "Scale pixels to 0-1"
+#~ msgstr "将像素缩放到 0-1"
+
+#~ msgid ""
+#~ "These find people, vehicles, animals and everyday things. Nano is "
+#~ "fastest, M the most accurate."
+#~ msgstr "可识别人、车辆、动物和日常物品。Nano 最快，M 最准。"
+
+#~ msgid "Really Remove?"
+#~ msgstr "确定要移除吗？"
+
+#~ msgid "Remove Environment"
+#~ msgstr "移除环境"

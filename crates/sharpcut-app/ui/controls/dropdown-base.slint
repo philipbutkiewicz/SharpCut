@@ -1,0 +1,193 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "../icons.slint";
+import { FocusRing } from "focus-ring.slint";
+import { MenuPopup } from "menu-popup.slint";
+
+export component DropdownItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <bool> highlighted;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.r-sm;
+    background: highlighted || item-ta.has-hover ? Theme.selection-strong : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: text;
+    accessible-item-selected: current;
+    accessible-action-default => {
+        root.clicked();
+    }
+    item-ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Rectangle {
+            width: 14px;
+            if root.current: Icon {
+                source: Icons.check;
+                size: 14px;
+                tint: Theme.accent-text;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            accessible-role: AccessibleRole.none;
+            text: root.text;
+            font-family: Theme.family-for(root.text);
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            vertical-alignment: center;
+            overflow: TextOverflow.elide;
+        }
+    }
+}
+
+// Closed state and popup shell. The owner supplies the items as children (DropdownItem)
+// and reacts to `picked`; `highlight` is the keyboard cursor inside the open list.
+export component DropdownBase inherits Rectangle {
+    in property <string> current-text;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <int> count;
+    in property <int> current-index: -1;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    in-out property <int> highlight;
+    callback picked(int);
+    // The popup was left by a choice or Escape, after focus came back here.
+    callback closed();
+    public function grab-focus() {
+        fs.focus();
+    }
+    public function open() {
+        root.highlight = max(root.current-index, 0);
+        popup.show();
+    }
+    public function choose(i: int) {
+        root.picked(i);
+        popup.close();
+        fs.focus();
+        root.closed();
+    }
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+    property <bool> kb-focus;
+
+    height: Theme.control-h;
+    min-width: 96px;
+    preferred-width: 160px;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    background: !enabled ? Theme.bg-2 : hovered ? Theme.surface-hover : Theme.bg-3;
+    border-color: !enabled ? Theme.border : hovered ? Theme.border-strong : Theme.border;
+    animate background { duration: Theme.dur-fast; }
+    accessible-role: AccessibleRole.combobox;
+    accessible-label: label;
+    accessible-value: current-text;
+    accessible-enabled: enabled;
+    accessible-expandable: true;
+    accessible-action-default => {
+        root.open();
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return || event.text == Key.DownArrow) {
+                root.open();
+                return accept;
+            }
+            if (event.text == Key.UpArrow && root.current-index > 0) {
+                root.picked(root.current-index - 1);
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                fs.focus();
+                root.open();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text {
+            text: root.current-text != "" ? root.current-text : root.placeholder;
+            font-family: Theme.family-for(self.text);
+            color: !root.enabled ? Theme.text-disabled : root.current-text != "" ? Theme.text-primary : Theme.text-secondary;
+            font-size: Theme.fs-md;
+            vertical-alignment: center;
+            overflow: TextOverflow.elide;
+            horizontal-stretch: 1;
+        }
+        Icon {
+            source: Icons.chevron-down;
+            size: 14px;
+            tint: root.enabled ? Theme.text-secondary : Theme.text-disabled;
+            y: (root.height - self.height) / 2;
+        }
+    }
+
+    FocusRing {
+        active: root.enabled && (root.kb-focus || root.show-focus);
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: max(root.width, 140px);
+        MenuPopup {
+            menu-width: max(root.width, 140px);
+            FocusScope {
+                init => {
+                    self.focus();
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.highlight = Math.min(root.highlight + 1, root.count - 1);
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        root.highlight = Math.max(root.highlight - 1, 0);
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") {
+                        root.choose(root.highlight);
+                        return accept;
+                    }
+                    if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
+                        popup.close();
+                        fs.focus();
+                        root.closed();
+                        return accept;
+                    }
+                    reject
+                }
+                VerticalLayout {
+                    spacing: 1px;
+                    @children
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,24 @@
+import { Switch } from "switch.slint";
+
+// Which dialogs show their advanced view; kept in the settings.
+export global ViewsState {
+    in-out property <bool> detect;
+    in-out property <bool> objects;
+    in-out property <bool> models;
+    in-out property <bool> training;
+
+    callback changed();
+}
+
+export component ModeSwitch inherits HorizontalLayout {
+    in-out property <bool> advanced <=> mode.checked;
+    callback toggled();
+    alignment: end;
+
+    mode := Switch {
+        text: @tr("Advanced");
+        toggled => {
+            root.toggled();
+        }
+    }
+}

@@ -1,0 +1,474 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "../controls/icon.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { FocusRing } from "../controls/focus-ring.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TextField } from "../controls/text-field.slint";
+
+export struct InputRow {
+    id: int,
+    name: string,
+    duration: string,
+    size: string,
+    video: string,
+    audio: string,
+    subtitles: int,
+    // 0 inspecting, 1 ready, 2 login, 3 confirm address, 4 failed.
+    state: int,
+    error: string,
+    issue: string,
+    blocks: bool,
+    address: string,
+    login-failed: bool,
+}
+
+export global InputsState {
+    in property <[InputRow]> rows;
+    in property <bool> reorderable;
+    in property <string> add-title: @tr("Add files");
+    in property <string> filter-video: @tr("Video files");
+    in property <string> filter-all: @tr("All files");
+
+    in-out property <bool> url-open;
+    in-out property <string> url-text;
+    in property <bool> url-invalid;
+
+    // The row whose login or address form is shown, -1 for none.
+    in property <int> login-id: -1;
+    in-out property <string> login-user;
+    in-out property <string> login-password;
+    in property <int> confirm-id: -1;
+    in-out property <string> confirm-text;
+    in property <bool> confirm-invalid;
+
+    // Row being dragged and where it would land.
+    in-out property <int> drag-from: -1;
+    in-out property <int> drag-to: -1;
+    in property <int> focus-row: -1;
+
+    // 0 merge, 1 remux, 2 transcode.
+    callback open(int);
+    callback close();
+    callback add-files();
+    callback add-paths([string]);
+    callback add-url(string);
+    // False when no list is open, so the drop belongs to the main window.
+    callback drop-files([string]) -> bool;
+    callback remove(int);
+    // From index, to index.
+    callback move(int, int);
+    callback submit-login();
+    callback confirm();
+}
+
+// ScrollArea, but a mouse drag must reorder rows, not pan.
+component RowScroll inherits Rectangle {
+    in property <length> content-height;
+    property <bool> overflowing: content-height > self.height + 0.5px;
+    property <length> thumb-height: max(24px, self.height * self.height / max(content-height, 1px));
+
+    flick := Flickable {
+        x: 0px;
+        width: root.width - 6px;
+        content-width: self.width;
+        content-height: root.content-height;
+        mouse-drag-pan-enabled: false;
+        @children
+    }
+
+    if root.overflowing: Rectangle {
+        x: root.width - self.width;
+        width: 4px;
+        border-radius: 2px;
+        background: Theme.border;
+        Rectangle {
+            y: -flick.content-y / (root.content-height - flick.height) * (parent.height - self.height);
+            height: root.thumb-height;
+            border-radius: 2px;
+            background: bar.has-hover || bar.pressed ? Theme.text-secondary : Theme.text-disabled;
+        }
+        bar := TouchArea {
+            function seek() {
+                flick.content-y = -Math.clamp((self.mouse-y - root.thumb-height / 2) / (self.height - root.thumb-height), 0, 1) * (root.content-height - flick.height);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.seek();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    self.seek();
+                }
+            }
+        }
+    }
+}
+
+component Line inherits Text {
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+}
+
+component Column inherits Line {
+    overflow: TextOverflow.elide;
+}
+
+component Grip inherits Rectangle {
+    in property <int> index;
+    in property <int> id;
+    in property <string> name;
+    in property <length> row-height;
+
+    width: 20px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: @tr("Move {}", root.name);
+
+    property <bool> wanted: InputsState.focus-row == root.id;
+    init => {
+        if (self.wanted) {
+            keys.focus();
+        }
+    }
+    changed wanted => {
+        if (self.wanted) {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                InputsState.move(root.index, root.index - 1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                InputsState.move(root.index, root.index + 1);
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            mouse-cursor: MouseCursor.grab;
+            pointer-event(e) => {
+                if (e.button != PointerEventButton.left) {
+                    return;
+                }
+                if (e.kind == PointerEventKind.down) {
+                    keys.focus();
+                    InputsState.drag-from = root.index;
+                    InputsState.drag-to = root.index;
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if (e.kind == PointerEventKind.up && InputsState.drag-to >= 0 && InputsState.drag-to != root.index) {
+                        InputsState.move(root.index, InputsState.drag-to);
+                    }
+                    InputsState.drag-from = -1;
+                    InputsState.drag-to = -1;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    InputsState.drag-to = Math.clamp(root.index + Math.round((self.mouse-y - self.pressed-y) / (root.row-height + 4px)), 0, InputsState.rows.length - 1);
+                }
+            }
+        }
+    }
+
+    Icon {
+        source: Icons.grip;
+        size: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        tint: ta.has-hover || ta.pressed ? Theme.text-primary : Theme.text-secondary;
+    }
+
+    FocusRing {
+        active: keys.has-focus && !ta.pressed;
+        radius: Theme.r-sm;
+    }
+}
+
+component Row inherits Rectangle {
+    in property <InputRow> data;
+    in property <int> index;
+    property <bool> dragged: InputsState.drag-from == root.index;
+    property <bool> target: InputsState.drag-to == root.index && InputsState.drag-from >= 0 && !root.dragged;
+
+    height: layout.preferred-height;
+    background: Theme.bg-3;
+    border-radius: Theme.r-md;
+    border-width: root.target ? 2px : 1px;
+    border-color: root.target ? Theme.accent : root.data.blocks || root.data.state == 4 ? Theme.danger : Theme.border;
+    opacity: root.dragged ? 0.6 : 1;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.data.name;
+
+    layout := HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        if InputsState.reorderable: Grip {
+            index: root.index;
+            id: root.data.id;
+            name: root.data.name;
+            row-height: root.height;
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+            alignment: start;
+
+            Text {
+                accessible-role: AccessibleRole.none;
+                text: root.data.name;
+                color: Theme.text-primary;
+                font-size: Theme.fs-md;
+                font-weight: Theme.fw-medium;
+                overflow: TextOverflow.elide;
+            }
+            if root.data.state == 0: ProgressStrip {
+                indeterminate: true;
+            }
+            // Fixed widths, so the columns line up from row to row.
+            if root.data.state == 1: HorizontalLayout {
+                spacing: 8px;
+                Column {
+                    width: 56px;
+                    text: root.data.duration;
+                }
+                Column {
+                    width: 68px;
+                    text: root.data.size;
+                }
+                Column {
+                    width: 116px;
+                    text: root.data.video;
+                }
+                Column {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: root.data.audio;
+                }
+            }
+            if root.data.state == 1 && root.data.subtitles > 0: Line {
+                text: @tr("{n} subtitle track" | "{n} subtitle tracks" % root.data.subtitles);
+            }
+            if root.data.state == 4: Line {
+                text: root.data.error;
+                color: Theme.danger;
+                wrap: TextWrap.word-wrap;
+            }
+            if root.data.issue != "": Line {
+                text: root.data.issue;
+                color: root.data.blocks ? Theme.danger : Theme.warning;
+                wrap: TextWrap.word-wrap;
+            }
+
+            if root.data.state == 2 && InputsState.login-id != root.data.id: Line {
+                text: @tr("Login required");
+                color: Theme.warning;
+            }
+            if root.data.state == 2 && InputsState.login-id == root.data.id: VerticalLayout {
+                spacing: 6px;
+                Line {
+                    text: root.data.address;
+                    overflow: TextOverflow.elide;
+                }
+                TextField {
+                    label: @tr("User name");
+                    text <=> InputsState.login-user;
+                    accepted => {
+                        InputsState.submit-login();
+                    }
+                }
+                TextField {
+                    label: @tr("Password");
+                    secret: true;
+                    text <=> InputsState.login-password;
+                    error: root.data.login-failed ? @tr("Wrong user name or password") : "";
+                    accepted => {
+                        InputsState.submit-login();
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        text: @tr("Log in");
+                        kind: ButtonKind.primary;
+                        clicked => {
+                            InputsState.submit-login();
+                        }
+                    }
+                }
+            }
+
+            if root.data.state == 3 && InputsState.confirm-id != root.data.id: Line {
+                text: @tr("Enter the address again");
+                color: Theme.warning;
+            }
+            if root.data.state == 3 && InputsState.confirm-id == root.data.id: HorizontalLayout {
+                spacing: 8px;
+                TextField {
+                    label: @tr("Enter the address again");
+                    text <=> InputsState.confirm-text;
+                    error: InputsState.confirm-invalid ? @tr("Enter the same address") : "";
+                    horizontal-stretch: 1;
+                    accepted => {
+                        InputsState.confirm();
+                    }
+                }
+                VerticalLayout {
+                    padding-top: 20px;
+                    alignment: start;
+                    Button {
+                        text: @tr("Open");
+                        clicked => {
+                            InputsState.confirm();
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+            IconButton {
+                button-size: 26px;
+                icon: Icons.close;
+                label: @tr("Remove {}", root.data.name);
+                tooltip: @tr("Remove");
+                clicked => {
+                    InputsState.remove(root.data.id);
+                }
+            }
+        }
+    }
+}
+
+// A framed list, with its buttons on top and messages about it at the bottom.
+export component InputList inherits Rectangle {
+    in property <[string]> errors;
+    in property <[string]> warnings;
+
+    preferred-height: column.preferred-height;
+    min-height: column.min-height;
+    horizontal-stretch: 1;
+    background: Theme.bg-1;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+
+    column := VerticalLayout {
+        padding: 8px;
+        // The rows keep 6px for their scrollbar.
+        padding-right: 2px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            padding-right: 6px;
+            alignment: start;
+            spacing: 8px;
+            Button {
+                text: @tr("Add files…");
+                has-icon: true;
+                icon: Icons.plus;
+                clicked => {
+                    InputsState.add-files();
+                }
+            }
+            Button {
+                text: @tr("Add URL…");
+                has-icon: true;
+                icon: Icons.globe;
+                clicked => {
+                    InputsState.url-open = !InputsState.url-open;
+                }
+            }
+        }
+
+        if InputsState.url-open: HorizontalLayout {
+            padding-right: 6px;
+            spacing: 8px;
+            TextField {
+                label: @tr("Address");
+                text <=> InputsState.url-text;
+                error: InputsState.url-invalid ? @tr("Enter an http, https or ftp address") : "";
+                horizontal-stretch: 1;
+                init => {
+                    self.grab-focus();
+                }
+                accepted => {
+                    InputsState.add-url(InputsState.url-text);
+                }
+            }
+            VerticalLayout {
+                padding-top: 20px;
+                alignment: start;
+                Button {
+                    text: @tr("Add");
+                    clicked => {
+                        InputsState.add-url(InputsState.url-text);
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        RowScroll {
+            vertical-stretch: 1;
+            preferred-height: max(80px, list.preferred-height);
+            min-height: InputsState.url-open ? 40px : 80px;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                if InputsState.rows.length == 0: Text {
+                    height: 80px;
+                    text: @tr("Add or drop files");
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                for item[index] in InputsState.rows: Row {
+                    data: item;
+                    index: index;
+                }
+            }
+        }
+
+        if root.errors.length + root.warnings.length > 0: Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        if root.errors.length + root.warnings.length > 0: ScrollArea {
+            height: min(messages.preferred-height, 72px);
+            content-height: messages.preferred-height;
+            messages := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for message in root.errors: Line {
+                    text: message;
+                    color: Theme.danger;
+                    wrap: TextWrap.word-wrap;
+                }
+                for message in root.warnings: Line {
+                    text: message;
+                    color: Theme.warning;
+                    wrap: TextWrap.word-wrap;
+                }
+            }
+        }
+    }
+}

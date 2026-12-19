@@ -1,0 +1,141 @@
+import { Icons } from "icons.slint";
+import { AppState, ExportResultRow } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+// Rust cannot reach @tr, so rows carry a method code plus the actual start; and while
+// running, export-progress-text is "i / n" and export-summary is a phase code.
+component ResultRow inherits VerticalLayout {
+    in property <ExportResultRow> entry;
+
+    function method-text(code: string, start: string) -> string {
+        if code == "copy" {
+            return @tr("Stream copy, starts at {}", start);
+        }
+        if code == "snap" {
+            return @tr("Moved to keyframe, starts at {}", start);
+        }
+        if code == "editlist" {
+            return @tr("Lead-in hidden, starts at {}", start);
+        }
+        if code == "reencode" {
+            return @tr("Start re-encoded, starts at {}", start);
+        }
+        if code == "full" {
+            return @tr("Re-encoded, starts at {}", start);
+        }
+        if code == "skipped" {
+            return @tr("Not exported");
+        }
+        return start;
+    }
+
+    spacing: 2px;
+    if root.entry.name != "": Text {
+        text: root.entry.name;
+        color: Theme.text-primary;
+        font-size: Theme.fs-md;
+        font-weight: Theme.fw-medium;
+        overflow: elide;
+    }
+    Text {
+        text: root.method-text(root.entry.method, root.entry.offset-text);
+        color: root.entry.ok ? Theme.text-secondary : Theme.danger;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.word-wrap;
+    }
+}
+
+export component ExportProgressDialog inherits Rectangle {
+    visible: AppState.export-progress-open;
+
+    function phase-text(code: string) -> string {
+        if code == "waiting" {
+            return @tr("Waiting");
+        }
+        if code == "reencode" {
+            return @tr("Re-encoding");
+        }
+        if code == "finalize" {
+            return @tr("Finalizing");
+        }
+        return @tr("Copying");
+    }
+
+    if AppState.export-progress-open: DialogFrame {
+        title: AppState.export-done ? @tr("Export result") : @tr("Exporting");
+        card-width: 520px;
+        // Closing an unfinished export leaves it running. Enter closes the result.
+        closable: !AppState.export-cancelling;
+        enter-cancels: AppState.export-done;
+        refocus-on: AppState.export-done ? 1 : 0;
+        cancel-button: !AppState.export-done;
+        cancel-text: AppState.export-cancelling ? @tr("Cancelling") : @tr("Cancel");
+        cancel-enabled: !AppState.export-cancelling;
+        secondary-text: !AppState.export-done ? @tr("Run in Background") : AppState.export-can-retry ? @tr("Retry with Software") : "";
+        secondary-enabled: !AppState.export-cancelling;
+        secondary-icon: AppState.export-done ? Icons.reload : @image-url("");
+        primary-text: AppState.export-done && AppState.export-can-reveal ? @tr("Show in folder") : "";
+        primary-icon: Icons.folder-open;
+        accepted => {
+            AppState.export-reveal();
+        }
+        secondary => {
+            if (AppState.export-done) {
+                AppState.export-retry();
+            } else {
+                AppState.export-progress-close();
+            }
+        }
+        cancel-clicked => {
+            AppState.export-cancel();
+        }
+        cancelled => {
+            AppState.export-progress-close();
+        }
+
+        if !AppState.export-done: ProgressStrip {
+            value: AppState.export-progress;
+        }
+        if !AppState.export-done: HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: @tr("{}%", Math.floor(AppState.export-progress * 100));
+                color: Theme.text-primary;
+                font-size: Theme.fs-md;
+            }
+            Text {
+                text: AppState.export-progress-text == "" ? "" : @tr("Output {}", AppState.export-progress-text);
+                color: Theme.text-primary;
+                font-size: Theme.fs-md;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: AppState.export-paused ? @tr("Paused") : root.phase-text(AppState.export-summary);
+                color: Theme.text-secondary;
+                font-size: Theme.fs-md;
+            }
+        }
+
+        if AppState.export-done: Text {
+            text: AppState.export-summary;
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+        }
+        if AppState.export-done && AppState.export-results.length > 0: ScrollArea {
+            height: min(list.preferred-height, max(80px, root.height - 260px));
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                spacing: 8px;
+                alignment: start;
+                for row in AppState.export-results: ResultRow {
+                    entry: row;
+                }
+            }
+        }
+    }
+}

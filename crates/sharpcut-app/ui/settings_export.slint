@@ -1,0 +1,164 @@
+import { Icons } from "icons.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button } from "controls/button.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { TemplateField } from "controls/template-field.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    height: Theme.control-h;
+    Text {
+        accessible-role: AccessibleRole.none;
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-md;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+        width: 172px;
+        overflow: elide;
+    }
+    @children
+}
+
+component Choice inherits Row {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    Dropdown {
+        model: root.model;
+        label: root.label;
+        current-index <=> root.current-index;
+        horizontal-stretch: 1;
+        selected => {
+            AppState.settings-export-changed();
+        }
+    }
+}
+
+export component ExportTab inherits Rectangle {
+    preferred-height: list.preferred-height;
+    ScrollArea {
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            // Room for focus rings inside the clip.
+            padding: 2px;
+
+            Choice {
+                label: @tr("Mode");
+                model: [@tr("Separate files"), @tr("Merge cuts")];
+                current-index <=> AppState.settings-export-mode;
+            }
+            Choice {
+                label: @tr("Cut mode");
+                model: [@tr("Keyframe cut"), @tr("Exact cut")];
+                current-index <=> AppState.settings-export-cut-mode;
+            }
+            Choice {
+                label: @tr("Keyframe snap");
+                model: [@tr("Nearest"), @tr("Before"), @tr("After")];
+                current-index <=> AppState.settings-export-snap;
+            }
+            Choice {
+                label: @tr("Container");
+                model: [@tr("Same as source"), "MP4", "MOV", "MKV", "WebM", "MPEG-TS"];
+                current-index <=> AppState.settings-export-container;
+            }
+            Checkbox {
+                text: @tr("Chapters in merged files");
+                checked: AppState.settings-export-chapters-merge;
+                toggled(on) => {
+                    AppState.settings-export-chapters-merge = on;
+                    AppState.settings-export-changed();
+                }
+            }
+            Checkbox {
+                text: @tr("Chapters in separate files");
+                checked: AppState.settings-export-chapters-separate;
+                toggled(on) => {
+                    AppState.settings-export-chapters-separate = on;
+                    AppState.settings-export-changed();
+                }
+            }
+            Choice {
+                label: @tr("Save to");
+                model: [@tr("Next to source"), @tr("Working folder")];
+                current-index <=> AppState.settings-export-location;
+            }
+            Row {
+                label: @tr("Default working folder");
+                Text {
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                    text: AppState.settings-export-working-folder != "" ? AppState.settings-export-working-folder : @tr("Not set");
+                    color: AppState.settings-export-working-folder != "" ? Theme.text-primary : Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+                Button {
+                    text: @tr("Choose folder…");
+                    has-icon: true;
+                    icon: Icons.folder-open;
+                    clicked => {
+                        AppState.settings-export-pick-folder();
+                    }
+                }
+            }
+            Choice {
+                label: @tr("Captured frames");
+                model: ["PNG", "JPEG"];
+                current-index <=> AppState.settings-export-capture-format;
+            }
+            Choice {
+                label: @tr("Existing files");
+                model: [@tr("Add a number"), @tr("Overwrite")];
+                current-index <=> AppState.settings-export-on-exists;
+            }
+            TemplateField {
+                label: @tr("Name template");
+                text <=> AppState.settings-export-template-cut;
+                default-text: AppState.settings-export-template-cut-default;
+                issues: AppState.settings-export-template-cut-issues;
+                issue-columns: AppState.settings-export-template-cut-issue-columns;
+                preview-first: AppState.settings-export-template-cut-preview-first;
+                preview-last: AppState.settings-export-template-cut-preview-last;
+                edited => {
+                    AppState.settings-export-changed();
+                }
+                revert => {
+                    AppState.settings-export-revert-template(0);
+                }
+            }
+            TemplateField {
+                label: @tr("Merged name template");
+                text <=> AppState.settings-export-template-merged;
+                default-text: AppState.settings-export-template-merged-default;
+                issues: AppState.settings-export-template-merged-issues;
+                issue-columns: AppState.settings-export-template-merged-issue-columns;
+                preview-first: AppState.settings-export-template-merged-preview-first;
+                preview-last: AppState.settings-export-template-merged-preview-last;
+                edited => {
+                    AppState.settings-export-changed();
+                }
+                revert => {
+                    AppState.settings-export-revert-template(1);
+                }
+            }
+            Checkbox {
+                text: @tr("Write log");
+                checked: AppState.settings-export-write-log;
+                toggled(on) => {
+                    AppState.settings-export-write-log = on;
+                    AppState.settings-export-changed();
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,3 @@
+https://github.com/PolyMeilex/libseat-rs publishes no licence file.
+
+Declared licence: MIT. Copyright (c) Poly. Texts: the standard licences below.

@@ -1,0 +1,3977 @@
+# SharpCut French catalog.
+msgid ""
+msgstr ""
+"Project-Id-Version: SharpCut\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "% alike"
+msgstr "% identique"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "% changed"
+msgstr "% modifié"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "0.25 to 4"
+msgstr "0.25 à 4"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "0.5 seconds"
+msgstr "0,5 seconde"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "1 second"
+msgstr "1 seconde"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "1. Label: draw boxes around them in some frames of a video."
+msgstr "1. Annoter : encadrez-les sur quelques images d’une vidéo."
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "2 seconds"
+msgstr "2 secondes"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "2. Setup: install the training tools. This is needed once."
+msgstr "2. Installation : installez les outils d’entraînement, une seule fois."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "3. Train: the result appears in Detect Objects."
+msgstr "3. Entraîner : le résultat apparaît dans Détecter des objets."
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "32-bit float"
+msgstr "Flottant 32 bits"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "5 seconds"
+msgstr "5 secondes"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "A class needs its own name."
+msgstr "Chaque classe doit avoir un nom unique."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "A download does not match its checksum."
+msgstr "Un téléchargement ne correspond pas à sa somme de contrôle."
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputNotReady)
+msgid "A file has not been read yet"
+msgstr "Un fichier n’a pas encore été lu"
+
+#: crates/sharpcut-engine/src/messages.rs (NameInvalidCharsReplaced)
+msgid ""
+"A file name contained characters that are not allowed and they were replaced"
+msgstr ""
+"Un nom de fichier contenait des caractères interdits, qui ont été remplacés"
+
+#: crates/sharpcut-engine/src/messages.rs (NameTooLongTruncated)
+msgid "A file name was too long and has been shortened"
+msgstr "Un nom de fichier était trop long et a été raccourci"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "A file with this name exists"
+msgstr "Un fichier porte déjà ce nom"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaDecode)
+msgid "A frame could not be decoded"
+msgstr "Impossible de décoder une image"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid ""
+"A model with this name and version is already installed, so this one was not "
+"added. It is in {}."
+msgstr ""
+"Un modèle portant ce nom et cette version est déjà installé, celui-ci n’a "
+"donc pas été ajouté. Il se trouve dans {}."
+
+#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
+msgid "A segment already starts at this frame"
+msgstr "Un segment commence déjà à cette image"
+
+#: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
+msgid "A segment cannot start at or after the end of the video"
+msgstr "Un segment ne peut pas commencer à la fin de la vidéo ou après"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateUnterminated)
+msgid "A variable in the file name template is not closed"
+msgstr "Une variable du modèle de nom de fichier n'est pas fermée"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "AP50 on held-out frames: {}"
+msgstr "AP50 sur les images réservées : {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "AP50 on the training frames: {}"
+msgstr "AP50 sur les images d’entraînement : {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "AVI"
+msgstr "AVI"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Abort"
+msgstr "Abandonner"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Abort all"
+msgstr "Tout abandonner"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Aborting"
+msgstr "Abandon en cours"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "About SharpCut"
+msgstr "À propos de SharpCut"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Accuracy on frames it did not learn from: {}%"
+msgstr "Précision sur les images non apprises : {} %"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Accuracy on the frames it learned from: {}%"
+msgstr "Précision sur les images apprises : {} %"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add"
+msgstr "Ajouter"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Add 20 Frames"
+msgstr "Ajouter 20 images"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Add Frame"
+msgstr "Ajouter l’image"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Add Media…"
+msgstr "Ajouter des médias…"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add URL…"
+msgstr "Ajouter une URL…"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Add a chapter at 0:00"
+msgstr "Ajouter un chapitre à 0:00"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Add a number"
+msgstr "Ajouter un numéro"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Add as another segment"
+msgstr "Ajouter le fichier comme segment vidéo supplémentaire"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Add as segment"
+msgstr "Ajouter comme segment"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMergeNeedsTwo)
+msgid "Add at least two files"
+msgstr "Ajoutez au moins deux fichiers"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Add audio track"
+msgstr "Ajouter une piste audio"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add files"
+msgstr "Ajouter des fichiers"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add files…"
+msgstr "Ajouter des fichiers…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add folder…"
+msgstr "Ajouter un dossier…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Add media"
+msgstr "Ajouter des médias"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Add or drop files"
+msgstr "Ajoutez ou déposez des fichiers"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add or drop projects"
+msgstr "Ajoutez ou déposez des projets"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Add projects"
+msgstr "Ajouter des projets"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Add subtitle track"
+msgstr "Ajouter une piste de sous-titres"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Add {n} file as a subsequent segment"
+msgid_plural "Add {n} files as subsequent segments"
+msgstr[0] "Ajouter {n} fichier comme segment suivant"
+msgstr[1] "Ajouter {n} fichiers comme segments suivants"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Added to the model manager. A copy is in {}."
+msgstr "Ajouté au gestionnaire de modèles. Une copie se trouve dans {}."
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Address"
+msgstr "Adresse"
+
+#: crates/sharpcut-app/ui/controls/mode-switch.slint
+msgid "Advanced"
+msgstr "Avancé"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "After"
+msgstr "Après"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "After finishing"
+msgstr "Ensuite"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "All files"
+msgstr "Tous les fichiers"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "All frames"
+msgstr "Toutes les images"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Already exported"
+msgstr "Déjà exporté"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Already used by {}"
+msgstr "Déjà utilisé par {}"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionExistingProjectBacked)
+msgid "An existing project file was kept as a backup before it was replaced"
+msgstr ""
+"Un fichier de projet existant a été conservé en sauvegarde avant d'être "
+"remplacé"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportUnavailable)
+msgid "An export is already running"
+msgstr "Un export est déjà en cours"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesSameAsSource)
+msgid "An output file would overwrite the source file"
+msgstr "Un fichier de sortie écraserait le fichier source"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTrackEmpty)
+msgid "An output track has no source"
+msgstr "Une piste de sortie n’a aucune source"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Analyzing"
+msgstr "Analyse"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Another container where the source's cannot hold the streams"
+msgstr "Un autre conteneur si celui de la source ne peut pas contenir les flux"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Appearance"
+msgstr "Apparence"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Apply"
+msgstr "Appliquer"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Apply to"
+msgstr "Appliquer à"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Archive"
+msgstr "Archive"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "At most {}"
+msgstr "Au plus {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Attachment"
+msgstr "Pièce jointe"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Audio"
+msgstr "Audio"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Audio bitrate"
+msgstr "Débit audio"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Audio codec"
+msgstr "Codec audio"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportAvOffset)
+msgid "Audio starts {ms} ms off from the video"
+msgstr "L’audio démarre avec un décalage de {ms} ms par rapport à la vidéo"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Audio track"
+msgstr "Piste audio"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Audio {}"
+msgstr "Audio {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Auto deinterlace"
+msgstr "Désentrelacement auto"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Auto-save project file"
+msgstr "Enregistrement automatique du projet"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Automatic"
+msgstr "Automatique"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Back to lossless"
+msgstr "Revenir au sans perte"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Background class"
+msgstr "Classe d’arrière-plan"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Balanced"
+msgstr "Équilibrée"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Batch"
+msgstr "Lot"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Batch Export…"
+msgstr "Exportation par lots…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Batch export"
+msgstr "Exportation par lots"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Batch size"
+msgstr "Taille de lot"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Before"
+msgstr "Avant"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Best"
+msgstr "Maximale"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bicubic"
+msgstr "Bicubique"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bilinear"
+msgstr "Bilinéaire"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Bit depth"
+msgstr "Profondeur de bits"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Bitrate"
+msgstr "Débit"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMatchRules)
+msgid "Black bars keep the aspect ratio, missing audio becomes silence"
+msgstr ""
+"Des bandes noires gardent les proportions, l’audio manquant devient du "
+"silence"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Black or blank picture"
+msgstr "Image noire ou vide"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Blank"
+msgstr "Image vide"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Blue/Green"
+msgstr "Bleu/Vert"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Box format"
+msgstr "Format des cadres"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Boxes after NMS"
+msgstr "Cadres après NMS"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Boxes are fractions of the input"
+msgstr "Cadres en fractions de l’entrée"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Buffering…"
+msgstr "Mise en mémoire tampon…"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Buffering… {}%"
+msgstr "Mise en mémoire tampon… {}%"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "COCO starting weights"
+msgstr "Poids de départ COCO"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "CSV chapters"
+msgstr "Chapitres CSV"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "CSV…"
+msgstr "CSV…"
+
+#: crates/sharpcut-engine/src/messages.rs (CacheCleared)
+msgid "Cache cleared"
+msgstr "Cache vidé"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache size limit"
+msgstr "Taille maximale du cache"
+
+#: crates/sharpcut-app/ui/controls/dialog-card.slint
+msgid "Cancel"
+msgstr "Annuler"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Cancel Setup"
+msgstr "Annuler l’installation"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Cancel Training"
+msgstr "Annuler l’entraînement"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Cancelled"
+msgstr "Annulé"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Cancelling"
+msgstr "Annulation"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cannot be cut exactly"
+msgstr "Coupe exacte impossible"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Capture Frame"
+msgstr "Capturer l’image"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Capture frame"
+msgstr "Capturer l’image"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Captured frames"
+msgstr "Images capturées"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Centre and size"
+msgstr "Centre et taille"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Certainty"
+msgstr "Certitude"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Change"
+msgstr "Modifier"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Changed since"
+msgstr "Modifié depuis"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Channel order"
+msgstr "Ordre des canaux"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Channels"
+msgstr "Canaux"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Chapter for each file"
+msgstr "Un chapitre par fichier"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Chapter name"
+msgstr "Nom du chapitre"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Chapters"
+msgstr "Chapitres"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Chapters in merged files"
+msgstr "Chapitres dans les fichiers fusionnés"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Chapters in separate files"
+msgstr "Chapitres dans les fichiers séparés"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Check every"
+msgstr "Vérifier toutes les"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Check for Updates"
+msgstr "Rechercher des mises à jour"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Check for updates on start"
+msgstr "Rechercher des mises à jour au démarrage"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Check the name, class names and numbers."
+msgstr "Vérifiez le nom, les noms de classes et les nombres."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose Folder…"
+msgstr "Choisir un dossier…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose Video…"
+msgstr "Choisir une vidéo…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Choose a dataset on the Label tab first."
+msgstr "Choisissez d’abord un jeu de données dans l’onglet Annoter."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid ""
+"Choose a video, add frames, then drag a box around every thing to find. 20 "
+"frames or more works best."
+msgstr ""
+"Choisissez une vidéo, ajoutez des images, puis encadrez chaque chose à "
+"trouver. Au mieux 20 images ou plus."
+
+#: crates/sharpcut-engine/src/messages.rs (ExportWorkingFolderUnset)
+msgid "Choose a working folder first"
+msgstr "Choisissez d’abord un dossier de travail"
+
+#: crates/sharpcut-app/ui/tools/transcode.slint
+msgid "Choose an output folder"
+msgstr "Choisissez un dossier de sortie"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNeedsFolder)
+msgid "Choose an output folder for addresses"
+msgstr "Choisissez un dossier de sortie pour les adresses"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Choose at least one."
+msgstr "Choisissez-en au moins une."
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Choose folder…"
+msgstr "Choisir un dossier…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Chroma smooth"
+msgstr "Lissage chroma"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Classes"
+msgstr "Classes"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Classifier"
+msgstr "Classificateur"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Clear"
+msgstr "Vider"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Clear All Segments"
+msgstr "Effacer tous les segments"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Clear Finished"
+msgstr "Effacer les terminées"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Clear cache"
+msgstr "Vider le cache"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Clear markers"
+msgstr "Effacer les marqueurs"
+
+#: crates/sharpcut-app/ui/controls/dialog-card.slint
+msgid "Close"
+msgstr "Fermer"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Close File"
+msgstr "Fermer le fichier"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Close file"
+msgstr "Fermer le fichier"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Close panel"
+msgstr "Fermer le panneau"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Color scheme"
+msgstr "Jeu de couleurs"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Column {}: {}"
+msgstr "Colonne {} : {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Combed frames"
+msgstr "Images peignées"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Confidence (%)"
+msgstr "Confiance (%)"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Confirm removal"
+msgstr "Confirmer la suppression"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteConfirm)
+msgid "Confirm this address to open it. Anything after ? was not saved"
+msgstr ""
+"Confirmez cette adresse pour l’ouvrir. Ce qui suivait ? n’a pas été "
+"enregistré"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Connecting…"
+msgstr "Connexion…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Container"
+msgstr "Conteneur"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Continue"
+msgstr "Continuer"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Convert to SDR"
+msgstr "Convertir en SDR"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Copied"
+msgstr "Copié"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Copy"
+msgstr "Copier"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Copying"
+msgstr "Copie"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Could not check for updates"
+msgstr "Impossible de rechercher des mises à jour"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportLogFailed)
+msgid "Could not write the log for {name}"
+msgstr "Impossible d'écrire le journal de {name}"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Cover"
+msgstr "Pochette"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cover image"
+msgstr "Image de couverture"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Create segments"
+msgstr "Créer des segments"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop bottom"
+msgstr "Rognage bas"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop left"
+msgstr "Rognage gauche"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop left, right"
+msgstr "Rognage gauche, droite"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop right"
+msgstr "Rognage droit"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop top"
+msgstr "Rognage haut"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Crop top, bottom"
+msgstr "Rognage haut, bas"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Current file"
+msgstr "Fichier actuel"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Custom"
+msgstr "Personnalisée"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Custom speed"
+msgstr "Vitesse personnalisée"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Cut"
+msgstr "Coupe"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Cut mode"
+msgstr "Mode de coupe"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "DVD video (MPEG-2)"
+msgstr "DVD-Vidéo (MPEG-2)"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "DVD-size MP4"
+msgstr "MP4 au format DVD"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Dark"
+msgstr "Sombre"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Data"
+msgstr "Données"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Dataset"
+msgstr "Jeu de données"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deblock"
+msgstr "Déblocage"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Default"
+msgstr "Par défaut"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "Default from Settings"
+msgstr "Par défaut dans les Réglages"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Default working folder"
+msgstr "Dossier de travail par défaut"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deinterlace"
+msgstr "Désentrelacer"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Deinterlacer"
+msgstr "Désentrelaceur"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete"
+msgstr "Supprimer"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete list not saved: {}"
+msgstr "Liste de suppression non enregistrée : {}"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete list saved: {}"
+msgstr "Liste de suppression enregistrée : {}"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Delete preset"
+msgstr "Supprimer le préréglage"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Delete source files?"
+msgstr "Supprimer les fichiers source ?"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Delete sources"
+msgstr "Supprimer les sources"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Deleted"
+msgstr "Supprimé"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Denoise"
+msgstr "Débruitage"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Detect"
+msgstr "Détecter"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Detect Objects"
+msgstr "Détecter des objets"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Detect Objects…"
+msgstr "Détecter des objets…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Detect…"
+msgstr "Détecter…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Detelecine"
+msgstr "Détélécinéma"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Device"
+msgstr "Périphérique"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Discard"
+msgstr "Abandonner"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Discard changes?"
+msgstr "Abandonner les modifications ?"
+
+#: crates/sharpcut-app/ui/controls/banner.slint
+msgid "Dismiss"
+msgstr "Ignorer"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Done"
+msgstr "Terminé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download"
+msgstr "Téléchargement"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgctxt "action"
+msgid "Download"
+msgstr "Télécharger"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download and Install"
+msgstr "Télécharger et installer"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download failed."
+msgstr "Échec du téléchargement."
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Download first"
+msgstr "Télécharger d'abord"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Download page"
+msgstr "Page de téléchargement"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Download {}, {} on disk"
+msgstr "Téléchargement de {}, {} sur le disque"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Downloading"
+msgstr "Téléchargement"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading YOLOX…"
+msgstr "Téléchargement de YOLOX…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading uv…"
+msgstr "Téléchargement d’uv…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Downloading weights…"
+msgstr "Téléchargement des poids…"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Drop {} #{} {}"
+msgstr "Supprimer {} n° {} {}"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Dropped"
+msgstr "Supprimé"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Edit"
+msgstr "Édition"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Edit model"
+msgstr "Modifier le modèle"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Editing"
+msgstr "Montage"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Encoder"
+msgstr "Encodeur"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Encoding"
+msgstr "Encodage"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "End"
+msgstr "Fin"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Enter a name"
+msgstr "Saisissez un nom"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Enter a time such as 1:02.500"
+msgstr "Saisissez une durée, par ex. 1:02.500"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Enter an http, https or ftp address"
+msgstr "Saisissez une adresse http, https ou ftp"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Enter the address again"
+msgstr "Saisissez à nouveau l’adresse"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Enter the same address"
+msgstr "Saisissez la même adresse"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Epoch {} of {}, loss {}"
+msgstr "Époque {} sur {}, perte {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Epochs"
+msgstr "Époques"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Esc cancels, Backspace clears"
+msgstr "Échap annule, Retour arrière efface"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Estimated size: {}"
+msgstr "Taille estimée : {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Exact cut"
+msgstr "Coupe exacte"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioExclusiveFailed)
+msgid "Exclusive mode is not available, playing through the system mixer"
+msgstr "Mode exclusif indisponible, lecture via le mélangeur système"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Existing files"
+msgstr "Fichiers existants"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Export"
+msgstr "Exporter"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Export Chapters"
+msgstr "Exporter les chapitres"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportCancelled)
+msgid "Export cancelled"
+msgstr "Export annulé"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Export everything again"
+msgstr "Tout exporter à nouveau"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Export result"
+msgstr "Résultat de l’export"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Export spec…"
+msgstr "Exporter la spécification…"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Exporting"
+msgstr "Exportation"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportFailed)
+msgid "Exporting {name} failed"
+msgstr "Échec de l’export de {name}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Exporting…"
+msgstr "Exportation…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Export…"
+msgstr "Exporter…"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Failed"
+msgstr "Échec"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Failed: {}"
+msgstr "Échec : {}"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Fallback folder"
+msgstr "Dossier de repli"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Fallback folder…"
+msgstr "Dossier de repli…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Fast"
+msgstr "Rapide"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "quality"
+msgid "Fast"
+msgstr "Rapide"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Field match"
+msgstr "Appariement de trames"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "File"
+msgstr "Fichier"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Files"
+msgstr "Fichiers"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Fill"
+msgstr "Remplir"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Filtering"
+msgstr "Filtrage"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Filters"
+msgstr "Filtres"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Filters ({})"
+msgstr "Filtres ({})"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Finalizing"
+msgstr "Finalisation"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds faces"
+msgstr "Détecte les visages"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds nudity so it can be removed"
+msgstr "Détecte la nudité pour pouvoir la retirer"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Finds people, vehicles, animals and everyday things"
+msgstr "Détecte personnes, véhicules, animaux et objets courants"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "First"
+msgstr "Première"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Fit"
+msgstr "Ajuster"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flagged frames"
+msgstr "Images signalées"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flip horizontally"
+msgstr "Retourner horizontalement"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Flip vertically"
+msgstr "Retourner verticalement"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Folder"
+msgstr "Dossier"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Follow a file"
+msgstr "Comme un fichier"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Frame rate"
+msgstr "Images par seconde"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Frame {} of {}"
+msgstr "Image {} sur {}"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Frozen"
+msgstr "Figé"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Frozen picture"
+msgstr "Image figée"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "GIF"
+msgstr "GIF"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Gameplay"
+msgstr "Jeux vidéo"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "General"
+msgstr "Général"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "GitHub Page"
+msgstr "Page GitHub"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to End"
+msgstr "Aller à la fin"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Segment End"
+msgstr "Aller à la fin du segment"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Segment Start"
+msgstr "Aller au début du segment"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Start"
+msgstr "Aller au début"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Go to Typed Time…"
+msgstr "Aller à l'instant saisi…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to end"
+msgstr "Aller à la fin"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to file end"
+msgstr "Aller à la fin du fichier"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to file start"
+msgstr "Aller au début du fichier"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to segment end"
+msgstr "Aller à la fin du segment"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to segment start"
+msgstr "Aller au début du segment"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Go to start"
+msgstr "Aller au début"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Go to time"
+msgstr "Aller à l'instant"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Go to typed time"
+msgstr "Aller à l'instant saisi"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Grayscale"
+msgstr "Niveaux de gris"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "H.264 Everyday"
+msgstr "H.264 courant"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "H.264, 4K and 1440p"
+msgstr "H.264, 4K et 1440p"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "HDR"
+msgstr "HDR"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolHdrMix)
+msgid "HDR and SDR files are mixed"
+msgstr "Fichiers HDR et SDR mélangés"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolToneMapUnavailable)
+msgid "HDR cannot be converted to SDR: FFmpeg has no zscale filter"
+msgstr "Impossible de convertir HDR en SDR : FFmpeg n’a pas le filtre zscale"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportHdrNotice)
+msgid "HDR metadata may be lost in MPEG-TS"
+msgstr "Les métadonnées HDR peuvent être perdues en MPEG-TS"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Hardware encoding"
+msgstr "Encodage matériel"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaHwFailed)
+msgid "Hardware video decoding failed"
+msgstr "Le décodage vidéo matériel a échoué"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerHwFallback)
+msgid "Hardware video decoding is not available, using software decoding"
+msgstr ""
+"Le décodage vidéo matériel n'est pas disponible, décodage logiciel utilisé"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Height"
+msgstr "Hauteur"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Help"
+msgstr "Aide"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Hide jobs"
+msgstr "Masquer les tâches"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Hide markers"
+msgstr "Masquer les marqueurs"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Hide segments"
+msgstr "Masquer les segments"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Hide timeline"
+msgstr "Masquer la chronologie"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "High"
+msgstr "Élevée"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Higher quality takes longer to train."
+msgstr "Une meilleure qualité demande plus de temps."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Import spec…"
+msgstr "Importer une spécification…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "In the model's order, separated by commas."
+msgstr "Dans l’ordre du modèle, séparés par des virgules."
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Include subfolders"
+msgstr "Inclure les sous-dossiers"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Input height"
+msgstr "Hauteur d’entrée"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Input width"
+msgstr "Largeur d’entrée"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Inputs"
+msgstr "Entrées"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Insert Cut"
+msgstr "Insérer une coupe"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Insert cut"
+msgstr "Insérer une coupe"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgctxt "action"
+msgid "Install"
+msgstr "Installer"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Install .onnx…"
+msgstr "Installer un .onnx…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Install model"
+msgstr "Installer le modèle"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Install the environment on the Setup tab first."
+msgstr "Installez d’abord l’environnement dans l’onglet Installation."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Installed"
+msgstr "Installé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installed."
+msgstr "Installé."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing Python…"
+msgstr "Installation de Python…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing failed."
+msgstr "Échec de l’installation."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Installing packages…"
+msgstr "Installation des paquets…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Interlace"
+msgstr "Entrelacement"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Is an output"
+msgstr "Est un fichier de sortie"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Jobs"
+msgstr "Tâches"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs are not finished. Quit and abort them?"
+msgstr "Des tâches ne sont pas terminées. Quitter et les abandonner ?"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs queue finished"
+msgstr "File des tâches terminée"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Jobs queue finished, {n} failed"
+msgid_plural "Jobs queue finished, {n} failed"
+msgstr[0] "File des tâches terminée, {n} échec"
+msgstr[1] "File des tâches terminée, {n} échecs"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Keep"
+msgstr "Conserver"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Keep all"
+msgstr "Tout garder"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Keep aspect ratio"
+msgstr "Conserver les proportions"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Keep markers"
+msgstr "Garder les marqueurs"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Keep sources"
+msgstr "Garder les sources"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Kept"
+msgstr "Conservés"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Keyboard shortcuts"
+msgstr "Raccourcis clavier"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Keyframe cut"
+msgstr "Coupe sur image clé"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Keyframe snap"
+msgstr "Calage sur image clé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Label"
+msgstr "Annoter"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Lanczos"
+msgstr "Lanczos"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Language"
+msgstr "Langue"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Larger YOLOX models are slower and more accurate."
+msgstr "Les grands modèles YOLOX sont plus lents et plus précis."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Last"
+msgstr "Dernière"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Lead-in frames hidden"
+msgstr "Images d’amorce masquées"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Lead-in hidden, starts at {}"
+msgstr "Amorce masquée, début à {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Learning: {}% done"
+msgstr "Apprentissage : {} % effectué"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Licenses"
+msgstr "Licences"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Light"
+msgstr "Clair"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Light"
+msgstr "Léger"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Linear"
+msgstr "Linéaire"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Log in"
+msgstr "Se connecter"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Login required"
+msgstr "Connexion requise"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Look for"
+msgstr "Détecter"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Looking for audio devices…"
+msgstr "Recherche des périphériques audio…"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Low"
+msgstr "Faible"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Low motion"
+msgstr "Peu de mouvement"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MKV"
+msgstr "MKV"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MOV"
+msgstr "MOV"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MP4"
+msgstr "MP4"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "MPEG-TS"
+msgstr "MPEG-TS"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "MPG"
+msgstr "MPG"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Machine Learning"
+msgstr "Apprentissage automatique"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Manage models…"
+msgstr "Gérer les modèles…"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Mark the parts of the video with:"
+msgstr "Marquer les passages de la vidéo avec :"
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Marker {}"
+msgstr "Marqueur {}"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Markers"
+msgstr "Marqueurs"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Mean"
+msgstr "Moyenne"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Medium"
+msgstr "Moyen"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Medium"
+msgstr "Moyenne"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Medium"
+msgstr "Moyen"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Merge Files…"
+msgstr "Fusionner des fichiers…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Merge cuts"
+msgstr "Fusionner les coupes"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Merge files"
+msgstr "Fusionner les fichiers"
+
+#: crates/sharpcut-app/ui/settings_export.slint
+msgid "Merged name template"
+msgstr "Modèle de nom fusionné"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Merged timeline"
+msgstr "Chronologie fusionnée"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Minimum seconds"
+msgstr "Secondes minimales"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Missing"
+msgstr "Introuvable"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Missing video"
+msgstr "Vidéo manquante"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Mode"
+msgstr "Mode"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Model"
+msgstr "Modèle"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Model files"
+msgstr "Fichiers de modèle"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model name"
+msgstr "Nom du modèle"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model saved to {}. Import it in the model manager."
+msgstr ""
+"Modèle enregistré dans {}. Importez-le dans le gestionnaire de modèles."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Model size"
+msgstr "Taille du modèle"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Model spec"
+msgstr "Spécification du modèle"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Models"
+msgstr "Modèles"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Models…"
+msgstr "Modèles…"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Mouse wheel step"
+msgstr "Pas de la molette"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Move down"
+msgstr "Descendre"
+
+#: crates/sharpcut-engine/src/messages.rs (EditSplitOutside)
+msgid "Move the playhead inside a segment to split it"
+msgstr "Placez la tête de lecture dans un segment pour le scinder"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Move up"
+msgstr "Monter"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "Move {}"
+msgstr "Déplacer {}"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Moved to keyframe, starts at {}"
+msgstr "Déplacé sur image clé, début à {}"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Moved to the trash"
+msgstr "Déplacé dans la corbeille"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Much better results from few frames."
+msgstr "Résultats bien meilleurs avec peu d’images."
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Mute"
+msgstr "Couper le son"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "My presets"
+msgstr "Mes préréglages"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "NMS overlap (%)"
+msgstr "Recouvrement NMS (%)"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Name"
+msgstr "Nom"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Name cannot be listed"
+msgstr "Nom impossible à lister"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Name template"
+msgstr "Modèle de nom"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Navigation"
+msgstr "Navigation"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Nearest"
+msgstr "Plus proche voisin"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "New class"
+msgstr "Nouvelle classe"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Next Cut"
+msgstr "Coupe suivante"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Next cut"
+msgstr "Coupe suivante"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Next saved frame"
+msgstr "Image enregistrée suivante"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Next to source"
+msgstr "À côté de la source"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Next to the first file"
+msgstr "À côté du premier fichier"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioNoDevice)
+msgid "No audio output device is available"
+msgstr "Aucun périphérique de sortie audio disponible"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "No complete segment"
+msgstr "Aucun segment complet"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "No default in Settings"
+msgstr "Aucun défaut dans les Réglages"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoEncoder)
+msgid "No encoder for {codec} is available"
+msgstr "Aucun encodeur {codec} disponible"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoSilenceEncoder)
+msgid ""
+"No encoder for {codec} silence. Choose another track layout or drop the track"
+msgstr ""
+"Aucun encodeur de silence {codec}. Choisissez une autre disposition ou "
+"retirez la piste"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "No jobs."
+msgstr "Aucune tâche."
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "No markers"
+msgstr "Aucun marqueur"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "No model is installed."
+msgstr "Aucun modèle n’est installé."
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "No model is installed. Get one with Manage models."
+msgstr "Aucun modèle installé. Ajoutez-en un avec Gérer les modèles."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "No network connection."
+msgstr "Pas de connexion réseau."
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "No projects found"
+msgstr "Aucun projet trouvé"
+
+#: crates/sharpcut-engine/src/messages.rs (EditNothingSelected)
+msgid "No segment is selected"
+msgstr "Aucun segment sélectionné"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "No segments yet."
+msgstr "Aucun segment pour le moment."
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "No segments yet. Press {} to insert a cut."
+msgstr "Aucun segment pour le moment. Appuyez sur {} pour insérer une coupe."
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "No source file qualified"
+msgstr "Aucun fichier source ne convient"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "No source file was removed"
+msgstr "Aucun fichier source supprimé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "No video"
+msgstr "Aucune vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
+msgid "No videos in this folder"
+msgstr "Aucune vidéo dans ce dossier"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "None"
+msgstr "Aucun"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Not a file"
+msgstr "Pas un fichier"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
+msgid "Not enough free space: {needed} needed, {free} free"
+msgstr "Espace insuffisant : {needed} requis, {free} libres"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Not every job that used it finished"
+msgstr "Toutes les tâches qui l'utilisent ne sont pas terminées"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Not exported"
+msgstr "Non exporté"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Not set"
+msgstr "Non défini"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Not supported by this container"
+msgstr "Non pris en charge par ce conteneur"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Nothing"
+msgstr "Rien"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid ""
+"Nothing found. Lower the confidence, or check the layout, colour order and "
+"value range."
+msgstr ""
+"Rien trouvé. Baissez la confiance ou vérifiez la structure, l’ordre des "
+"canaux et la plage de valeurs."
+
+#: crates/sharpcut-app/ui/state.slint
+msgid ""
+"Nothing to open: folders and project files cannot be combined with other "
+"drops"
+msgstr ""
+"Rien à ouvrir : les dossiers et fichiers de projet ne peuvent pas être "
+"combinés avec d'autres éléments déposés"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Nothing was found."
+msgstr "Rien n’a été trouvé."
+
+#: crates/sharpcut-engine/src/messages.rs (EditNothingLeft)
+msgid "Nothing would be left"
+msgstr "Il ne resterait rien"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "OK"
+msgstr "OK"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Object"
+msgstr "Objet"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Off"
+msgstr "Désactivé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "On disk"
+msgstr "Sur le disque"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "One per field"
+msgstr "Une par trame"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "One per frame"
+msgstr "Une par image"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Online file"
+msgstr "Fichier en ligne"
+
+#: crates/sharpcut-engine/src/messages.rs (UrlUnsupported)
+msgid "Only http, https and ftp addresses are supported"
+msgstr "Seules les adresses http, https et ftp sont prises en charge"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Open"
+msgstr "Ouvrir"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Folder…"
+msgstr "Ouvrir un dossier…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Media…"
+msgstr "Ouvrir des médias…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Project…"
+msgstr "Ouvrir un projet…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open Recent"
+msgstr "Ouvrir récent"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open URL"
+msgstr "Ouvrir une URL"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open URL…"
+msgstr "Ouvrir une URL…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Open a video or drop files here"
+msgstr "Ouvrez une vidéo ou déposez des fichiers ici"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Open a video to test."
+msgstr "Ouvrez une vidéo pour tester."
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Open files"
+msgstr "Ouvrir des fichiers"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open folder"
+msgstr "Ouvrir un dossier"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Open in the editor"
+msgstr "Ouvert dans l'éditeur"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Open licenses folder"
+msgstr "Ouvrir le dossier des licences"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Open media"
+msgstr "Ouvrir des médias"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Open project"
+msgstr "Ouvrir un projet"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Open {n} file as a subsequent segment"
+msgid_plural "Open {n} files as subsequent segments"
+msgstr[0] "Ouvrir {n} fichier comme segment suivant"
+msgstr[1] "Ouvrir {n} fichiers comme segments suivants"
+
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening file… {}%"
+msgstr "Ouverture du fichier… {} %"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Original size"
+msgstr "Taille d'origine"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Other apps get no sound on this device."
+msgstr "Les autres applications sont muettes sur ce périphérique."
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Output"
+msgstr "Sortie"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Output folder"
+msgstr "Dossier de sortie"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Output follows DVD-Video limits"
+msgstr "La sortie respecte les limites DVD-Vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolMatchTarget)
+msgid "Output is {size} at {fps} fps"
+msgstr "Sortie : {size} à {fps} fps"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Output layout"
+msgstr "Format de sortie"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Output missing or empty"
+msgstr "Sortie absente ou vide"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Output {}"
+msgstr "Sortie {}"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Outputs"
+msgstr "Sorties"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Override system settings (exclusive mode)"
+msgstr "Ignorer les réglages système (mode exclusif)"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Overwrite"
+msgstr "Écraser"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Overwrite existing files"
+msgstr "Écraser les fichiers existants"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Padding value"
+msgstr "Valeur de remplissage"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Password"
+msgstr "Mot de passe"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Pause"
+msgstr "Pause"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Pause all"
+msgstr "Tout suspendre"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Paused"
+msgstr "En pause"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Pin panel"
+msgstr "Épingler le panneau"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Play"
+msgstr "Lecture"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Play or Pause"
+msgstr "Lecture ou pause"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Play or pause"
+msgstr "Lecture ou pause"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Playback"
+msgstr "Lecture"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
+msgid "Playback reached the end"
+msgstr "La lecture a atteint la fin"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Playback speed"
+msgstr "Vitesse de lecture"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Position and duration"
+msgstr "Position et durée"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Preparing…"
+msgstr "Préparation…"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Preset"
+msgstr "Préréglage"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Preset name"
+msgstr "Nom du préréglage"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Press a key"
+msgstr "Appuyez sur une touche"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Previous Cut"
+msgstr "Coupe précédente"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Previous cut"
+msgstr "Coupe précédente"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Previous saved frame"
+msgstr "Image enregistrée précédente"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Probability"
+msgstr "Probabilité"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Profile"
+msgstr "Profil"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Progressive"
+msgstr "Progressif"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Project"
+msgstr "Projet"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Project converted"
+msgstr "Projet converti"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Project files"
+msgstr "Fichiers de projet"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Project files were ignored because other files were dropped with them"
+msgstr ""
+"Les fichiers de projet ont été ignorés car d'autres fichiers ont été déposés "
+"avec eux"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Project working folder"
+msgstr "Dossier de travail du projet"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Quality"
+msgstr "Qualité"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Quiet"
+msgstr "Silence"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Quit"
+msgstr "Quitter"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Quitting ends the setup or training in progress."
+msgstr "Quitter interrompt l’installation ou l’entraînement en cours."
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Rate control"
+msgstr "Contrôle du débit"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encode"
+msgstr "Réencoder"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Re-encode edges where needed"
+msgstr "Réencoder les bords si nécessaire"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encode start"
+msgstr "Réencoder le début"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Re-encode to Match"
+msgstr "Réencoder pour harmoniser"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Re-encoded"
+msgstr "Réencodé"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Re-encoded, starts at {}"
+msgstr "Réencodé, commence à {}"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Re-encoding"
+msgstr "Réencodage"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Ready"
+msgstr "Prêt"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Red"
+msgstr "Rouge"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Redo"
+msgstr "Rétablir"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Reinstall"
+msgstr "Réinstaller"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Reinstall the training tools? They are downloaded again."
+msgstr ""
+"Réinstaller les outils d'entraînement ? Ils seront de nouveau téléchargés."
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink"
+msgstr "Relier"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Relink Media…"
+msgstr "Relier les médias…"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink anyway"
+msgstr "Associer quand même"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink media"
+msgstr "Relier les médias"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink needed: {0} cannot be read"
+msgstr "Reliaison nécessaire : impossible de lire {0}"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Relink needed: {0} was not found"
+msgstr "Liaison requise : {0} introuvable"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Reload"
+msgstr "Recharger"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Remove"
+msgstr "Retirer"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove Class"
+msgstr "Supprimer la classe"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Remove Cut"
+msgstr "Supprimer la coupe"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove Frame"
+msgstr "Supprimer l’image"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Remove box {}"
+msgstr "Supprimer le cadre {}"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Remove cut"
+msgstr "Supprimer la coupe"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Remove marker"
+msgstr "Supprimer le marqueur"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Remove {}"
+msgstr "Retirer {}"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Remux"
+msgstr "Remultiplexer"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Remux…"
+msgstr "Remultiplexer…"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Rename"
+msgstr "Renommer"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Rename segment"
+msgstr "Renommer le segment"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Renderer"
+msgstr "Moteur de rendu"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Replace"
+msgstr "Remplacer"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Replace the current file"
+msgstr "Ouvrir ce fichier à la place du fichier actuel"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Replaces an existing file"
+msgstr "Remplace un fichier existant"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Reset"
+msgstr "Réinitialiser"
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "Reset all"
+msgstr "Tout réinitialiser"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Resize"
+msgstr "Redimensionnement"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Resolution"
+msgstr "Résolution"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Restart required"
+msgstr "Redémarrage requis"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Resume"
+msgstr "Reprendre"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Resume all"
+msgstr "Tout reprendre"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Retry with Software"
+msgstr "Réessayer en logiciel"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Reverse mouse wheel"
+msgstr "Inverser la molette"
+
+#: crates/sharpcut-app/ui/controls/template-field.slint
+msgid "Revert"
+msgstr "Rétablir"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Review"
+msgstr "Examiner"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Rotate"
+msgstr "Rotation"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Run in Background"
+msgstr "Exécuter en arrière-plan"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Run on"
+msgstr "Exécuter sur"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Running on {}"
+msgstr "Exécution sur {}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSdrToHdr)
+msgid "SDR files are converted to HDR"
+msgstr "Les fichiers SDR sont convertis en HDR"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Same as source"
+msgstr "Comme la source"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Sample every (s)"
+msgstr "Échantillonner toutes les (s)"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Sample rate"
+msgstr "Fréquence d'échantillonnage"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Save"
+msgstr "Enregistrer"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Save As…"
+msgstr "Enregistrer sous…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Save Project"
+msgstr "Enregistrer le projet"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Save as"
+msgstr "Enregistrer sous"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Save chapters"
+msgstr "Enregistrer les chapitres"
+
+#: crates/sharpcut-app/ui/controls/after-field.slint
+msgid "Save delete list"
+msgstr "Enregistrer la liste de suppression"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Save preset"
+msgstr "Enregistrer le préréglage"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Save project"
+msgstr "Enregistrer le projet"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Save project as"
+msgstr "Enregistrer le projet sous"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Save the changes to the project?"
+msgstr "Enregistrer les modifications du projet ?"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Save to"
+msgstr "Enregistrer dans"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Saved"
+msgstr "Enregistré"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureSaved)
+msgid "Saved {name}"
+msgstr "{name} enregistré"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Save…"
+msgstr "Enregistrer…"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Scaling"
+msgstr "Mise à l'échelle"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Scores"
+msgstr "Scores"
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Scroll timeline"
+msgstr "Faire défiler la chronologie"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Search"
+msgstr "Rechercher"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Search classes"
+msgstr "Rechercher des classes"
+
+#: crates/sharpcut-app/ui/timeline.slint
+msgid "Seek"
+msgstr "Position"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaSeek)
+msgid "Seeking in the media file failed"
+msgstr "Le positionnement dans le fichier multimédia a échoué"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Segment"
+msgstr "Segment"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Segment {0} was dropped because its times were not valid"
+msgstr "Le segment {0} a été abandonné car ses durées n'étaient pas valides"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportOpenSegments)
+msgid "Segment {names} has no end"
+msgid_plural "Segments {names} have no end"
+msgstr[0] "Le segment {names} n’a pas de fin"
+msgstr[1] "Les segments {names} n’ont pas de fin"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactNoCleanStart)
+msgid ""
+"Segment {name} cannot be cut exactly here (no clean keyframe to join at). "
+"Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (aucune image clé "
+"propre pour le raccord). Coupez sur une image clé ou exportez-le séparément "
+"en MP4 ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactNoEncoder)
+msgid ""
+"Segment {name} cannot be cut exactly here (no encoder for this format). Use "
+"a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (aucun encodeur "
+"pour ce format). Coupez sur une image clé ou exportez-le séparément en MP4 "
+"ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactOpenGop)
+msgid ""
+"Segment {name} cannot be cut exactly here (open GOP). Use a keyframe cut, or "
+"export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (GOP ouvert). "
+"Coupez sur une image clé ou exportez-le séparément en MP4 ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactMultiview)
+msgid ""
+"Segment {name} cannot be cut exactly here (spatial video). Use a keyframe "
+"cut, or export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (vidéo spatiale). "
+"Coupez sur une image clé ou exportez-le séparément en MP4 ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactDynamicHdr)
+msgid ""
+"Segment {name} cannot be cut exactly here (this kind of HDR metadata cannot "
+"be kept). Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (ce type de "
+"métadonnées HDR ne peut pas être conservé). Coupez sur une image clé ou "
+"exportez-le séparément en MP4 ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportExactFormat)
+msgid ""
+"Segment {name} cannot be cut exactly here (this video format cannot be "
+"matched). Use a keyframe cut, or export it separately as MP4 or MOV"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément ici (ce format vidéo ne "
+"peut pas être reproduit). Coupez sur une image clé ou exportez-le séparément "
+"en MP4 ou MOV"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSegmentUnsupported)
+msgid "Segment {name} cannot be cut exactly, use keyframe cutting for it"
+msgstr ""
+"Le segment {name} ne peut pas être coupé précisément, coupez sur une image "
+"clé"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportEmptySegment)
+msgid "Segment {name} contains no video"
+msgstr "Le segment {name} ne contient pas de vidéo"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Segment {}"
+msgstr "Segment {}"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Segments"
+msgstr "Segments"
+
+#: crates/sharpcut-engine/src/messages.rs (LlcImported)
+msgid "Segments imported from {name}"
+msgstr "Segments importés depuis {name}"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Select all"
+msgstr "Tout sélectionner"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Select cut under playhead"
+msgstr "Sélectionner la coupe sous la tête de lecture"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "Select none"
+msgstr "Tout désélectionner"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Separate files"
+msgstr "Fichiers séparés"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Cut End"
+msgstr "Définir la fin de la coupe"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Cut Start"
+msgstr "Définir le début de la coupe"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set End from Typed Time…"
+msgstr "Définir la fin depuis l'instant saisi…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Set Start from Typed Time…"
+msgstr "Définir le début depuis l'instant saisi…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Set cut end"
+msgstr "Définir la fin de la coupe"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Set cut start"
+msgstr "Définir le début de la coupe"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Set end from typed time"
+msgstr "Définir la fin depuis l'instant saisi"
+
+#: crates/sharpcut-app/ui/working_folder.slint
+msgid "Set for this project"
+msgstr "Défini pour ce projet"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Set start from typed time"
+msgstr "Définir le début depuis l'instant saisi"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Settings"
+msgstr "Réglages"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Settings…"
+msgstr "Réglages…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Setup"
+msgstr "Installation"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "SharpCut"
+msgstr "SharpCut"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut is up to date"
+msgstr "SharpCut est à jour"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut project"
+msgstr "Projet SharpCut"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "SharpCut projects"
+msgstr "Projets SharpCut"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "SharpCut {} is available"
+msgstr "SharpCut {} est disponible"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Sharpen"
+msgstr "Accentuation"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Detection Boxes"
+msgstr "Afficher les cadres de détection"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Jobs"
+msgstr "Afficher les tâches"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Markers"
+msgstr "Afficher les marqueurs"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Segments"
+msgstr "Afficher les segments"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Thumbnails"
+msgstr "Afficher les vignettes"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Timeline"
+msgstr "Afficher la chronologie"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Show Waveform"
+msgstr "Afficher la forme d’onde"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Show in folder"
+msgstr "Afficher dans le dossier"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show jobs"
+msgstr "Afficher les tâches"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show markers"
+msgstr "Afficher les marqueurs"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide jobs"
+msgstr "Afficher ou masquer les tâches"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide markers"
+msgstr "Afficher ou masquer les marqueurs"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide segments"
+msgstr "Afficher ou masquer les segments"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Show or hide the timeline"
+msgstr "Afficher ou masquer la chronologie"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show segments"
+msgstr "Afficher les segments"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Show timeline"
+msgstr "Afficher la chronologie"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Silence"
+msgstr "Silence"
+
+#: crates/sharpcut-app/ui/tools/remux.slint
+msgid "Skip file"
+msgstr "Ignorer le fichier"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Skip markers"
+msgstr "Exclure les marqueurs"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Slow"
+msgstr "Lent"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Smaller files"
+msgstr "Fichiers plus petits"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Some folders could not be read"
+msgstr "Certains dossiers n’ont pas pu être lus"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportConsentRequired)
+msgid "Some segments need your decision before export"
+msgstr "Certains segments attendent votre décision avant l’export"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionInternalError)
+msgid "Something went wrong. Save your work and restart SharpCut"
+msgstr ""
+"Une erreur est survenue. Enregistrez votre travail et redémarrez SharpCut"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Source files"
+msgstr "Fichiers source"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Source timeline"
+msgstr "Chronologie source"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Speed"
+msgstr "Vitesse"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Speed must be 0.25 to 4"
+msgstr "La vitesse doit être comprise entre 0.25 et 4"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Cut"
+msgstr "Scinder la coupe"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Split cut"
+msgstr "Scinder la coupe"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Standard deviation"
+msgstr "Écart type"
+
+#: crates/sharpcut-app/ui/menu.slint
+msgid "Start"
+msgstr "Début"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgctxt "action"
+msgid "Start"
+msgstr "Démarrer"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgctxt "chapter"
+msgid "Start"
+msgstr "Début"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start Training"
+msgstr "Lancer l’entraînement"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Start detection"
+msgstr "Lancer la détection"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start from COCO weights"
+msgstr "Partir des poids COCO"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Start from a general object model (recommended)"
+msgstr "Partir d’un modèle d’objets général (recommandé)"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Start moves to keyframe"
+msgstr "Le début est déplacé sur une image clé"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Start needs re-encoding"
+msgstr "Le début doit être réencodé"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Start re-encoded, starts at {}"
+msgstr "Début réencodé, début à {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Starting…"
+msgstr "Démarrage…"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Status"
+msgstr "État"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Step Back"
+msgstr "Image précédente"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Step Forward"
+msgstr "Image suivante"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Step back"
+msgstr "Image précédente"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Step forward"
+msgstr "Image suivante"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Step one frame back"
+msgstr "Reculer d'une image"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Step one frame forward"
+msgstr "Avancer d'une image"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Stop training?"
+msgstr "Arrêter l’entraînement ?"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Stored in {}"
+msgstr "Stocké dans {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Stream copy"
+msgstr "Copie de flux"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Stream copy, starts at {}"
+msgstr "Copie de flux, début à {}"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Streams"
+msgstr "Flux"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Strength"
+msgstr "Intensité"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Stretch"
+msgstr "Étirer"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgctxt "strength"
+msgid "Strong"
+msgstr "Fort"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Subtitles"
+msgstr "Sous-titres"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Subtitles {}"
+msgstr "Sous-titres {}"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "System (currently Dark)"
+msgstr "Système (actuellement sombre)"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "System (currently Light)"
+msgstr "Système (actuellement clair)"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "System default"
+msgstr "Valeur système"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "TV, DVD and CCTV"
+msgstr "TV, DVD et vidéosurveillance"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Takes effect for the next file you open."
+msgstr "Prend effet au prochain fichier ouvert."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Teach SharpCut to find your own things in videos."
+msgstr "Apprenez à SharpCut à trouver vos propres objets dans les vidéos."
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Test"
+msgstr "Test"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Test on current frame"
+msgstr "Tester sur l’image actuelle"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Testing…"
+msgstr "Test en cours…"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "That folder's dataset cannot be read."
+msgstr "Impossible de lire le jeu de données de ce dossier."
+
+#: crates/sharpcut-app/ui/settings_shortcuts.slint
+msgid "That key is reserved"
+msgstr "Cette touche est réservée"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The NVIDIA build needs driver 580 or newer."
+msgstr "La version NVIDIA nécessite le pilote 580 ou plus récent."
+
+#: crates/sharpcut-engine/src/messages.rs (AudioExclusiveBusy)
+msgid "The audio device is in use, playing through the system mixer"
+msgstr "Le périphérique audio est occupé, lecture via le mélangeur système"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioOpenFailed)
+msgid "The audio output could not be started"
+msgstr "La sortie audio n'a pas pu démarrer"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerAudioDeviceLost)
+msgid "The audio output was lost, playing on the system clock without sound"
+msgstr "La sortie audio a été perdue, lecture sans son sur l'horloge système"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteCache)
+msgid "The cache could not be written"
+msgstr "Impossible d'écrire dans le cache"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The converted project was saved as:"
+msgstr "Le projet converti a été enregistré sous :"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset could not be saved."
+msgstr "Impossible d’enregistrer le jeu de données."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset has no boxes."
+msgstr "Le jeu de données ne contient aucun cadre."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The dataset has no classes."
+msgstr "Le jeu de données ne contient aucune classe."
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDestReadOnly)
+msgid "The destination is read-only"
+msgstr "La destination est en lecture seule"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDiskFull)
+msgid "The disk is full"
+msgstr "Le disque est plein"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The disk is full."
+msgstr "Le disque est plein."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The download failed."
+msgstr "Le téléchargement a échoué."
+
+#: crates/sharpcut-engine/src/messages.rs (ToolEncoderFailed)
+msgid "The encoder {encoder} failed"
+msgstr "L’encodeur {encoder} a échoué"
+
+#: crates/sharpcut-engine/src/messages.rs (EditEndNotAfterStart)
+msgid "The end must be after the start of the segment"
+msgstr "La fin doit être après le début du segment"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The end of segment {0} was past the end of the video and was shortened"
+msgstr "La fin du segment {0} dépassait la fin de la vidéo et a été raccourcie"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid ""
+"The file does not name what it finds. Enter the names in the model's order, "
+"separated by commas."
+msgstr ""
+"Le fichier ne nomme pas ce qu’il trouve. Saisissez les noms dans l’ordre du "
+"modèle, séparés par des virgules."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The file does not say what picture size it expects. 640 is usual."
+msgstr "Le fichier n’indique pas la taille d’image attendue. 640 est courant."
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadAudioTrack)
+msgid "The file has no such audio track"
+msgstr "Le fichier n'a pas cette piste audio"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerNoVideo)
+msgid "The file has no video stream"
+msgstr "Le fichier n'a pas de flux vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
+msgid "The file name template gives several files the same name"
+msgstr "Le modèle de nom de fichier donne le même nom à plusieurs fichiers"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateEmpty)
+msgid "The file name template is empty"
+msgstr "Le modèle de nom de fichier est vide"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateSameAsSource)
+msgid "The file name template produces the name of the source file"
+msgstr "Le modèle de nom de fichier produit le nom du fichier source"
+
+#: crates/sharpcut-engine/src/messages.rs (TemplateUnknownVariable)
+msgid "The file name template uses an unknown variable: {name}"
+msgstr "Le modèle de nom de fichier utilise une variable inconnue : {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteChanged)
+msgid "The file on the server has changed"
+msgstr "Le fichier sur le serveur a changé"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteNotFound)
+msgid "The file was not found on the server"
+msgstr "Fichier introuvable sur le serveur"
+
+#: crates/sharpcut-engine/src/messages.rs (FileTooLarge)
+msgid ""
+"The file would be {actual} bytes, but the file system allows at most {limit} "
+"bytes"
+msgstr ""
+"Le fichier ferait {actual} octets, mais le système de fichiers en autorise "
+"au plus {limit}"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersNotAtZero)
+msgid "The first chapter does not start at 0:00"
+msgstr "Le premier chapitre ne commence pas à 0:00"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureFailed)
+msgid "The frame could not be read"
+msgstr "L’image n’a pas pu être lue"
+
+#: crates/sharpcut-engine/src/messages.rs (EditLastSegmentOpen)
+msgid "The last segment has no end yet, set its end first"
+msgstr "Le dernier segment n'a pas encore de fin, définissez-la d'abord"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The layout could not be read from the file. Choose it and test."
+msgstr ""
+"La structure n’a pas pu être lue dans le fichier. Choisissez-la et testez."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The manifest is missing or not valid."
+msgstr "Le manifeste est absent ou non valide."
+
+#: crates/sharpcut-engine/src/messages.rs (MediaNoStreams)
+msgid "The media file contains no audio or video streams"
+msgstr "Le fichier multimédia ne contient aucun flux audio ou vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaOpen)
+msgid "The media file could not be opened"
+msgstr "Impossible d'ouvrir le fichier multimédia"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaIo)
+msgid "The media file could not be read"
+msgstr "Impossible de lire le fichier multimédia"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaTruncated)
+msgid "The media file is damaged or cut short"
+msgstr "Le fichier multimédia est endommagé ou tronqué"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaTruncatedPartial)
+msgid "The media file is damaged or cut short, only part of it could be read"
+msgstr ""
+"Le fichier multimédia est endommagé ou tronqué, seule une partie a pu être "
+"lue"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The media file was not found"
+msgstr "Fichier multimédia introuvable"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model could not be run with these settings."
+msgstr "Impossible d’exécuter le modèle avec ces réglages."
+
+#: crates/sharpcut-engine/src/messages.rs (ObjectsModel)
+msgid "The model could not be run."
+msgstr "Le modèle n’a pas pu être exécuté."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model file does not match its checksum."
+msgstr "Le fichier du modèle ne correspond pas à sa somme de contrôle."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model files could not be read or written."
+msgstr "Impossible de lire ou d’écrire les fichiers du modèle."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "The model's output does not fit this layout."
+msgstr "La sortie du modèle ne correspond pas à cette structure."
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "The name changes every run, so nothing is skipped"
+msgstr "Le nom change à chaque exécution, rien n'est donc ignoré"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewInvalidFramesPerMinute)
+msgid "The number of preview frames per minute is not valid"
+msgstr "Le nombre d'images d'aperçu par minute n'est pas valide"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMuxFailed)
+msgid "The output file could not be written"
+msgstr "Impossible d’écrire le fichier de sortie"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolEstimateTooLarge)
+msgid "The output may be too large for the destination"
+msgstr "La sortie risque d’être trop volumineuse pour la destination"
+
+#: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
+msgid ""
+"The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
+"UTF-16 units"
+msgstr ""
+"Le chemin est trop long : {actual} unités UTF-16, la limite est {limit}"
+
+#: crates/sharpcut-engine/src/messages.rs (PathTooLongBytes)
+msgid ""
+"The path is too long: it is {actual} bytes and the limit is {limit} bytes"
+msgstr "Le chemin est trop long : {actual} octets, la limite est {limit}"
+
+#: crates/sharpcut-engine/src/messages.rs (CaptureNotWritten)
+msgid "The picture could not be saved"
+msgstr "L’image n’a pas pu être enregistrée"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaBadSpeed)
+msgid "The playback speed is not supported"
+msgstr "La vitesse de lecture n'est pas prise en charge"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadSpeed)
+msgid "The playback speed must be between 0.25 and 4"
+msgstr "La vitesse de lecture doit être comprise entre 0.25 et 4"
+
+#: crates/sharpcut-engine/src/messages.rs (EditPlayheadInEarlierClip)
+msgid "The playhead is in a video before this segment"
+msgstr "La tête de lecture est dans une vidéo située avant ce segment"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerBadPlaylist)
+msgid "The playlist change was rejected"
+msgstr "La modification de la liste de lecture a été refusée"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewIo)
+msgid "The preview file could not be read or written"
+msgstr "Impossible de lire ou d'écrire le fichier d'aperçu"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewBadHeader)
+msgid "The preview file header is not valid"
+msgstr "L'en-tête du fichier d'aperçu n'est pas valide"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewTruncated)
+msgid "The preview file is incomplete"
+msgstr "Le fichier d'aperçu est incomplet"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewTooManyFrames)
+msgid "The preview has {count} frame, which is too many for the file header"
+msgid_plural ""
+"The preview has {count} frames, which is too many for the file header"
+msgstr[0] "L'aperçu compte {count} image, trop pour l'en-tête du fichier"
+msgstr[1] "L'aperçu compte {count} images, trop pour l'en-tête du fichier"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSaveFailed)
+msgid "The project could not be saved"
+msgstr "Impossible d'enregistrer le projet"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionAutosaveFailed)
+msgid "The project could not be saved automatically"
+msgstr "Impossible d'enregistrer automatiquement le projet"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSidecarNotWritable)
+msgid ""
+"The project could not be saved next to the video, it is kept in the app data "
+"folder instead"
+msgstr ""
+"Impossible d'enregistrer le projet à côté de la vidéo, il est conservé dans "
+"le dossier de données de l'app"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectUnreadable)
+msgid "The project file could not be read"
+msgstr "Impossible de lire le fichier de projet"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "The project was converted without problems"
+msgstr "Le projet a été converti sans problème"
+
+#: crates/sharpcut-engine/src/messages.rs (AudioDeviceNotFound)
+msgid "The selected audio output device was not found"
+msgstr "Le périphérique de sortie audio sélectionné est introuvable"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteUnreachable)
+msgid "The server cannot be reached"
+msgstr "Serveur injoignable"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteTls)
+msgid "The server certificate is not trusted"
+msgstr "Le certificat du serveur n'est pas fiable"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteTimeout)
+msgid "The server did not answer in time"
+msgstr "Le serveur n'a pas répondu à temps"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The server refused the download."
+msgstr "Le serveur a refusé le téléchargement."
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteAuth)
+msgid "The server rejected the login"
+msgstr "Le serveur a refusé la connexion"
+
+#: crates/sharpcut-engine/src/messages.rs (RemoteServer)
+msgid "The server returned an error"
+msgstr "Le serveur a renvoyé une erreur"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The server stopped responding."
+msgstr "Le serveur ne répond plus."
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSettingsSaveFailed)
+msgid "The settings could not be saved"
+msgstr "Impossible d'enregistrer les réglages"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesSourceHasNoName)
+msgid "The source file has no usable name"
+msgstr "Le fichier source n'a pas de nom utilisable"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The tools are {} to download and take {} on disk."
+msgstr "Les outils : {} à télécharger, {} sur le disque."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "The video cannot be read."
+msgstr "Impossible de lire la vidéo."
+
+#: crates/sharpcut-engine/src/messages.rs (SessionAddFailed)
+msgid "The video could not be added"
+msgstr "Impossible d'ajouter la vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerDecodeFailed)
+msgid "The video could not be decoded to the end"
+msgstr "Impossible de décoder la vidéo jusqu'à la fin"
+
+#: crates/sharpcut-engine/src/messages.rs (PlayerOpenFailed)
+msgid "The video could not be opened"
+msgstr "Impossible d'ouvrir la vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (ObjectsMedia)
+msgid "The video could not be read."
+msgstr "La vidéo n’a pas pu être lue."
+
+#: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
+msgid "The video is still opening"
+msgstr "La vidéo est encore en cours d'ouverture"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
+msgid "There are no segments to export"
+msgstr "Aucun segment à exporter"
+
+#: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
+msgid "There is no video to edit"
+msgstr "Aucune vidéo à modifier"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "They are moved to the trash."
+msgstr "Ils sont déplacés dans la corbeille."
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "This file is not a supported detection model."
+msgstr "Ce fichier n’est pas un modèle de détection pris en charge."
+
+#: crates/sharpcut-engine/src/messages.rs (WorkingFolderCreateFailed)
+msgid "This folder cannot be created"
+msgstr "Ce dossier ne peut pas être créé"
+
+#: crates/sharpcut-engine/src/messages.rs (WorkingFolderReadOnly)
+msgid "This folder is read-only"
+msgstr "Ce dossier est en lecture seule"
+
+#: crates/sharpcut-engine/src/messages.rs (PreviewBadMagic)
+msgid "This is not a SharpCut preview file"
+msgstr "Ce n'est pas un fichier d'aperçu SharpCut"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportUnsupportedMedia)
+msgid "This media cannot be exported"
+msgstr "Ce média ne peut pas être exporté"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "This model is already installed."
+msgstr "Ce modèle est déjà installé."
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Threshold"
+msgstr "Seuil"
+
+#: crates/sharpcut-app/ui/collapsed.slint
+msgid "Timeline"
+msgstr "Chronologie"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "Times"
+msgstr "Temps"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersMergedTimes)
+msgid "Times are for the merged output"
+msgstr "Les temps correspondent au fichier fusionné"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Toggle Full Screen"
+msgstr "Activer/désactiver le plein écran"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Toggle full screen"
+msgstr "Activer/désactiver le plein écran"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Tools"
+msgstr "Outils"
+
+#: crates/sharpcut-app/ui/segments.slint
+msgid "Total"
+msgstr "Total"
+
+#: crates/sharpcut-app/ui/tools/merge.slint
+msgid "Track layout"
+msgstr "Disposition des pistes"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Track {} ({})"
+msgstr "Piste {} ({})"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgctxt "tab"
+msgid "Train"
+msgstr "Entraîner"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Train Model"
+msgstr "Entraîner un modèle"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Train Model…"
+msgstr "Entraîner un modèle…"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Training"
+msgstr "Entraînement"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training cancelled."
+msgstr "Entraînement annulé."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training failed: {}"
+msgstr "Échec de l’entraînement : {}"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training is not supported on this computer."
+msgstr "L’entraînement n’est pas pris en charge sur cet ordinateur."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training needs its own copy of Python and PyTorch."
+msgstr "L’entraînement nécessite sa propre copie de Python et de PyTorch."
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Training needs macOS 14 or later."
+msgstr "L’entraînement nécessite macOS 14 ou une version ultérieure."
+
+#: crates/sharpcut-app/ui/tools/transcode.slint
+msgid "Transcode"
+msgstr "Transcoder"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Transcode…"
+msgstr "Transcoder…"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Two corners"
+msgstr "Deux coins"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Two-pass"
+msgstr "Deux passes"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Undo"
+msgstr "Annuler"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Unfinished segment"
+msgstr "Segment inachevé"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Uninstall"
+msgstr "Désinstaller"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Uninstall the training tools?"
+msgstr "Désinstaller les outils d'entraînement ?"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Unmute"
+msgstr "Réactiver le son"
+
+#: crates/sharpcut-app/ui/controls/panel.slint
+msgid "Unpin panel"
+msgstr "Détacher le panneau"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Unreadable"
+msgstr "Illisible"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Unreadable project"
+msgstr "Projet illisible"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Unsaved changes"
+msgstr "Modifications non enregistrées"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Use HH:MM:SS.mmm or seconds"
+msgstr "Utilisez HH:MM:SS.mmm ou des secondes"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Use hardware decoding"
+msgstr "Utiliser le décodage matériel"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Use keyframe"
+msgstr "Utiliser l’image clé"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Used by a queued job"
+msgstr "Utilisé par une tâche en attente"
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "User name"
+msgstr "Nom d'utilisateur"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Value range"
+msgstr "Plage de valeurs"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verification failed"
+msgstr "Échec de la vérification"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verified"
+msgstr "Vérifié"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Verify"
+msgstr "Vérifier"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Version"
+msgstr "Version"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgctxt "certainty"
+msgid "Very high"
+msgstr "Très élevée"
+
+#: crates/sharpcut-app/ui/detect.slint
+msgid "Very little movement"
+msgstr "Très peu de mouvement"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Video"
+msgstr "Vidéo"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "Video changed"
+msgstr "Vidéo modifiée"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Video codec"
+msgstr "Codec vidéo"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "Video files"
+msgstr "Fichiers vidéo"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Video position"
+msgstr "Position dans la vidéo"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "View"
+msgstr "Affichage"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "Volume"
+msgstr "Volume"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "Waiting"
+msgstr "En attente"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "Waiting for confirmation"
+msgstr "En attente de confirmation"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Web"
+msgstr "Web"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "WebM"
+msgstr "WebM"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "Width"
+msgstr "Largeur"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Working Folder…"
+msgstr "Dossier de travail…"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Working folder"
+msgstr "Dossier de travail"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "Working…"
+msgstr "Traitement en cours…"
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "Write log"
+msgstr "Écrire un journal"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Writing to disk failed."
+msgstr "Échec de l’écriture sur le disque."
+
+#: crates/sharpcut-app/ui/open_url.slint
+msgid "Wrong user name or password"
+msgstr "Nom d'utilisateur ou mot de passe incorrect"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "YOLOX decoded / YOLOv5"
+msgstr "YOLOX décodé / YOLOv5"
+
+#: crates/sharpcut-app/ui/tools/chapters.slint
+msgid "YouTube chapters"
+msgstr "Chapitres YouTube"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersTooFew)
+msgid "YouTube needs at least 3 chapters"
+msgstr "YouTube exige au moins 3 chapitres"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "YouTube…"
+msgstr "YouTube…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom In"
+msgstr "Zoom avant"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom Out"
+msgstr "Zoom arrière"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom in"
+msgstr "Zoom avant"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom out"
+msgstr "Zoom arrière"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Zoom to Fit"
+msgstr "Ajuster à la fenêtre"
+
+#: crates/sharpcut-app/ui/action_labels.slint
+msgid "Zoom to fit"
+msgstr "Ajuster à la fenêtre"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "default"
+msgstr "par défaut"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "kbit/s"
+msgstr "kbit/s"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "mono"
+msgstr "mono"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "not connected"
+msgstr "non connecté"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "stereo"
+msgstr "stéréo"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{0} (auto-saved)"
+msgstr "{0} (enregistré automatiquement)"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid ""
+"{0} has changed since the project was saved, so the segments may no longer "
+"match"
+msgstr ""
+"{0} a changé depuis l'enregistrement du projet, les segments peuvent ne plus "
+"correspondre"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeOpenGop)
+msgid ""
+"{clip} cannot be merged: a part starts on an open GOP keyframe. Export the "
+"segments separately"
+msgstr ""
+"Impossible de fusionner {clip} : une partie commence sur une image clé de "
+"GOP ouvert. Exportez les segments séparément"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeAudio)
+msgid "{clip} cannot be merged: its audio format differs ({detail})"
+msgstr "Impossible de fusionner {clip} : son format audio diffère ({detail})"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeColor)
+msgid "{clip} cannot be merged: its colour or HDR metadata differs"
+msgstr ""
+"Impossible de fusionner {clip} : ses métadonnées de couleur ou HDR diffèrent"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeAspect)
+msgid "{clip} cannot be merged: its pixel aspect ratio differs"
+msgstr ""
+"Impossible de fusionner {clip} : son rapport d’aspect des pixels diffère"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeRotation)
+msgid "{clip} cannot be merged: its rotation differs"
+msgstr "Impossible de fusionner {clip} : sa rotation diffère"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeStreams)
+msgid "{clip} cannot be merged: its streams differ in number or order"
+msgstr ""
+"Impossible de fusionner {clip} : ses pistes diffèrent en nombre ou en ordre"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportMergeVideo)
+msgid "{clip} cannot be merged: its video format differs ({detail})"
+msgstr "Impossible de fusionner {clip} : son format vidéo diffère ({detail})"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSourceChanged)
+msgid "{clip} changed since it was opened"
+msgstr "{clip} a changé depuis son ouverture"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportJoinMatched)
+msgid "{clip} will be converted to match the first file"
+msgstr "{clip} sera converti pour correspondre au premier fichier"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDownmixed)
+msgid "{clip}: {from}-channel audio will be downmixed to {to}"
+msgstr "{clip} : l’audio {from} canaux sera mixé en {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportChaptersSkipped)
+msgid "{container} does not support chapters, they were left out"
+msgstr "{container} ne gère pas les chapitres, ils ont été omis"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportDone)
+msgid "{count} file exported"
+msgid_plural "{count} files exported"
+msgstr[0] "{count} fichier exporté"
+msgstr[1] "{count} fichiers exportés"
+
+#: crates/sharpcut-engine/src/messages.rs (NamesDuplicate)
+msgid "{count} file name is used more than once"
+msgid_plural "{count} file names are used more than once"
+msgstr[0] "{count} nom de fichier est utilisé plusieurs fois"
+msgstr[1] "{count} noms de fichier sont utilisés plusieurs fois"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionFolderSkipped)
+msgid "{count} file was skipped"
+msgid_plural "{count} files were skipped"
+msgstr[0] "{count} fichier a été ignoré"
+msgstr[1] "{count} fichiers ont été ignorés"
+
+#: crates/sharpcut-engine/src/messages.rs (MarkersFound)
+msgid "{count} marker found"
+msgid_plural "{count} markers found"
+msgstr[0] "{count} marqueur trouvé"
+msgstr[1] "{count} marqueurs trouvés"
+
+#: crates/sharpcut-engine/src/messages.rs (SessionSegmentsSkipped)
+msgid "{count} segment could not be restored and was skipped"
+msgid_plural "{count} segments could not be restored and were skipped"
+msgstr[0] "{count} segment n'a pas pu être restauré et a été ignoré"
+msgstr[1] "{count} segments n'ont pas pu être restaurés et ont été ignorés"
+
+#: crates/sharpcut-engine/src/messages.rs (SegmentsWithoutEnd)
+msgid "{count} segment has no end"
+msgid_plural "{count} segments have no end"
+msgstr[0] "{count} segment n'a pas de fin"
+msgstr[1] "{count} segments n'ont pas de fin"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoTwoPass)
+msgid "{encoder} has no two-pass mode"
+msgstr "{encoder} n’a pas de mode deux passes"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportSkippedExisting)
+msgid "{name} already exists, so nothing was exported"
+msgstr "{name} existe déjà, rien n’a donc été exporté"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputChanged)
+msgid "{name} changed since it was added"
+msgstr "{name} a changé depuis son ajout"
+
+#: crates/sharpcut-engine/src/messages.rs (LlcUnusable)
+msgid "{name} could not be imported"
+msgstr "Impossible d’importer {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInputUnreadable)
+msgid "{name} could not be read"
+msgstr "Impossible de lire {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (JobFailed)
+msgid "{name} failed"
+msgstr "Échec de {name}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolHiddenFrames)
+msgid ""
+"{name} has frames hidden by an edit list and cannot be merged without re-"
+"encoding"
+msgstr ""
+"{name} contient des images masquées par une liste de montage et ne peut pas "
+"être fusionné sans réencodage"
+
+#: crates/sharpcut-engine/src/messages.rs (DetectNoAudio)
+msgid "{name} has no audio"
+msgstr "{name} n’a pas d’audio"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNoVideo)
+msgid "{name} has no video"
+msgstr "{name} ne contient pas de vidéo"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolClockRestart)
+msgid ""
+"{name} has timestamps that start over and cannot be merged without re-"
+"encoding"
+msgstr ""
+"Les horodatages de {name} repartent de zéro : fusion impossible sans "
+"réencodage"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolOutputIsSource)
+msgid "{name} is a source file and is not overwritten"
+msgstr "{name} est un fichier source et n’est pas remplacé"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolInterlaced)
+msgid ""
+"{name} is interlaced: turn on Deinterlace, or keep its size and use a "
+"software encoder"
+msgstr ""
+"{name} est entrelacé : activez le désentrelacement, ou conservez sa taille "
+"et utilisez un encodeur logiciel"
+
+#: crates/sharpcut-engine/src/messages.rs (ChaptersTooShort)
+msgid "{name} is shorter than 10 seconds"
+msgstr "{name} dure moins de 10 secondes"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolReplaces)
+msgid "{name} will be replaced"
+msgstr "{name} sera remplacé"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolDolbyVisionLost)
+msgid "{name}: Dolby Vision will be lost"
+msgstr "{name} : Dolby Vision sera perdu"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolToneMapped)
+msgid "{name}: HDR will be converted to SDR"
+msgstr "{name} : le HDR sera converti en SDR"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolNotCarried)
+msgid "{name}: attachments and data streams will not be carried over"
+msgstr "{name} : les pièces jointes et flux de données ne seront pas repris"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolCopyMismatch)
+msgid "{name}: audio differs, it cannot be copied"
+msgstr "{name} : audio différent, copie impossible"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolAudioResampled)
+msgid "{name}: audio will be resampled to {rate} Hz"
+msgstr "{name} : l’audio sera rééchantillonné à {rate} Hz"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolDownmixed)
+msgid "{name}: extra audio channels are mixed down to {channels}"
+msgstr "{name} : les canaux audio en trop sont mixés vers {channels}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolChaptersNotCarried)
+msgid "{name}: its chapters will not be carried over"
+msgstr "{name} : ses chapitres ne seront pas repris"
+
+#: crates/sharpcut-engine/src/messages.rs (MarkersNotSaved)
+msgid "{name}: markers could not be saved"
+msgstr "{name} : impossible d’enregistrer les marqueurs"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSubtitleStyles)
+msgid "{name}: subtitle styles differ from the first file and will not be kept"
+msgstr ""
+"{name} : les styles de sous-titres diffèrent du premier fichier et ne seront "
+"pas conservés"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTooManyChannels)
+msgid "{name}: {codec} cannot hold this many channels"
+msgstr "{name} : {codec} ne prend pas en charge autant de canaux"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolShapeUnsupported)
+msgid "{name}: {container} cannot keep the rotation or pixel aspect"
+msgstr ""
+"{name} : {container} ne peut pas conserver la rotation ou les proportions "
+"des pixels"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolContainerLoses)
+msgid ""
+"{name}: {container} does not keep chapters, tags, titles or default flags"
+msgstr ""
+"{name} : {container} ne conserve pas les chapitres, balises, titres ni "
+"indicateurs par défaut"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolPixelFormat)
+msgid "{name}: {from} video will become {to}"
+msgstr "{name} : la vidéo {from} deviendra {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolStreamUnsupported)
+msgid "{name}: {stream} cannot be stored in {container}"
+msgstr "{name} : {stream} ne peut pas être stocké dans {container}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolTrackIncompatible)
+msgid "{name}: {stream} does not match the output track"
+msgstr "{name} : {stream} ne correspond pas à la piste de sortie"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolStreamDropped)
+msgid "{name}: {stream} will be dropped"
+msgstr "{name} : {stream} sera supprimé"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "{n} class"
+msgid_plural "{n} classes"
+msgstr[0] "{n} classe"
+msgstr[1] "{n} classes"
+
+#: crates/sharpcut-app/ui/tools/models.slint
+msgid "{n} detection"
+msgid_plural "{n} detections"
+msgstr[0] "{n} détection"
+msgstr[1] "{n} détections"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} file has no trash on its drive and is deleted permanently."
+msgid_plural ""
+"{n} files have no trash on their drive and are deleted permanently."
+msgstr[0] ""
+"{n} fichier n'a pas de corbeille sur son disque et sera supprimé "
+"définitivement."
+msgstr[1] ""
+"{n} fichiers n'ont pas de corbeille sur leur disque et seront supprimés "
+"définitivement."
+
+#: crates/sharpcut-app/ui/export_dialog.slint
+msgid "{n} frame to re-encode"
+msgid_plural "{n} frames to re-encode"
+msgstr[0] "{n} image à réencoder"
+msgstr[1] "{n} images à réencoder"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "{n} job, paused"
+msgid_plural "{n} jobs, paused"
+msgstr[0] "{n} tâche, en pause"
+msgstr[1] "{n} tâches, en pause"
+
+#: crates/sharpcut-app/ui/tools/jobs.slint
+msgid "{n} job, {}%"
+msgid_plural "{n} jobs, {}%"
+msgstr[0] "{n} tâche, {} %"
+msgstr[1] "{n} tâches, {} %"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid ""
+"{n} segment does not fit this video. It stays in the project file and "
+"returns when the original is relinked."
+msgid_plural ""
+"{n} segments do not fit this video. They stay in the project file and return "
+"when the original is relinked."
+msgstr[0] ""
+"{n} segment ne tient pas dans cette vidéo. Il reste dans le fichier du "
+"projet et revient quand l'original est de nouveau associé."
+msgstr[1] ""
+"{n} segments ne tiennent pas dans cette vidéo. Ils restent dans le fichier "
+"du projet et reviennent quand l'original est de nouveau associé."
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} source file removed"
+msgid_plural "{n} source files removed"
+msgstr[0] "{n} fichier source supprimé"
+msgstr[1] "{n} fichiers source supprimés"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "{n} source file, {}"
+msgid_plural "{n} source files, {}"
+msgstr[0] "{n} fichier source, {}"
+msgstr[1] "{n} fichiers source, {}"
+
+#: crates/sharpcut-app/ui/tools/inputs.slint
+msgid "{n} subtitle track"
+msgid_plural "{n} subtitle tracks"
+msgstr[0] "{n} piste de sous-titres"
+msgstr[1] "{n} pistes de sous-titres"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportStreamUnsupported)
+msgid "{stream} ({codec}) cannot be stored in {container}"
+msgstr "{stream} ({codec}) ne peut pas être stocké dans {container}"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
+msgid "{wanted} cannot hold these streams, using {used}"
+msgstr "{wanted} ne peut pas contenir ces flux, {used} est utilisé"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Hardware)"
+msgstr "{} (matériel)"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Recommended)"
+msgstr "{} (Recommandé)"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{} (Software)"
+msgstr "{} (logiciel)"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "{} ch"
+msgstr "{} can."
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "{} in use"
+msgstr "{} utilisés"
+
+#: crates/sharpcut-app/ui/transport.slint
+msgid "{} kHz"
+msgstr "{} kHz"
+
+#: crates/sharpcut-app/ui/tools/objects.slint
+msgid "{} of {} chosen"
+msgstr "{} sur {} choisies"
+
+#: crates/sharpcut-app/ui/tools/batch.slint
+msgid "{} of {} to export"
+msgstr "{} sur {} à exporter"
+
+#: crates/sharpcut-app/ui/export_progress.slint
+msgid "{}%"
+msgstr "{} %"
+
+#: crates/sharpcut-app/ui/tools/options.slint
+msgid "{}, source size"
+msgstr "{}, taille source"
+
+#~ msgid "Show in Folder"
+#~ msgstr "Afficher dans le dossier"
+
+#~ msgid "Back"
+#~ msgstr "Retour"
+
+#~ msgid "Download models"
+#~ msgstr "Télécharger des modèles"
+
+#~ msgid "Scale pixels to 0-1"
+#~ msgstr "Mettre les pixels à l’échelle 0-1"
+
+#~ msgid ""
+#~ "These find people, vehicles, animals and everyday things. Nano is "
+#~ "fastest, M the most accurate."
+#~ msgstr ""
+#~ "Ils trouvent des personnes, véhicules, animaux et objets courants. Nano "
+#~ "est le plus rapide, M le plus précis."
+
+#~ msgid "Really Remove?"
+#~ msgstr "Vraiment supprimer ?"
+
+#~ msgid "Remove Environment"
+#~ msgstr "Supprimer l’environnement"

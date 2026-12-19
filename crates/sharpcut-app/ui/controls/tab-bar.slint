@@ -1,0 +1,94 @@
+import { Theme } from "../theme.slint";
+import { FocusRing } from "focus-ring.slint";
+
+export component TabBar inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current;
+    callback selected(int);
+    public function step(delta: int) {
+        if (root.model.length > 0) {
+            root.current = Math.mod(root.current + delta + root.model.length, root.model.length);
+            root.selected(root.current);
+        }
+    }
+
+    height: 32px;
+    accessible-role: AccessibleRole.tab-list;
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    property <bool> kb-focus;
+    fs := FocusScope {
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.step(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.step(1);
+                return accept;
+            }
+            reject
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            for label[i] in root.model: tab := Rectangle {
+                property <bool> on: i == root.current;
+                width: t.preferred-width + 24px;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: label;
+                accessible-checkable: true;
+                accessible-checked: on;
+                accessible-action-default => {
+                    root.current = i;
+                    root.selected(i);
+                }
+                Rectangle {
+                    background: ta.has-hover && !tab.on ? Theme.surface-hover : transparent;
+                    border-radius: Theme.r-sm;
+                    animate background { duration: Theme.dur-fast; }
+                }
+
+                t := Text {
+                    accessible-role: AccessibleRole.none;
+                    text: label;
+                    color: tab.on ? Theme.text-primary : Theme.text-secondary;
+                    font-size: Theme.fs-md;
+                    font-weight: tab.on ? Theme.fw-semibold : 400;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: tab.on ? Theme.accent : transparent;
+                }
+
+                ta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        fs.focus();
+                        root.current = i;
+                        root.selected(i);
+                    }
+                }
+            }
+        }
+        FocusRing {
+            active: root.kb-focus;
+            radius: Theme.r-sm;
+        }
+    }
+}

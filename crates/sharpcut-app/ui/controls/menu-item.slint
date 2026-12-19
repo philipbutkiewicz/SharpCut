@@ -1,0 +1,70 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "../icons.slint";
+import { Kbd } from "kbd.slint";
+
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> checked;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    callback triggered();
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+
+    height: 28px;
+    border-radius: Theme.r-sm;
+    background: hovered ? (danger ? Theme.danger.with-alpha(0.18) : Theme.selection-strong) : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: text;
+    accessible-checkable: checked;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        root.triggered();
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.triggered();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Rectangle {
+            width: 16px;
+            if root.checked: Icon {
+                source: Icons.check;
+                tint: Theme.accent-text;
+                size: 14px;
+                y: (parent.height - self.height) / 2;
+            }
+            if !root.checked && root.has-icon: Icon {
+                source: root.icon;
+                tint: !root.enabled ? Theme.text-disabled : root.danger ? Theme.danger : Theme.text-secondary;
+                size: 16px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            accessible-role: AccessibleRole.none;
+            text: root.text;
+            color: !root.enabled ? Theme.text-disabled : root.danger ? Theme.danger : Theme.text-primary;
+            font-size: Theme.fs-md;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.shortcut != "": Kbd {
+            text: root.shortcut;
+            dim: !root.enabled;
+            y: (root.height - self.height) / 2;
+        }
+    }
+}

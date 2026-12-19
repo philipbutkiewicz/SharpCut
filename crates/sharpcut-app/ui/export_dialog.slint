@@ -1,0 +1,365 @@
+import { Icons } from "icons.slint";
+import { AfterField } from "controls/after-field.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+import { TemplateField } from "controls/template-field.slint";
+import { OptionsPanel, OptionsState } from "tools/options.slint";
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Heading inherits Note {
+    color: Theme.text-primary;
+    font-weight: Theme.fw-semibold;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+export component ExportDialog inherits Rectangle {
+    pure function method(code: string) -> string {
+        if code == "@copy" {
+            return @tr("Stream copy");
+        }
+        if code == "@snap" {
+            return @tr("Start moves to keyframe");
+        }
+        if code == "@editlist" {
+            return @tr("Lead-in frames hidden");
+        }
+        if code == "@reencode" {
+            return @tr("Start needs re-encoding");
+        }
+        if code == "@full" {
+            return @tr("Re-encoded");
+        }
+        return @tr("Cannot be cut exactly");
+    }
+
+    pure function stream-kind(code: string) -> string {
+        if code == "@video" {
+            return @tr("Video");
+        }
+        if code == "@audio" {
+            return @tr("Audio");
+        }
+        if code == "@subtitle" {
+            return @tr("Subtitles");
+        }
+        if code == "@data" {
+            return @tr("Data");
+        }
+        if code == "@picture" {
+            return @tr("Cover image");
+        }
+        return @tr("Attachment");
+    }
+
+    pure function is-part(code: string) -> bool {
+        return code == "@copy" || code == "@snap" || code == "@editlist" || code == "@reencode" || code == "@full" || code == "@unsupported";
+    }
+
+    visible: AppState.export-open;
+
+    // The right column only exists when it has something to say.
+    property <bool> side: AppState.export-busy || AppState.export-blockers.length > 0 || AppState.export-warnings.length > 0 || AppState.export-consent.length > 0 || AppState.export-outputs.length > 0 || AppState.export-streams.length > 0 || (AppState.export-reencode && OptionsState.estimate != "");
+
+    DialogFrame {
+        open: AppState.export-open;
+        title: @tr("Export");
+        primary-text: @tr("Export");
+        primary-icon: Icons.download;
+        primary-enabled: AppState.export-can-start;
+        card-width: root.side ? 780px : 400px;
+        accepted => {
+            AppState.export-start();
+        }
+        cancelled => {
+            AppState.export-close();
+        }
+
+        body := ScrollArea {
+            height: max(80px, min(content.preferred-height, root.height - 160px));
+            content-height: content.preferred-height;
+
+            content := VerticalLayout {
+                spacing: 12px;
+
+                TemplateField {
+                    label: @tr("Name template");
+                    text <=> AppState.export-template;
+                    default-text: AppState.export-template-default;
+                    issues: AppState.export-template-issues;
+                    preview-first: AppState.export-preview-first;
+                    preview-last: AppState.export-preview-last;
+                    edited => {
+                        AppState.export-changed();
+                    }
+                    revert => {
+                        AppState.export-revert-template();
+                    }
+                }
+
+                columns := HorizontalLayout {
+                    spacing: 20px;
+
+                    VerticalLayout {
+                        width: 340px;
+                        alignment: start;
+                        spacing: 8px;
+
+                        Field {
+                            label: @tr("Mode");
+                            Dropdown {
+                                label: @tr("Mode");
+                                model: [@tr("Separate files"), @tr("Merge cuts")];
+                                current-index <=> AppState.export-mode;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        Checkbox {
+                            text: @tr("Re-encode");
+                            checked <=> AppState.export-reencode;
+                            toggled => {
+                                AppState.export-changed();
+                            }
+                        }
+
+                        if !AppState.export-reencode: Field {
+                            label: @tr("Cut mode");
+                            Dropdown {
+                                label: @tr("Cut mode");
+                                model: [@tr("Keyframe cut"), @tr("Exact cut")];
+                                current-index <=> AppState.export-cut-mode;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        if !AppState.export-reencode: Field {
+                            label: @tr("Keyframe snap");
+                            Dropdown {
+                                label: @tr("Keyframe snap");
+                                model: [@tr("Nearest"), @tr("Before"), @tr("After")];
+                                current-index <=> AppState.export-snap;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        if !AppState.export-reencode: Field {
+                            label: @tr("Container");
+                            Dropdown {
+                                label: @tr("Container");
+                                model: [@tr("Same as source"), @tr("MP4"), @tr("MOV"), @tr("MKV"), @tr("WebM"), @tr("MPEG-TS")];
+                                current-index <=> AppState.export-container;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        Field {
+                            label: "";
+                            Checkbox {
+                                text: @tr("Chapters");
+                                checked <=> AppState.export-chapters;
+                                enabled: AppState.export-chapters-supported;
+                                toggled => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        if AppState.export-chapters-note != "": Note {
+                            text: AppState.export-chapters-note;
+                        }
+                        Field {
+                            label: @tr("Save to");
+                            if AppState.export-remote: Note {
+                                text: @tr("Working folder");
+                                vertical-alignment: center;
+                            }
+
+                            if !AppState.export-remote: Dropdown {
+                                label: @tr("Save to");
+                                model: [@tr("Next to source"), @tr("Working folder")];
+                                current-index <=> AppState.export-location;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+
+                        if AppState.export-location == 1: HorizontalLayout {
+                            spacing: 8px;
+                            Note {
+                                text: AppState.export-working-folder != "" ? AppState.export-working-folder : @tr("Not set");
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                wrap: TextWrap.no-wrap;
+                                overflow: TextOverflow.elide;
+                            }
+
+                            Button {
+                                text: @tr("Choose folder…");
+                                has-icon: true;
+                                icon: Icons.folder-open;
+                                clicked => {
+                                    AppState.export-pick-folder();
+                                }
+                            }
+                        }
+                        Field {
+                            label: @tr("Existing files");
+                            Dropdown {
+                                label: @tr("Existing files");
+                                model: [@tr("Add a number"), @tr("Overwrite")];
+                                current-index <=> AppState.export-on-exists;
+                                selected => {
+                                    AppState.export-changed();
+                                }
+                            }
+                        }
+                        Checkbox {
+                            text: @tr("Write log");
+                            checked: AppState.export-write-log;
+                            toggled(on) => {
+                                AppState.export-write-log = on;
+                                AppState.export-changed();
+                            }
+                        }
+                        AfterField {
+                            mode <=> AppState.export-after;
+                        }
+                        if AppState.export-reencode: OptionsPanel { }
+                    }
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+
+                        // Up here: below the option panel it would be out of sight.
+                        if AppState.export-reencode && OptionsState.estimate != "": Note {
+                            text: @tr("Estimated size: {}", OptionsState.estimate);
+                            color: Theme.text-primary;
+                        }
+                        if AppState.export-busy: VerticalLayout {
+                            spacing: 4px;
+                            Note {
+                                text: @tr("Preparing…");
+                            }
+
+                            ProgressStrip {
+                                indeterminate: true;
+                            }
+                        }
+                        for blocker in AppState.export-blockers: Note {
+                            text: blocker.text;
+                            color: Theme.danger;
+                        }
+                        for warning in AppState.export-warnings: Note {
+                            text: warning;
+                        }
+                        for item in AppState.export-consent: VerticalLayout {
+                            spacing: 4px;
+                            Note {
+                                text: item.segment;
+                                color: Theme.text-primary;
+                            }
+
+                            if item.can-reencode: Note {
+                                text: @tr("{n} frame to re-encode" | "{n} frames to re-encode" % item.detail.to-float());
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 8px;
+                                if item.can-reencode: Button {
+                                    text: @tr("Re-encode start");
+                                    kind: item.choice == 1 ? ButtonKind.primary : ButtonKind.secondary;
+                                    clicked => {
+                                        item.choice = 1;
+                                        AppState.export-changed();
+                                    }
+                                }
+
+                                Button {
+                                    text: @tr("Use keyframe");
+                                    kind: item.choice == 2 ? ButtonKind.primary : ButtonKind.secondary;
+                                    clicked => {
+                                        item.choice = 2;
+                                        AppState.export-changed();
+                                    }
+                                }
+                            }
+                        }
+                        for row in AppState.export-outputs: VerticalLayout {
+                            if !root.is-part(row.name): Heading {
+                                text: row.name;
+                                color: row.warn ? Theme.warning : Theme.text-primary;
+                                wrap: TextWrap.no-wrap;
+                                overflow: TextOverflow.elide;
+                            }
+                            if !root.is-part(row.name) && row.warn: Note {
+                                text: AppState.export-on-exists == 1 ? @tr("Replaces an existing file") : @tr("A file with this name exists");
+                                color: Theme.warning;
+                            }
+                            if root.is-part(row.name): Note {
+                                text: row.detail;
+                            }
+                            if root.is-part(row.name): Note {
+                                text: root.method(row.name);
+                                color: row.warn ? Theme.warning : Theme.text-secondary;
+                            }
+                        }
+                        if AppState.export-streams.length > 0: Heading {
+                            text: @tr("Streams");
+                        }
+                        for stream in AppState.export-streams: VerticalLayout {
+                            Checkbox {
+                                text: root.stream-kind(stream.label) + " · " + stream.codec;
+                                checked: stream.action == 0;
+                                toggled(keep) => {
+                                    stream.action = keep ? 0 : 1;
+                                    AppState.export-changed();
+                                }
+                            }
+
+                            if !stream.compatible: Note {
+                                text: @tr("Not supported by this container");
+                                color: stream.action == 0 && !AppState.export-reencode ? Theme.danger : Theme.text-secondary;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

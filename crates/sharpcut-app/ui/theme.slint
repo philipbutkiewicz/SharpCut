@@ -1,0 +1,105 @@
+import { Palette } from "std-widgets.slint";
+
+// Every colour is a single line `NAME: dark ? #a : #b;`, or for scheme-dependent ones
+// `NAME: red ? (dark ? #a : #b) : (dark ? #c : #d);`, because the contrast test in
+// tests/theme_contrast.rs parses this file.
+export global Theme {
+    // The default Han fallback is a Japanese font without 简, so this language name picks its own.
+    public pure function family-for(entry: string) -> string {
+        entry != "简体中文" ? "" : Platform.os == OperatingSystemType.windows ? "Microsoft YaHei UI" : Platform.os == OperatingSystemType.macos ? "PingFang SC" : ""
+    }
+
+    // The OS scheme as read by appearance.rs: 0 unknown, 1 light, 2 dark. A forced window makes Palette follow it instead of the OS.
+    in-out property <int> os: 0;
+    out property <bool> os-dark: os == 0 ? Palette.color-scheme != ColorScheme.light : os == 2;
+    // 0 system (default), 1 light, 2 dark; set from the stored setting.
+    in-out property <int> appearance: 0;
+    in-out property <bool> dark: appearance == 0 ? os-dark : appearance == 2;
+
+    // 0 red (default), 1 blue/green; set from the stored setting.
+    in-out property <int> scheme: 0;
+    out property <bool> red: scheme == 0;
+
+    out property <color> bg-0: dark ? #0d0f13 : #e6e9ee;
+    out property <color> bg-1: dark ? #14171c : #f0f2f5;
+    out property <color> bg-2: dark ? #1a1e25 : #f8f9fb;
+    out property <color> bg-3: dark ? #232832 : #ffffff;
+    out property <color> input-bg: dark ? #0d0f13 : #ffffff;
+    out property <color> surface-hover: dark ? #272d38 : #e9ecf1;
+    out property <color> surface-pressed: dark ? #1f242d : #dde1e8;
+    out property <color> border: dark ? #2b313c : #d3d8e0;
+    out property <color> border-strong: dark ? #3b4351 : #b8bfcb;
+    out property <color> shadow: dark ? #000000a6 : #1a1e2840;
+    out property <color> scrim: dark ? #000000b3 : #1a1e2873;
+
+    out property <color> text-primary: dark ? #e7eaf0 : #181c23;
+    out property <color> text-secondary: dark ? #9ca5b4 : #4c5565;
+    out property <color> text-disabled: dark ? #5d6675 : #98a0ad;
+
+    out property <color> accent: red ? (dark ? #d45e6a : #b61b30) : (dark ? #3ec9b0 : #0b7a6b);
+    out property <color> accent-hover: red ? (dark ? #df7781 : #a21629) : (dark ? #5ad8c1 : #0a6a5c);
+    out property <color> accent-pressed: red ? (dark ? #cd4c59 : #881121) : (dark ? #2fae97 : #085a4e);
+    out property <color> on-accent: red ? (dark ? #0f0204 : #ffffff) : (dark ? #06211d : #ffffff);
+    out property <color> accent-text: red ? (dark ? #df7781 : #a21629) : (dark ? #5ad8c1 : #0a6a5c);
+    out property <color> selection: red ? (dark ? #d45e6a2e : #b61b3024) : (dark ? #3ec9b02e : #0b7a6b24);
+    out property <color> selection-strong: red ? (dark ? #d45e6a4d : #b61b303d) : (dark ? #3ec9b04d : #0b7a6b3d);
+    out property <color> focus-ring: red ? (dark ? #ed97a0 : #b61b30) : (dark ? #7be3d0 : #0b7a6b);
+
+    out property <color> danger: red ? (dark ? #f27d50 : #ac3b15) : (dark ? #f0716b : #c2312b);
+    out property <color> danger-hover: red ? (dark ? #f7956e : #973211) : (dark ? #f58b86 : #a82822);
+    out property <color> danger-pressed: red ? (dark ? #e26432 : #822a0d) : (dark ? #d65a54 : #8f201b);
+    out property <color> on-danger: dark ? #2a0806 : #ffffff;
+    out property <color> warning: dark ? #f2b84b : #8a5a00;
+    out property <color> success: dark ? #5fd08a : #17703c;
+    out property <color> info: dark ? #6cb2f5 : #1f5fae;
+
+    out property <color> playhead: red ? (dark ? #ffc24d : #b35c00) : (dark ? #ff5d6c : #d92d41);
+    out property <color> video-bg: #000000;
+    out property <color> lane-video: dark ? #1b2230 : #dde3ee;
+    out property <color> lane-audio: red ? (dark ? #281a1c : #eddee0) : (dark ? #1a2a28 : #d9ebe7);
+    out property <color> lane-segments: dark ? #161a21 : #e7eaf0;
+    // Shown only with no media open; video and letterbox stay on video-bg.
+    out property <color> video-empty-bg: dark ? #000000 : #ffffff;
+    out property <color> on-segment: #05070a;
+    out property <color> thumb: dark ? #f3f6fa : #ffffff;
+    out property <color> thumb-edge: dark ? #00000066 : #b8bfcb;
+    out property <color> tooltip-bg: dark ? #2d3440 : #20252e;
+    out property <color> tooltip-text: #f1f3f7;
+    out property <color> ruler-tick: dark ? #4a5361 : #98a0ad;
+
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 12px;
+    out property <length> sp-4: 16px;
+    out property <length> sp-6: 24px;
+
+    out property <length> r-sm: 4px;
+    out property <length> r-md: 6px;
+    out property <length> r-lg: 8px;
+
+    out property <length> control-h: 28px;
+    out property <length> control-h-lg: 34px;
+
+    out property <length> fs-xs: 11px;
+    out property <length> fs-sm: 12px;
+    out property <length> fs-md: 13px;
+    out property <length> fs-lg: 15px;
+    out property <length> fs-xl: 18px;
+    out property <int> fw-regular: 400;
+    out property <int> fw-medium: 500;
+    out property <int> fw-semibold: 600;
+
+    // Tabular digits for time codes; Slint takes one family, so choose per OS.
+    out property <string> font-mono: Platform.os == OperatingSystemType.windows ? "Consolas" : Platform.os == OperatingSystemType.macos ? "Menlo" : "monospace";
+
+    out property <duration> dur-fast: 120ms;
+    out property <duration> dur-popup: 160ms;
+
+    // Muted hues that stay distinguishable on both backgrounds.
+    pure public function segment-color(index: int) -> color {
+        return [
+            #4f8ff7, #e0783c, #5fbf7f, #c565d8,
+            #e5b83d, #36b6c9, #e0627f, #8c8cf0,
+        ][Math.mod(Math.max(index, 0), 8)];
+    }
+}

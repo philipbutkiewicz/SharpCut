@@ -1,0 +1,16 @@
+{
+  version: 1,
+  mediaFileName: 'My Video\'s.mp4',
+  cutSegments: [
+    {
+      start: 1.5,
+      end: 4,
+      name: 'intro',
+    },
+    {
+      // open end
+      start: 10,
+      name: '',
+    },
+  ],
+}

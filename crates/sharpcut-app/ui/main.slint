@@ -1,0 +1,1328 @@
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icons, MenuIcons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Tooltip } from "controls/tooltip.slint";
+import { AppState } from "state.slint";
+import { CutToolbar } from "menu.slint";
+import { TransportBar } from "transport.slint";
+import { Timeline } from "timeline.slint";
+import { ToastStack } from "toasts.slint";
+import { OpeningDialog } from "opening.slint";
+import { BufferingChip, ConnectingDialog, OpenUrlDialog } from "open_url.slint";
+import { DialogLayer } from "dialogs.slint";
+import { BannerStack, ProjectQuestions } from "dialogs_project.slint";
+import { SegmentsPanel } from "segments.slint";
+import { DialogsSegments } from "dialogs_segments.slint";
+import { JobsHandle, MarkersHandle, SegmentsHandle, TimelineHandle } from "collapsed.slint";
+import { ShortcutsState } from "settings_shortcuts.slint";
+import { ToolsLayer } from "tools/layer.slint";
+import { DisposalDialogs, DisposalState } from "disposal.slint";
+import { JobsPanel, JobsPill, JobsState, QuitConfirm } from "tools/jobs.slint";
+import { DetectState, MarkersState, MarkersPanel } from "detect.slint";
+import { ChaptersState } from "tools/chapters.slint";
+import { RemuxState } from "tools/remux.slint";
+import { BatchState } from "tools/batch.slint";
+import { MergeState } from "tools/merge.slint";
+import { TranscodeState } from "tools/transcode.slint";
+import { ObjectsState } from "tools/objects.slint";
+import { ModelsState } from "tools/models.slint";
+import { ViewsState } from "controls/mode-switch.slint";
+import { BoxOverlay } from "tools/boxes.slint";
+import { TrainingLayer, TrainingQuit, TrainingState } from "training/training.slint";
+import { WorkingFolderDialog, WorkingFolderState } from "working_folder.slint";
+
+export { AppState, SegmentRow, SegmentListRow, ShortcutRow, TemplateIssueRow, ExportOutputRow, ExportBlockerRow, ExportConsentRow, ExportStreamRow, ExportResultRow, ToastRow } from "state.slint";
+export { Theme } from "theme.slint";
+export { ShortcutsState, KeyRow } from "settings_shortcuts.slint";
+export { JobsState, JobRow } from "tools/jobs.slint";
+export { DisposalState, DisposalRow } from "disposal.slint";
+export { ChaptersState } from "tools/chapters.slint";
+export { RemuxState, RemuxRow, RemuxIssue } from "tools/remux.slint";
+export { BatchState, BatchRow } from "tools/batch.slint";
+export { MergeState, MergeTrack, MergeCell } from "tools/merge.slint";
+export { TranscodeState } from "tools/transcode.slint";
+export { ObjectsState, ObjectsRow, ClassRow } from "tools/objects.slint";
+export { ModelsState, ModelRow, DownloadRow } from "tools/models.slint";
+export { ViewsState } from "controls/mode-switch.slint";
+export { BoxRow } from "tools/boxes.slint";
+export { InputsState, InputRow } from "tools/inputs.slint";
+export { OptionsState } from "tools/options.slint";
+export { GroupedRow } from "controls/grouped-dropdown.slint";
+export { DetectState, DetectRuleRow, MarkersState, MarkerRow, MarkerRect } from "detect.slint";
+export { TrainingState, TrainBox, TrainPart } from "training/training.slint";
+export { WorkingFolderState } from "working_folder.slint";
+
+// What a menu can open. Choosing one closes the dialog that is up.
+export enum DialogId { none, merge, remux, transcode, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder }
+
+component VideoImage inherits Rectangle {
+    property <bool> turned: AppState.video-rotation == 90 || AppState.video-rotation == 270;
+    Image {
+        width: root.turned ? root.height : root.width;
+        height: root.turned ? root.width : root.height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        transform-rotation: AppState.video-rotation * 1deg;
+        source: AppState.video-frame;
+        image-fit: AppState.video-fit == 1 ? ImageFit.cover : AppState.video-fit == 2 ? ImageFit.preserve : AppState.video-fit == 3 ? ImageFit.fill : ImageFit.contain;
+        image-rendering: AppState.video-smooth ? ImageRendering.smooth : ImageRendering.pixelated;
+    }
+}
+
+// A double click also reports both clicks, so play/pause ends where it started.
+component VideoTouch inherits TouchArea {
+    callback after-click();
+    clicked => {
+        AppState.play-pause();
+        root.after-click();
+    }
+    double-clicked => {
+        AppState.toggle-fullscreen();
+    }
+    scroll-event(event) => {
+        if (event.modifiers.control || event.modifiers.meta || event.modifiers.shift || abs(event.delta-x / 1px) > abs(event.delta-y / 1px)) {
+            return reject;
+        }
+        AppState.wheel-seek(event.delta-y, event.modifiers.alt);
+        accept
+    }
+}
+
+export component MainWindow inherits Window {
+    title: (AppState.project-unsaved ? "• " : "") + (AppState.project-title == "" ? @tr("SharpCut") : AppState.project-title + " - " + @tr("SharpCut"));
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 960px;
+    min-height: 600px;
+    background: Theme.bg-1;
+    default-font-size: Theme.fs-md;
+    default-font-family: AppState.ui-font-family;
+
+    out property <bool> menu-dark: Palette.color-scheme == ColorScheme.dark;
+    // 0 follows the system, 1 light, 2 dark.
+    property <int> forced: Theme.appearance == 0 ? 0 : Theme.dark ? 2 : 1;
+    function force-palette() {
+        Palette.color-scheme = root.forced == 2 ? ColorScheme.dark : root.forced == 1 ? ColorScheme.light : ColorScheme.unknown;
+    }
+    changed forced => {
+        root.force-palette();
+    }
+
+    property <bool> modal: AppState.modal-open;
+    changed modal => {
+        if (!self.modal) {
+            AppState.text-editing = false;
+            AppState.dialog-edited = false;
+            main-scope.focus();
+        }
+    }
+
+    changed covered => {
+        if (!self.covered && AppState.modal-open) {
+            AppState.dialog-focus += 1;
+        }
+    }
+
+    // The focused control was removed: keys would go nowhere.
+    public function restore-focus() {
+        if (AppState.modal-open) {
+            AppState.dialog-focus += 1;
+        } else {
+            main-scope.focus();
+        }
+    }
+
+    changed width => {
+        AppState.window-resized();
+    }
+    changed height => {
+        AppState.window-resized();
+    }
+
+    // Slint has no focus trap: what is behind a dialog is invisible for the length of one
+    // Tab press, so focus navigation skips it. Change handlers run before the next frame.
+    property <bool> focus-fence;
+    property <bool> covered: TrainingState.quit-question || JobsState.quit-confirm || AppState.save-question || AppState.relink-question > 0 || AppState.discard-question || AppState.disposal-open;
+    changed focus-fence => {
+        self.focus-fence = false;
+    }
+
+    function dismiss-modal() {
+        if (AppState.discard-question) {
+            AppState.discard-question = false;
+        } else if (DisposalState.asking) {
+            DisposalState.answered(false);
+        } else if (DisposalState.reporting) {
+            DisposalState.result-closed();
+        } else if (TrainingState.quit-question) {
+            TrainingState.quit-dismissed();
+        } else if (JobsState.quit-confirm) {
+            JobsState.quit-dismissed();
+        } else if (AppState.save-question) {
+            AppState.save-answer(0);
+        } else if (AppState.relink-question > 0) {
+            AppState.relink-answer(false);
+        } else if (AppState.url-dialog-open) {
+            AppState.url-cancel();
+        } else if (AppState.prompt-visible) {
+            AppState.prompt-cancel();
+        } else if (AppState.notices-visible) {
+            AppState.notices-close();
+        } else if (AppState.segment-dialog != 0 || AppState.info-dialog != 0) {
+            AppState.segment-dialog = 0;
+            AppState.info-dialog = 0;
+        } else if (AppState.export-progress-open) {
+            AppState.export-progress-close();
+        } else if (AppState.export-open) {
+            AppState.export-close();
+        } else if (AppState.settings-open) {
+            AppState.settings-cancel();
+        } else if (DetectState.shown) {
+            DetectState.close();
+        } else if (ChaptersState.shown) {
+            ChaptersState.close();
+        } else if (RemuxState.shown) {
+            RemuxState.close();
+        } else if (WorkingFolderState.shown) {
+            WorkingFolderState.close();
+        } else if (BatchState.shown) {
+            BatchState.close();
+        } else if (MergeState.shown) {
+            MergeState.close();
+        } else if (TranscodeState.shown) {
+            TranscodeState.close();
+        } else if (ModelsState.shown) {
+            ModelsState.close();
+        } else if (ObjectsState.shown) {
+            ObjectsState.close();
+        } else if (TrainingState.shown) {
+            TrainingState.close();
+        }
+    }
+
+    function current-dialog() -> DialogId {
+        if (AppState.url-dialog-open) {
+            return DialogId.url;
+        }
+        if (AppState.segment-dialog != 0) {
+            return AppState.segment-dialog == 1 ? DialogId.rename : AppState.segment-dialog == 2 ? DialogId.set-start : AppState.segment-dialog == 3 ? DialogId.set-end : DialogId.go-to;
+        }
+        if (AppState.info-dialog != 0) {
+            return AppState.info-dialog == 1 ? DialogId.shortcuts : AppState.info-dialog == 2 ? DialogId.about : AppState.info-dialog == 3 ? DialogId.update : DialogId.licenses;
+        }
+        if (AppState.export-open) {
+            return DialogId.export;
+        }
+        if (AppState.settings-open) {
+            return DialogId.settings;
+        }
+        if (DetectState.shown) {
+            return DialogId.detect;
+        }
+        if (ChaptersState.shown) {
+            return ChaptersState.format == 0 ? DialogId.chapters-youtube : DialogId.chapters-csv;
+        }
+        if (WorkingFolderState.shown) {
+            return DialogId.working-folder;
+        }
+        return BatchState.shown ? DialogId.batch-export : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
+    }
+
+    // Closing settings, a list of inputs or a typed value loses it. Training, detection and
+    // exports go on without their dialog.
+    function would-lose-work() -> bool {
+        if (AppState.settings-open) {
+            return AppState.settings-edited();
+        }
+        if (AppState.url-dialog-open) {
+            return AppState.url-text != "";
+        }
+        return AppState.modal-open && AppState.dialog-edited;
+    }
+
+    property <DialogId> pending;
+
+    public function choose(id: DialogId) {
+        if (root.covered || AppState.prompt-visible || AppState.notices-visible) {
+            return;
+        }
+        // The keys pressed are for the shortcut being set.
+        if (AppState.settings-open && ShortcutsState.capturing >= 0) {
+            return;
+        }
+        if (id == root.current-dialog()) {
+            return;
+        }
+        if (root.would-lose-work()) {
+            root.pending = id;
+            AppState.discard-question = true;
+            return;
+        }
+        root.switch-to(id);
+    }
+
+    property <int> settings-close: AppState.settings-close-asked;
+    changed settings-close => {
+        root.choose(DialogId.none);
+    }
+
+    function switch-to(id: DialogId) {
+        root.dismiss-modal();
+        // Closing Models brings Detect Objects back.
+        root.dismiss-modal();
+        if (AppState.modal-open) {
+            return;
+        }
+        AppState.dialog-edited = false;
+        if (id == DialogId.merge) {
+            MergeState.open();
+        } else if (id == DialogId.remux) {
+            RemuxState.open();
+        } else if (id == DialogId.batch-export) {
+            BatchState.open();
+        } else if (id == DialogId.transcode) {
+            TranscodeState.open();
+        } else if (id == DialogId.chapters-youtube) {
+            ChaptersState.open(0);
+        } else if (id == DialogId.chapters-csv) {
+            ChaptersState.open(1);
+        } else if (id == DialogId.detect) {
+            DetectState.open();
+        } else if (id == DialogId.objects) {
+            ObjectsState.open();
+        } else if (id == DialogId.models) {
+            ModelsState.open();
+        } else if (id == DialogId.training) {
+            TrainingState.open();
+        } else if (id == DialogId.export) {
+            AppState.export();
+        } else if (id == DialogId.settings) {
+            AppState.show-settings();
+        } else if (id == DialogId.shortcuts) {
+            AppState.info-dialog = 1;
+        } else if (id == DialogId.update) {
+            AppState.check-for-updates();
+        } else if (id == DialogId.licenses) {
+            AppState.show-licenses();
+        } else if (id == DialogId.about) {
+            AppState.info-dialog = 2;
+        } else if (id == DialogId.url) {
+            AppState.open-url();
+        } else if (id == DialogId.rename) {
+            AppState.request-rename(AppState.selected-segment);
+        } else if (id == DialogId.set-start) {
+            AppState.set-start-at-time();
+        } else if (id == DialogId.set-end) {
+            AppState.set-end-at-time();
+        } else if (id == DialogId.working-folder) {
+            AppState.working-folder();
+        } else if (id == DialogId.go-to) {
+            AppState.go-to-typed-time();
+        }
+    }
+
+    property <bool> fullscreen: AppState.fullscreen;
+    changed fullscreen => {
+        main-scope.focus();
+    }
+
+    MenuBar {
+        Menu {
+            title: @tr("File");
+            MenuItem {
+                title: @tr("Open Media…");
+                icon: MenuIcons.film;
+                shortcut: AppState.menu-keys[14];
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.open-media();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Open Folder…");
+                icon: MenuIcons.folder-open;
+                shortcut: AppState.menu-keys[16];
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.open-folder();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Open URL…");
+                icon: MenuIcons.globe;
+                shortcut: AppState.menu-keys[17];
+                activated => {
+                    root.choose(DialogId.url);
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Add Media…");
+                icon: MenuIcons.plus;
+                shortcut: AppState.menu-keys[15];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.add-media();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Open Project…");
+                icon: MenuIcons.folder-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.open-project();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Close File");
+                icon: MenuIcons.x;
+                shortcut: AppState.menu-keys[23];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.close-file();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Save Project");
+                icon: MenuIcons.save;
+                shortcut: AppState.menu-keys[18];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.save-project();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Save As…");
+                icon: MenuIcons.save;
+                shortcut: AppState.menu-keys[19];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.save-as();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Capture Frame");
+                shortcut: AppState.menu-keys[21];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.capture-frame();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Working Folder…");
+                icon: MenuIcons.folder-open;
+                shortcut: AppState.menu-keys[24];
+                enabled: AppState.media-open;
+                activated => {
+                    root.choose(DialogId.working-folder);
+                }
+            }
+            MenuItem {
+                title: @tr("Export…");
+                icon: MenuIcons.download;
+                shortcut: AppState.menu-keys[20];
+                enabled: AppState.media-open;
+                activated => {
+                    root.choose(DialogId.export);
+                }
+            }
+            MenuSeparator { }
+            Menu {
+                title: @tr("Open Recent");
+                icon: MenuIcons.folder-open;
+                enabled: AppState.recent-projects.length > 0;
+                for name[index] in AppState.recent-projects: MenuItem {
+                    title: name;
+                    activated => {
+                        if (!AppState.modal-open) {
+                            AppState.open-recent(index);
+                        }
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Relink Media…");
+                icon: MenuIcons.link;
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.relink();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Settings…");
+                icon: MenuIcons.settings;
+                shortcut: AppState.menu-keys[22];
+                role: preferences;
+                activated => {
+                    root.choose(DialogId.settings);
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Quit");
+                role: quit;
+                activated => {
+                    AppState.quit();
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("Edit");
+            MenuItem {
+                title: @tr("Undo");
+                icon: MenuIcons.undo-2;
+                shortcut: AppState.menu-keys[25];
+                enabled: AppState.can-undo;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.undo();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Redo");
+                icon: MenuIcons.redo-2;
+                shortcut: AppState.menu-keys[26];
+                enabled: AppState.can-redo;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.redo();
+                    }
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("Segments");
+            MenuItem {
+                title: @tr("Insert Cut");
+                icon: MenuIcons.scissors;
+                shortcut: AppState.menu-keys[9];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.insert-cut();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Split Cut");
+                icon: MenuIcons.scissors;
+                shortcut: AppState.menu-keys[10];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.split-cut();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Remove Cut");
+                icon: MenuIcons.trash;
+                shortcut: AppState.menu-keys[11];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.remove-cut();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Clear All Segments");
+                icon: MenuIcons.trash;
+                enabled: AppState.segment-list.length > 0;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.clear-segments();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Set Cut Start");
+                icon: MenuIcons.flag-triangle-right;
+                shortcut: AppState.menu-keys[12];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.set-start();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Set Cut End");
+                icon: MenuIcons.flag-triangle-left;
+                shortcut: AppState.menu-keys[13];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.set-end();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Set Start from Typed Time…");
+                icon: MenuIcons.pencil;
+                enabled: AppState.media-open;
+                activated => {
+                    root.choose(DialogId.set-start);
+                }
+            }
+            MenuItem {
+                title: @tr("Set End from Typed Time…");
+                icon: MenuIcons.pencil;
+                enabled: AppState.media-open;
+                activated => {
+                    root.choose(DialogId.set-end);
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Previous Cut");
+                icon: MenuIcons.skip-back;
+                shortcut: AppState.menu-keys[3];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.prev-cut();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Next Cut");
+                icon: MenuIcons.skip-forward;
+                shortcut: AppState.menu-keys[4];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.next-cut();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Go to Start");
+                icon: MenuIcons.arrow-left-to-line;
+                shortcut: AppState.menu-keys[5];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.go-to-start();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Go to End");
+                icon: MenuIcons.arrow-right-to-line;
+                shortcut: AppState.menu-keys[6];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.go-to-end();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Go to Segment Start");
+                icon: MenuIcons.arrow-left-to-line;
+                shortcut: AppState.menu-keys[7];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.go-to-segment-start();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Go to Segment End");
+                icon: MenuIcons.arrow-right-to-line;
+                shortcut: AppState.menu-keys[8];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.go-to-segment-end();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Go to Typed Time…");
+                icon: MenuIcons.pencil;
+                enabled: AppState.media-open;
+                activated => {
+                    root.choose(DialogId.go-to);
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("Playback");
+            MenuItem {
+                title: @tr("Play or Pause");
+                icon: MenuIcons.play;
+                shortcut: AppState.menu-keys[0];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.play-pause();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Step Back");
+                icon: MenuIcons.step-back;
+                shortcut: AppState.menu-keys[1];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.step(false);
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Step Forward");
+                icon: MenuIcons.step-forward;
+                shortcut: AppState.menu-keys[2];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.step(true);
+                    }
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("View");
+            MenuItem {
+                title: @tr("Zoom In");
+                icon: MenuIcons.plus;
+                shortcut: AppState.menu-keys[28];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.timeline-zoom-in();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Zoom Out");
+                icon: MenuIcons.minus;
+                shortcut: AppState.menu-keys[29];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.timeline-zoom-out();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Zoom to Fit");
+                icon: MenuIcons.maximize;
+                shortcut: AppState.menu-keys[30];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.timeline-zoom-fit();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Show Jobs");
+                shortcut: AppState.menu-keys[33];
+                checkable: true;
+                checked: !AppState.jobs-collapsed;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-jobs();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Show Segments");
+                shortcut: AppState.menu-keys[31];
+                checkable: true;
+                checked: !AppState.segments-collapsed;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-segments();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Show Markers");
+                shortcut: AppState.menu-keys[34];
+                checkable: true;
+                checked: MarkersState.shown;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-markers();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Show Timeline");
+                shortcut: AppState.menu-keys[32];
+                checkable: true;
+                checked: !AppState.timeline-collapsed;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-timeline();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Toggle Full Screen");
+                icon: MenuIcons.maximize;
+                shortcut: AppState.menu-keys[27];
+                enabled: AppState.media-open;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-fullscreen();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Show Thumbnails");
+                checkable: true;
+                checked: AppState.thumbnails-on;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-thumbnails();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Show Waveform");
+                checkable: true;
+                checked: AppState.waveform-on;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-waveform();
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Show Detection Boxes");
+                checkable: true;
+                checked: ObjectsState.show-boxes;
+                activated => {
+                    if (!AppState.modal-open) {
+                        AppState.toggle-boxes();
+                    }
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("Tools");
+            MenuItem {
+                title: @tr("Merge Files…");
+                icon: MenuIcons.git-merge;
+                activated => {
+                    root.choose(DialogId.merge);
+                }
+            }
+            MenuItem {
+                title: @tr("Remux…");
+                icon: MenuIcons.film;
+                activated => {
+                    root.choose(DialogId.remux);
+                }
+            }
+            MenuItem {
+                title: @tr("Transcode…");
+                icon: MenuIcons.rotate-ccw;
+                activated => {
+                    root.choose(DialogId.transcode);
+                }
+            }
+            MenuItem {
+                title: @tr("Batch Export…");
+                icon: MenuIcons.save;
+                activated => {
+                    root.choose(DialogId.batch-export);
+                }
+            }
+            MenuSeparator { }
+            Menu {
+                title: @tr("Export Chapters");
+                icon: MenuIcons.list;
+                enabled: AppState.media-open;
+                MenuItem {
+                    title: @tr("YouTube…");
+                    icon: MenuIcons.list;
+                    activated => {
+                        root.choose(DialogId.chapters-youtube);
+                    }
+                }
+                MenuItem {
+                    title: @tr("CSV…");
+                    icon: MenuIcons.list;
+                    activated => {
+                        root.choose(DialogId.chapters-csv);
+                    }
+                }
+            }
+            MenuItem {
+                title: @tr("Detect…");
+                icon: MenuIcons.gauge;
+                activated => {
+                    root.choose(DialogId.detect);
+                }
+            }
+            MenuSeparator { }
+            Menu {
+                title: @tr("Machine Learning");
+                icon: MenuIcons.gauge;
+                MenuItem {
+                    title: @tr("Detect Objects…");
+                    icon: MenuIcons.gauge;
+                    enabled: AppState.media-open;
+                    activated => {
+                        root.choose(DialogId.objects);
+                    }
+                }
+                MenuItem {
+                    title: @tr("Models…");
+                    icon: MenuIcons.download;
+                    activated => {
+                        root.choose(DialogId.models);
+                    }
+                }
+                MenuItem {
+                    title: @tr("Train Model…");
+                    icon: MenuIcons.settings;
+                    activated => {
+                        root.choose(DialogId.training);
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Jobs");
+                icon: MenuIcons.list;
+                activated => {
+                    if (!AppState.modal-open) {
+                        JobsState.open();
+                    }
+                }
+            }
+        }
+
+        Menu {
+            title: @tr("Help");
+            MenuItem {
+                title: @tr("Keyboard Shortcuts");
+                icon: MenuIcons.info;
+                activated => {
+                    root.choose(DialogId.shortcuts);
+                }
+            }
+            MenuItem {
+                title: @tr("Check for Updates");
+                icon: MenuIcons.rotate-ccw;
+                activated => {
+                    root.choose(DialogId.update);
+                }
+            }
+            MenuItem {
+                title: @tr("GitHub Page");
+                icon: MenuIcons.external-link;
+                activated => {
+                    AppState.open-project-page();
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Licenses");
+                icon: MenuIcons.info;
+                activated => {
+                    root.choose(DialogId.licenses);
+                }
+            }
+            MenuItem {
+                title: @tr("About SharpCut");
+                icon: MenuIcons.info;
+                role: about;
+                activated => {
+                    root.choose(DialogId.about);
+                }
+            }
+        }
+    }
+
+    main-scope := FocusScope {
+        init => {
+            self.focus();
+        }
+        capture-key-pressed(event) => {
+            if (AppState.modal-open && (event.text == Key.Tab || event.text == Key.Backtab)) {
+                root.focus-fence = true;
+                return reject;
+            }
+            if (AppState.fullscreen && !AppState.modal-open && event.text == Key.Escape) {
+                AppState.toggle-fullscreen();
+                return accept;
+            }
+            if (AppState.segment-dragging && event.text == Key.Escape) {
+                AppState.segment-drag-cancel();
+                return accept;
+            }
+            if (event.text != " " || AppState.modal-open || AppState.text-editing || event.modifiers.control || event.modifiers.meta || event.modifiers.alt) {
+                return reject;
+            }
+            AppState.dispatch-key(event.text, event.modifiers.shift, event.modifiers.alt, event.modifiers.control, event.modifiers.meta, event.repeat);
+            accept
+        }
+        key-pressed(event) => {
+            if (AppState.modal-open) {
+                // Esc from a focus that is outside the dialog.
+                if (event.text == Key.Escape) {
+                    root.dismiss-modal();
+                    return accept;
+                }
+                return reject;
+            }
+            if (AppState.dispatch-key(event.text, event.modifiers.shift, event.modifiers.alt, event.modifiers.control, event.modifiers.meta, event.repeat)) {
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            visible: !root.focus-fence;
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 120px;
+                if !AppState.jobs-collapsed: JobsPanel {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+                if AppState.jobs-collapsed: JobsHandle {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+                video := Rectangle {
+                    horizontal-stretch: 1;
+                    preferred-width: 200px;
+                    min-width: 200px;
+                    min-height: 40px;
+                    background: AppState.media-open ? Theme.video-bg : Theme.video-empty-bg;
+                    if !AppState.media-open: VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Rectangle {
+                            height: 64px;
+                            Rectangle {
+                                width: 64px;
+                                height: 64px;
+                                x: (parent.width - self.width) / 2;
+                                border-radius: 32px;
+                                background: Theme.bg-1;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                Icon {
+                                    source: Icons.film;
+                                    size: 28px;
+                                    tint: Theme.text-secondary;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: @tr("Open a video or drop files here");
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-xl;
+                            font-weight: Theme.fw-semibold;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle {
+                            height: 8px;
+                        }
+
+                        Rectangle {
+                            height: 34px;
+                            Button {
+                                text: @tr("Open Media…");
+                                kind: ButtonKind.primary;
+                                has-icon: true;
+                                icon: Icons.film;
+                                large: true;
+                                width: self.preferred-width;
+                                x: (parent.width - self.width) / 2;
+                                clicked => {
+                                    if (!AppState.modal-open) {
+                                        AppState.open-media();
+                                    }
+                                    main-scope.focus();
+                                }
+                            }
+                        }
+                    }
+                    VideoImage {
+                        visible: AppState.media-open;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if AppState.media-open: BoxOverlay {
+                        width: parent.width;
+                        height: parent.height;
+                        boxes: ObjectsState.boxes;
+                    }
+                    if AppState.media-open: VideoTouch {
+                        after-click => {
+                            main-scope.focus();
+                        }
+                    }
+                    BufferingChip {
+                        x: 12px;
+                        y: parent.height - self.height - 12px;
+                    }
+                    banners := BannerStack {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        restore-focus => {
+                            main-scope.focus();
+                        }
+                    }
+                    if AppState.jobs-collapsed && JobsState.rows.length > 0 && !AppState.modal-open && !AppState.fullscreen: JobsPill {
+                        x: 8px;
+                        // Below any banners.
+                        y: AppState.banners.length > 0 ? banners.height : 8px;
+                        restore-focus => {
+                            main-scope.focus();
+                        }
+                    }
+                }
+
+                if MarkersState.shown: MarkersPanel {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+                if !MarkersState.shown: MarkersHandle {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+                if !AppState.segments-collapsed: SegmentsPanel {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+                if AppState.segments-collapsed: SegmentsHandle {
+                    restore-focus => {
+                        main-scope.focus();
+                    }
+                }
+            }
+
+            TransportBar {
+                restore-focus => {
+                    main-scope.focus();
+                }
+            }
+
+            CutToolbar {
+                restore-focus => {
+                    main-scope.focus();
+                }
+            }
+
+            timeline := Timeline {
+                vertical-stretch: 0.15;
+                restore-focus => {
+                    main-scope.focus();
+                }
+            }
+            if AppState.timeline-collapsed: TimelineHandle {
+                restore-focus => {
+                    main-scope.focus();
+                }
+            }
+        }
+
+        if AppState.fullscreen: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: Theme.video-bg;
+            VideoImage {
+                visible: AppState.media-open;
+                width: parent.width;
+                height: parent.height;
+            }
+            BoxOverlay {
+                width: parent.width;
+                height: parent.height;
+                boxes: ObjectsState.boxes;
+            }
+            VideoTouch { }
+        }
+
+        if AppState.hover-visible && AppState.media-open && !AppState.modal-open && !AppState.fullscreen && !AppState.timeline-collapsed: Rectangle {
+            width: AppState.hover-has-image ? 260px : 100px;
+            height: AppState.hover-has-image ? 166px : 22px;
+            x: max(4px, min(AppState.hover-fraction * timeline.width - self.width / 2, parent.width - self.width - 4px));
+            y: timeline.absolute-position.y - main-scope.absolute-position.y - self.height - 4px;
+            background: Theme.bg-1;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: 4px;
+            if AppState.hover-has-image: Image {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: 144px;
+                source: AppState.hover-image;
+                image-fit: ImageFit.contain;
+            }
+            Text {
+                y: parent.height - 19px;
+                height: 16px;
+                width: parent.width;
+                text: AppState.hover-time;
+                color: Theme.text-secondary;
+                font-size: Theme.fs-xs;
+                font-family: Theme.font-mono;
+                horizontal-alignment: center;
+            }
+        }
+
+        DialogLayer {
+            visible: !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        // Wrapped: DialogsSegments has a `visible` of its own.
+        Rectangle {
+            visible: !(root.focus-fence && root.covered);
+            DialogsSegments { }
+        }
+
+        ToolsLayer {
+            visible: !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        TrainingLayer {
+            visible: TrainingState.shown && !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        OpenUrlDialog {
+            visible: !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        WorkingFolderDialog {
+            visible: WorkingFolderState.shown && !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        ToastStack {
+            visible: !root.focus-fence;
+            // Over the video, not the segments panel.
+            width: min(AppState.toast-width, video.width - 24px);
+            height: self.preferred-height;
+            x: video.absolute-position.x + video.width - self.width - 12px;
+            y: 12px;
+            property <length> bottom: AppState.toasts.length > 0 ? self.y + self.preferred-height : 0px;
+            changed bottom => {
+                AppState.toast-bottom = self.bottom;
+            }
+            changed x => {
+                AppState.toast-left = self.x;
+            }
+        }
+
+        OpeningDialog {
+            visible: !root.focus-fence;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        ConnectingDialog {
+            visible: !root.focus-fence;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        ProjectQuestions {
+            discard-answered(discard) => {
+                AppState.discard-question = false;
+                main-scope.focus();
+                if (discard) {
+                    root.switch-to(root.pending);
+                }
+            }
+            visible: !(root.focus-fence && JobsState.quit-confirm);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        DisposalDialogs {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        // Its scope takes the keys, so no dialog may cover it.
+        TrainingQuit {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        QuitConfirm {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        Tooltip {
+            visible: AppState.tip-visible && AppState.modal-open == AppState.tip-modal;
+            text: AppState.tip-text;
+            shortcut: AppState.tip-shortcut;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            x: max(4px, min(AppState.tip-x - self.width / 2, parent.width - self.width - 4px));
+            y: AppState.tip-y + self.height + 4px > parent.height ? max(4px, AppState.tip-above-y - self.height) : AppState.tip-y;
+        }
+    }
+}

@@ -1,0 +1,108 @@
+import { ProgressStrip } from "controls/progress-strip.slint";
+import { Icons } from "icons.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { DialogCard } from "controls/dialog-card.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { TextField } from "controls/text-field.slint";
+import { Checkbox } from "controls/checkbox.slint";
+
+export component OpenUrlDialog inherits Rectangle {
+    if AppState.url-dialog-open: DialogFrame {
+        title: AppState.url-login ? @tr("Login required") : @tr("Open URL");
+        card-width: 560px;
+        body-focus: true;
+        primary-text: @tr("Open");
+        primary-icon: Icons.folder-open;
+        secondary-text: AppState.media-open && !AppState.url-login ? @tr("Add as segment") : "";
+        secondary-icon: Icons.plus;
+        accepted => {
+            AppState.url-submit(false);
+        }
+        secondary => {
+            AppState.url-submit(true);
+        }
+        cancelled => {
+            AppState.url-cancel();
+        }
+
+        TextField {
+            label: @tr("Address");
+            text <=> AppState.url-text;
+            enabled: !AppState.url-login;
+            error: AppState.url-invalid ? @tr("Enter an http, https or ftp address") : "";
+            init => {
+                if (!AppState.url-login) {
+                    self.grab-focus();
+                }
+            }
+            accepted => {
+                AppState.url-submit(false);
+            }
+        }
+
+        if !AppState.url-login: Checkbox {
+            text: @tr("Download first");
+            checked <=> AppState.url-download-first;
+            toggled(on) => {
+                AppState.url-download-toggled(on);
+            }
+        }
+
+        if AppState.url-login: TextField {
+            label: @tr("User name");
+            text <=> AppState.url-user;
+            init => {
+                self.grab-focus();
+            }
+            accepted => {
+                AppState.url-submit(false);
+            }
+        }
+
+        if AppState.url-login: TextField {
+            label: @tr("Password");
+            secret: true;
+            text <=> AppState.url-password;
+            error: AppState.url-login-failed ? @tr("Wrong user name or password") : "";
+            accepted => {
+                AppState.url-submit(false);
+            }
+        }
+    }
+}
+
+// Not modal: the open project stays usable while a server is slow.
+export component ConnectingDialog inherits Rectangle {
+    if AppState.connecting-shown: DialogCard {
+        title: @tr("Connecting…");
+        card-width: 360px;
+        cancel-button: true;
+        closed => {
+            AppState.url-cancel();
+        }
+
+        ProgressStrip {
+            indeterminate: true;
+        }
+    }
+}
+
+export component BufferingChip inherits Rectangle {
+    visible: AppState.buffering;
+    width: chip.preferred-width;
+    height: chip.preferred-height;
+    background: Theme.bg-2;
+    border-radius: Theme.r-md;
+    chip := HorizontalLayout {
+        padding: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: AppState.buffering-percent < 0 ? @tr("Buffering…") : @tr("Buffering… {}%", AppState.buffering-percent);
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+        }
+    }
+}

@@ -1,0 +1,3 @@
+https://github.com/SSheldon/rust-dispatch publishes no licence file.
+
+Declared licence: MIT. Copyright (c) Steven Sheldon. Texts: the standard licences below.

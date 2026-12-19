@@ -1,0 +1,161 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonKind } from "button.slint";
+import { IconButton } from "icon-button.slint";
+import { ScrollArea } from "scroll-area.slint";
+import { AppState } from "../state.slint";
+
+// The one dialog shape: title and X, scrolling body, footer with Cancel beside the action.
+// Visual only: DialogFrame adds the scrim, focus and key handling.
+export component DialogCard inherits Rectangle {
+    in property <string> title;
+    in property <length> card-width: 440px;
+    // Fixed distance from the top, for dialogs whose height changes while open. Below 0 centres.
+    in property <length> top: -1px;
+    in property <bool> closable: true;
+    in property <string> primary-text;
+    in property <image> primary-icon;
+    in property <bool> primary-enabled: true;
+    in property <bool> primary-danger;
+    in property <string> secondary-text;
+    in property <image> secondary-icon;
+    in property <bool> secondary-enabled: true;
+    // Left aligned.
+    in property <string> tertiary-text;
+    in property <image> tertiary-icon;
+    in property <bool> tertiary-boxed;
+    in property <bool> tertiary-enabled: true;
+    in property <bool> cancel-button: primary-text != "";
+    in property <string> cancel-text: @tr("Cancel");
+    in property <bool> cancel-enabled: true;
+    // The X. Owners send Esc to the same place.
+    callback closed();
+    callback accepted();
+    callback secondary();
+    callback tertiary();
+    callback cancel-clicked();
+    cancel-clicked => {
+        root.closed();
+    }
+
+    property <bool> has-footer: primary-text != "" || secondary-text != "" || tertiary-text != "" || cancel-button;
+    property <length> footer-height: has-footer ? 57px : 0px;
+    property <length> card-w: min(root.card-width, root.width - 32px);
+    // Toasts sit top right: a card that would reach under them starts below them.
+    property <length> min-top: AppState.toast-bottom > 0px && (root.width + card-w) / 2 > AppState.toast-left - 16px
+        ? AppState.toast-bottom + 8px : 16px;
+
+    card := Rectangle {
+        property <length> wanted: header.preferred-height + body.preferred-height + root.footer-height;
+        width: root.card-w;
+        height: min(self.wanted, root.height - root.min-top - 16px);
+        x: (parent.width - self.width) / 2;
+        y: max(root.min-top, min(root.top >= 0px ? root.top : (root.height - self.height) / 3, root.height - self.height - 16px));
+        background: Theme.bg-2;
+        border-radius: Theme.r-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-offset-y: 8px;
+        // Keeps clicks on the card from what is behind it.
+        TouchArea { }
+        VerticalLayout {
+            header := HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 8px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                Text {
+                    text: root.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.fs-lg;
+                    font-weight: Theme.fw-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: TextWrap.word-wrap;
+                    min-height: 32px;
+                }
+                if root.closable: IconButton {
+                    icon: Icons.close;
+                    tooltip: @tr("Close");
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.closed();
+                    }
+                }
+                if !root.closable: Rectangle {
+                    width: 0px;
+                }
+            }
+            ScrollArea {
+                drag-pan: false;
+                vertical-stretch: 1;
+                height: card.height - header.preferred-height - root.footer-height;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    // 2px at the sides and top: room for focus rings inside the clip.
+                    padding-left: 20px;
+                    padding-right: 8px;
+                    padding-top: 2px;
+                    padding-bottom: root.has-footer ? 16px : 20px;
+                    spacing: 12px;
+                    alignment: start;
+                    @children
+                }
+            }
+            if root.has-footer: Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+            if root.has-footer: HorizontalLayout {
+                height: 56px;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 8px;
+                if root.tertiary-text != "": Button {
+                    text: root.tertiary-text;
+                    kind: root.tertiary-boxed ? ButtonKind.secondary : ButtonKind.ghost;
+                    enabled: root.tertiary-enabled;
+                    icon: root.tertiary-icon;
+                    has-icon: root.tertiary-icon.width > 0;
+                    clicked => {
+                        root.tertiary();
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if root.cancel-button: Button {
+                    text: root.cancel-text;
+                    enabled: root.cancel-enabled;
+                    clicked => {
+                        root.cancel-clicked();
+                    }
+                }
+                if root.secondary-text != "": Button {
+                    text: root.secondary-text;
+                    icon: root.secondary-icon;
+                    has-icon: root.secondary-icon.width > 0;
+                    enabled: root.secondary-enabled;
+                    clicked => {
+                        root.secondary();
+                    }
+                }
+                if root.primary-text != "": Button {
+                    text: root.primary-text;
+                    kind: root.primary-danger ? ButtonKind.danger : ButtonKind.primary;
+                    icon: root.primary-icon;
+                    has-icon: root.primary-icon.width > 0;
+                    enabled: root.primary-enabled;
+                    clicked => {
+                        root.accepted();
+                    }
+                }
+            }
+        }
+    }
+}

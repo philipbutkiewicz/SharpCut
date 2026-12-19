@@ -1,0 +1,94 @@
+import { Theme } from "../theme.slint";
+import { FocusRing } from "focus-ring.slint";
+
+export component Switch inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    callback toggled(bool);
+    public function grab-focus() {
+        fs.focus();
+    }
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+    property <bool> kb-focus;
+
+    function flip() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    height: 24px;
+    preferred-width: row.preferred-width;
+    accessible-role: AccessibleRole.switch;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        root.flip();
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " ") {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                fs.focus();
+                root.flip();
+            }
+        }
+    }
+
+    row := HorizontalLayout {
+        spacing: 8px;
+        track := Rectangle {
+            width: 32px;
+            height: 18px;
+            y: (root.height - self.height) / 2;
+            border-radius: 9px;
+            background: !root.enabled ? Theme.bg-3 : root.checked ? (root.hovered ? Theme.accent-hover : Theme.accent) : root.hovered ? Theme.border-strong : Theme.surface-pressed;
+            border-width: root.checked ? 0px : 1px;
+            border-color: Theme.border-strong;
+            animate background { duration: Theme.dur-fast; }
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                y: 3px;
+                x: root.checked ? 17px : 3px;
+                border-radius: 6px;
+                background: !root.enabled ? Theme.text-disabled : root.checked ? Theme.on-accent : Theme.text-secondary;
+                animate x { duration: Theme.dur-fast; easing: ease-out; }
+            }
+            FocusRing {
+                active: root.kb-focus || root.show-focus;
+                radius: 9px;
+            }
+        }
+        if root.text != "": Text {
+            accessible-role: AccessibleRole.none;
+            text: root.text;
+            color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+            font-size: Theme.fs-md;
+            vertical-alignment: center;
+        }
+    }
+}

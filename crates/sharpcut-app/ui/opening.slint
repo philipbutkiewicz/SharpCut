@@ -1,0 +1,20 @@
+import { AppState } from "state.slint";
+import { DialogCard } from "controls/dialog-card.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
+
+// No scrim or focus grab: playback keeps working while the file is read.
+export component OpeningDialog inherits Rectangle {
+    if AppState.opening-shown: DialogCard {
+        title: @tr("Opening file… {}%", AppState.opening-percent);
+        card-width: 360px;
+        closable: AppState.opening-cancellable;
+        cancel-button: AppState.opening-cancellable;
+        closed => {
+            AppState.opening-cancel();
+        }
+
+        ProgressStrip {
+            value: AppState.opening-percent / 100;
+        }
+    }
+}

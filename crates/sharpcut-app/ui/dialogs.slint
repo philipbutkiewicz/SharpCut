@@ -1,0 +1,13 @@
+import { DetectDialog } from "detect.slint";
+import { DialogsProject } from "dialogs_project.slint";
+import { SettingsDialog } from "settings.slint";
+import { ExportDialog } from "export_dialog.slint";
+import { ExportProgressDialog } from "export_progress.slint";
+
+export component DialogLayer inherits Rectangle {
+    DialogsProject { }
+    DetectDialog { }
+    SettingsDialog { }
+    ExportDialog { }
+    ExportProgressDialog { }
+}

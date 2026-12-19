@@ -1,0 +1,7 @@
+{
+  "cutSegments": [
+    {"start": 1.52, "end": 4.04, "name": "intro", "sectionColor": {"R":100,"G":149,"B":237,"A":255,"IsKnownColor":true,"IsEmpty":false,"IsNamedColor":true,"IsSystemColor":false,"Name":"CornflowerBlue"}},
+    {"start": 10.0, "end": 12.52, "name": "middle", "sectionColor": "#FF8000"}
+  ],
+  "mediaFileName": "clip.mp4"
+}

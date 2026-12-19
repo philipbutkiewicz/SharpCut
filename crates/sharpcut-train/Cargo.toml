@@ -1,0 +1,26 @@
+[package]
+name = "sharpcut-train"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+ring = "0.17"
+png = "0.18"
+sharpcut-net = { path = "../sharpcut-net" }
+ureq = { version = "3", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"
+sharpcut-testmedia = { path = "../sharpcut-testmedia" }

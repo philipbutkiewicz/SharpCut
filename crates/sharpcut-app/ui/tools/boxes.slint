@@ -1,0 +1,57 @@
+import { AppState } from "../state.slint";
+import { Theme } from "../theme.slint";
+
+export struct BoxRow {
+    // Fractions of the picture.
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    label: string,
+    score: int,
+}
+
+// Detected boxes over the video, placed the way the picture is.
+export component BoxOverlay inherits Rectangle {
+    in property <[BoxRow]> boxes;
+    clip: true;
+
+    property <bool> turned: AppState.video-rotation == 90 || AppState.video-rotation == 270;
+    property <float> frame-w: AppState.video-frame.width;
+    property <float> frame-h: AppState.video-frame.height;
+    property <float> shown-w: max(1, turned ? frame-h : frame-w);
+    property <float> shown-h: max(1, turned ? frame-w : frame-h);
+    property <float> sx: self.width / 1px / shown-w;
+    property <float> sy: self.height / 1px / shown-h;
+    // 1 cover, 2 natural size, 3 stretch, else contain.
+    property <float> scale-x: AppState.video-fit == 1 ? max(sx, sy) : AppState.video-fit == 2 ? 1 : AppState.video-fit == 3 ? sx : min(sx, sy);
+    property <float> scale-y: AppState.video-fit == 3 ? sy : scale-x;
+    property <length> picture-w: shown-w * scale-x * 1px;
+    property <length> picture-h: shown-h * scale-y * 1px;
+
+    for box in root.boxes: Rectangle {
+        x: (root.width - root.picture-w) / 2 + box.x * root.picture-w;
+        y: (root.height - root.picture-h) / 2 + box.y * root.picture-h;
+        width: box.w * root.picture-w;
+        height: box.h * root.picture-h;
+        border-width: 2px;
+        border-color: Theme.playhead;
+        accessible-role: AccessibleRole.text;
+        accessible-label: box.label + " " + box.score + "%";
+
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: tag.preferred-width + 8px;
+            height: tag.preferred-height + 2px;
+            background: #000000b3;
+            tag := Text {
+                x: 4px;
+                y: 1px;
+                text: box.label + " " + box.score + "%";
+                color: #ffffff;
+                font-size: Theme.fs-xs;
+            }
+        }
+    }
+}

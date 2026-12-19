@@ -1,0 +1,57 @@
+# SharpCut v2
+
+Lossless video trimmer. Mark segments, cut without re-encoding. A Rust and Slint rewrite of [SharpCut](https://github.com/philipbutkiewicz/SharpCut) for macOS 13.4 or later (Apple Silicon) and Windows x64. Training a model needs macOS 14.
+
+![](docs/ui/main-dark@1x.png)
+![](docs/ui/main-light@1x.png)
+
+## Build
+
+Prerequisites:
+
+- Rust (version pinned in `rust-toolchain.toml`)
+- FFmpeg 8 shared libraries and `pkg-config`
+- macOS: Xcode Command Line Tools and `brew install ffmpeg pkg-config` (no `zscale`: HDR to SDR tone mapping needs the own build, see [OPERATIONS](docs/OPERATIONS.md))
+- Windows: MSVC build tools, `FFMPEG_DIR` pointing at an FFmpeg 8 shared development build, `LIBCLANG_PATH` pointing at libclang; `scripts\win-build.bat <command>` sets up the shell
+- Linux: build and tests only, the app does not start yet; see [DEVELOPMENT](docs/DEVELOPMENT.md#linux)
+- Tests: the `ffmpeg` and `ffprobe` programs
+
+Environment variables: [OPERATIONS](docs/OPERATIONS.md#environment-variables).
+
+The first build downloads ONNX Runtime.
+
+```
+cargo build --release -p sharpcut-app                                        # macOS
+scripts\win-build.bat cargo build --release -p sharpcut-app                  # Windows
+cargo run -p sharpcut-app -- [--no-audio] [--quit-after SECONDS] [FILE]
+cargo test --workspace
+```
+
+Packages ([details](docs/OPERATIONS.md#packaging)) are not signed by a developer certificate or notarized: macOS and Windows warn before opening them.
+
+```
+scripts/package-macos.sh <output folder>                                     # macOS
+scripts\win-package.bat <test video>                                         # Windows
+```
+
+More in [docs/](docs/): [DEVELOPMENT](docs/DEVELOPMENT.md), [OPERATIONS](docs/OPERATIONS.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [BACKLOG](docs/BACKLOG.md).
+
+## Status
+
+Works: playback with audio, frame-accurate seek and stepping, segment editing with undo (B splits), segment navigation, projects (auto-saved to a `.sharpcut` next to the media, relink, v1 and LosslessCut import, automatic for an `.llc` beside the video), multi-file timeline with zoom and scroll, thumbnails and waveform (local files only), Open Folder, Open URL (HTTP, HTTPS, FTP, streamed through a disk cache), settings (general, video, audio, export, remappable shortcuts), About, update check (notifies only), UI in English, German, Spanish, French, Italian, Japanese, Korean, Polish and Simplified Chinese.
+
+Export: keyframe (default) or exact cut, separate or merged output, chapters, re-encode toggle, MP4, MOV, MKV, WebM, TS, name templates.
+
+Tools (Tools menu): Merge (lossless, track layout), Batch Export (many projects, one job each), Remux, Transcode (H.264, HEVC, AV1, VP9, MPEG-2, MPEG-4, ProRes, DNxHR, MJPEG, FFV1, GIF; built-in and saved presets, DVD-Video output), Export Chapters (YouTube, CSV). Jobs run one at a time in a queue; the Jobs panel pauses, resumes and aborts them.
+
+Detect Objects (Tools > Machine Learning): an ONNX model (YOLOX, YOLOv8 and others, [docs/MODELS.md](docs/MODELS.md)) over a video, on CoreML, DirectML or the CPU, with boxes over the picture and a model manager. Detect (Tools menu) marks blank, frozen, low-motion and silent ranges; create, skip or keep segments from the markers. Signal and object detection run in the queue.
+
+Train Model (Tools > Machine Learning): label frames, set up the training environment (downloaded on request) and train a YOLOX model.
+
+Not yet: Windows ARM, running on Linux.
+
+## Licence
+
+GPLv3, see [LICENSE](LICENSE). Third-party licences: [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+Copyright © 2021-2026 Conflagrate

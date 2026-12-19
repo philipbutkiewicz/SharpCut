@@ -1,0 +1,13 @@
+The av*.dll and sw*.dll files are unmodified from the BtbN FFmpeg-Builds release
+autobuild-2026-12-14-12-45, variant win64-gpl-shared-8.1 (GPL version 3).
+
+FFmpeg n8.1.4-24-ge1b5b997de
+  https://github.com/FFmpeg/FFmpeg/archive/e1b5b997dee0661170964a965341a55672c39dcf.tar.gz
+
+The DLLs contain further libraries, linked statically (see the --enable options below).
+Their exact source revisions and build recipes are in scripts.d of
+  https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-12-14-12-45
+Binary release:
+  https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-12-14-12-45
+
+Their licence texts: FFMPEG-STATIC-LICENSES.txt.

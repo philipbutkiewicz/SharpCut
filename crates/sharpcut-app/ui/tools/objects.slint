@@ -1,0 +1,303 @@
+import { ListRow } from "../controls/list-row.slint";
+import { Icons } from "../icons.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { ModeSwitch, ViewsState } from "../controls/mode-switch.slint";
+import { TextField } from "../controls/text-field.slint";
+import { BoxRow } from "boxes.slint";
+import { AppState } from "../state.slint";
+
+export struct ObjectsRow {
+    time: string,
+    label: string,
+    score: int,
+}
+
+export struct ClassRow {
+    // Position in the model's classes.
+    index: int,
+    name: string,
+    on: bool,
+}
+
+export global ObjectsState {
+    in property <bool> shown;
+    in property <[string]> models;
+    in-out property <int> model-index;
+    // 0.5, 1, 2, 5 seconds.
+    in-out property <int> every-index: 1;
+    // The model's own, then 25, 40, 60, 80 percent.
+    in-out property <int> confidence-index;
+    in-out property <bool> show-boxes: true;
+    // The advanced view's own numbers: percent, percent, seconds.
+    in-out property <string> confidence: "40";
+    in-out property <string> overlap: "45";
+    in-out property <string> every: "1";
+    in property <bool> bad-confidence;
+    in property <bool> bad-overlap;
+    in property <bool> bad-every;
+    // 0 automatic, 1 CPU.
+    in-out property <int> device;
+    in property <string> model-info;
+    in property <bool> can-start;
+    // Those matching the search.
+    in-out property <[ClassRow]> classes;
+    in property <int> class-total;
+    in property <int> class-chosen;
+    in-out property <string> class-filter;
+    // 0 none, 1 finished, 3 failed.
+    in property <int> status;
+    // 0 none, 1 model, 2 media.
+    in property <int> error;
+    in property <string> provider;
+    in property <[ObjectsRow]> results;
+    in property <[BoxRow]> boxes;
+
+    callback open();
+    callback close();
+    callback start();
+    callback seek(int);
+    callback manage();
+    callback edited();
+    callback model-selected(int);
+    callback boxes-toggled();
+    callback class-toggled(int, bool);
+    callback classes-all(bool);
+    callback classes-filtered();
+}
+
+export component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+export component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <length> label-width: 120px;
+    spacing: 8px;
+    Note {
+        width: root.label-width;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+export component Entry inherits Field {
+    in-out property <string> text <=> input.text;
+    in property <bool> invalid;
+    callback edited();
+
+    input := TextField {
+        field-name: root.label;
+        force-invalid: root.invalid;
+        edited => {
+            root.edited();
+        }
+    }
+}
+
+component ClassPicker inherits VerticalLayout {
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Note {
+            width: 120px;
+            text: @tr("Look for");
+            vertical-alignment: center;
+        }
+        if ObjectsState.class-total > 8: TextField {
+            field-name: @tr("Search classes");
+            placeholder: @tr("Search");
+            text <=> ObjectsState.class-filter;
+            horizontal-stretch: 1;
+            edited => {
+                ObjectsState.classes-filtered();
+            }
+        }
+        if ObjectsState.class-total <= 8: Rectangle {
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: @tr("Select all");
+            clicked => {
+                ObjectsState.classes-all(true);
+            }
+        }
+        Button {
+            text: @tr("Select none");
+            clicked => {
+                ObjectsState.classes-all(false);
+            }
+        }
+    }
+    ScrollArea {
+        height: min(grid.height, 156px);
+        content-height: grid.height;
+        grid := Rectangle {
+            height: Math.ceil(ObjectsState.classes.length / 2) * 26px;
+            y: 0px;
+            for row[i] in ObjectsState.classes: Checkbox {
+                x: Math.mod(i, 2) * parent.width / 2;
+                y: Math.floor(i / 2) * 26px;
+                width: parent.width / 2 - 8px;
+                text: row.name;
+                checked: row.on;
+                toggled(on) => {
+                    ObjectsState.class-toggled(row.index, on);
+                }
+            }
+        }
+    }
+    Note {
+        text: ObjectsState.class-chosen == 0 ? @tr("Choose at least one.") : @tr("{} of {} chosen", ObjectsState.class-chosen, ObjectsState.class-total);
+        color: ObjectsState.class-chosen == 0 ? Theme.warning : Theme.text-secondary;
+    }
+}
+
+export component ObjectsDialog inherits Rectangle {
+    visible: ObjectsState.shown;
+
+    DialogFrame {
+        open: ObjectsState.shown;
+        title: @tr("Detect Objects");
+        primary-text: @tr("action" => "Start");
+        primary-enabled: ObjectsState.can-start;
+        primary-icon: Icons.play;
+        card-width: 520px;
+        accepted => {
+            ObjectsState.start();
+        }
+        cancelled => {
+            ObjectsState.close();
+        }
+
+        ModeSwitch {
+            advanced <=> ViewsState.objects;
+            toggled => {
+                ViewsState.changed();
+                ObjectsState.edited();
+            }
+        }
+        if ObjectsState.models.length == 0: Note {
+            text: @tr("No model is installed. Get one with Manage models.");
+        }
+        Field {
+            label: @tr("Model");
+            Dropdown {
+                horizontal-stretch: 1;
+                label: @tr("Model");
+                model: ObjectsState.models;
+                current-index: ObjectsState.model-index;
+                selected(i) => {
+                    ObjectsState.model-index = i;
+                    ObjectsState.model-selected(i);
+                }
+            }
+            Button {
+                text: @tr("Manage models…");
+                has-icon: true;
+                icon: Icons.settings;
+                clicked => {
+                    ObjectsState.manage();
+                }
+            }
+        }
+        if ObjectsState.class-total > 1: ClassPicker { }
+        if !ViewsState.objects: Field {
+            label: @tr("Check every");
+            Dropdown {
+                label: @tr("Check every");
+                model: [@tr("0.5 seconds"), @tr("1 second"), @tr("2 seconds"), @tr("5 seconds")];
+                current-index: ObjectsState.every-index;
+                selected(i) => {
+                    ObjectsState.every-index = i;
+                }
+            }
+        }
+        if !ViewsState.objects: Field {
+            label: @tr("Certainty");
+            Dropdown {
+                label: @tr("Certainty");
+                model: [@tr("certainty" => "Default"), @tr("certainty" => "Low"), @tr("certainty" => "Medium"), @tr("certainty" => "High"), @tr("certainty" => "Very high")];
+                current-index: ObjectsState.confidence-index;
+                selected(i) => {
+                    ObjectsState.confidence-index = i;
+                }
+            }
+        }
+        if ViewsState.objects && ObjectsState.model-info != "": Note {
+            text: ObjectsState.model-info;
+        }
+        if ViewsState.objects: Entry {
+            label: @tr("Sample every (s)");
+            invalid: ObjectsState.bad-every;
+            text <=> ObjectsState.every;
+            edited => {
+                ObjectsState.edited();
+            }
+        }
+        if ViewsState.objects: Entry {
+            label: @tr("Confidence (%)");
+            invalid: ObjectsState.bad-confidence;
+            text <=> ObjectsState.confidence;
+            edited => {
+                ObjectsState.edited();
+            }
+        }
+        if ViewsState.objects: Entry {
+            label: @tr("NMS overlap (%)");
+            invalid: ObjectsState.bad-overlap;
+            text <=> ObjectsState.overlap;
+            edited => {
+                ObjectsState.edited();
+            }
+        }
+        if ViewsState.objects: Field {
+            label: @tr("Run on");
+            Dropdown {
+                label: @tr("Run on");
+                model: [@tr("Automatic"), "CPU"];
+                current-index: ObjectsState.device;
+                selected(i) => {
+                    ObjectsState.device = i;
+                }
+            }
+        }
+        if ViewsState.objects && ObjectsState.provider != "": Note {
+            text: @tr("Running on {}", ObjectsState.provider);
+        }
+        if ObjectsState.status == 3: Note {
+            text: ObjectsState.error == 1 ? @tr("The model could not be run.") : @tr("The video could not be read.");
+            color: Theme.danger;
+        }
+        if ObjectsState.status == 1 && ObjectsState.results.length == 0: Note {
+            text: @tr("Nothing was found.");
+        }
+        if ObjectsState.results.length > 0: ScrollArea {
+            height: min(list.preferred-height, max(48px, root.height - (ViewsState.objects ? 560px : 460px) - (ObjectsState.class-total > 1 ? 250px : 0px)));
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for row[index] in ObjectsState.results: ListRow {
+                    title: row.label;
+                    detail: row.time;
+                    trailing: row.score + "%";
+                    clicked => {
+                        ObjectsState.seek(index);
+                    }
+                }
+            }
+        }
+    }
+}

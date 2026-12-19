@@ -1,0 +1,194 @@
+import { Icons } from "../icons.slint";
+import { AfterField } from "../controls/after-field.slint";
+import { AppState } from "../state.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TemplateField } from "../controls/template-field.slint";
+import { InputList, InputsState } from "inputs.slint";
+import { OptionsPanel, OptionsState } from "options.slint";
+
+export global TranscodeState {
+    in property <bool> shown;
+    // 0 next to source, 1 folder.
+    in-out property <int> destination;
+    in property <string> folder;
+    in-out property <string> template;
+    in property <string> template-default;
+    // 0 add a number, 1 overwrite.
+    in-out property <int> on-exists;
+    in-out property <bool> write-log;
+    in-out property <int> after;
+    in property <string> first-output;
+    in property <string> last-output;
+    in property <[string]> errors;
+    in property <[string]> warnings;
+    in property <bool> ready;
+    out property <bool> can-start: ready && OptionsState.encoder-missing == "";
+
+    callback open();
+    callback close();
+    callback changed();
+    callback start();
+    callback pick-folder();
+    callback folder-picked(string);
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+export component TranscodeDialog inherits Rectangle {
+    visible: TranscodeState.shown;
+
+    if TranscodeState.shown: DialogFrame {
+        title: @tr("Transcode");
+        card-width: 1040px;
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: TranscodeState.can-start;
+        accepted => {
+            TranscodeState.start();
+        }
+        cancelled => {
+            TranscodeState.close();
+        }
+
+        HorizontalLayout {
+            // As tall as the options need, up to the window.
+            height: max(280px, min(max(360px, panel.preferred-height + 30px), root.height - 170px));
+            spacing: 16px;
+
+            left := VerticalLayout {
+                spacing: 12px;
+                horizontal-stretch: 1;
+
+                InputList {
+                    vertical-stretch: 1;
+                    errors: TranscodeState.errors;
+                    warnings: TranscodeState.warnings;
+                }
+
+                // Scrolls in short windows, where the list keeps its minimum.
+                ScrollArea {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: output.preferred-height;
+                    max-height: output.preferred-height;
+                    content-height: output.preferred-height;
+                    output := VerticalLayout {
+                        alignment: start;
+                        spacing: 8px;
+
+                    Field {
+                        label: @tr("Save to");
+                        Dropdown {
+                            label: @tr("Save to");
+                            model: [@tr("Next to source"), @tr("Folder")];
+                            current-index <=> TranscodeState.destination;
+                            selected => {
+                                TranscodeState.changed();
+                            }
+                        }
+                    }
+                    if TranscodeState.destination == 1: HorizontalLayout {
+                        spacing: 8px;
+                        Note {
+                            text: TranscodeState.folder != "" ? TranscodeState.folder : @tr("Choose an output folder");
+                            color: TranscodeState.folder != "" ? Theme.text-secondary : Theme.warning;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: TextWrap.no-wrap;
+                            overflow: TextOverflow.elide;
+                        }
+                        Button {
+                            text: @tr("Choose folder…");
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            clicked => {
+                                TranscodeState.pick-folder();
+                            }
+                        }
+                    }
+                    TemplateField {
+                        label: @tr("Name template");
+                        text <=> TranscodeState.template;
+                        default-text: TranscodeState.template-default;
+                        preview-first: TranscodeState.first-output;
+                        preview-last: TranscodeState.last-output;
+                        edited => {
+                            TranscodeState.changed();
+                        }
+                        revert => {
+                            TranscodeState.template = TranscodeState.template-default;
+                            TranscodeState.changed();
+                        }
+                    }
+                    Field {
+                        label: @tr("Existing files");
+                        Dropdown {
+                            label: @tr("Existing files");
+                            model: [@tr("Add a number"), @tr("Overwrite")];
+                            current-index <=> TranscodeState.on-exists;
+                            selected => {
+                                TranscodeState.changed();
+                            }
+                        }
+                    }
+                    Field {
+                        label: "";
+                        Checkbox {
+                            text: @tr("Write log");
+                            checked <=> TranscodeState.write-log;
+                            toggled => {
+                                TranscodeState.changed();
+                            }
+                        }
+                    }
+                    AfterField {
+                        mode <=> TranscodeState.after;
+                    }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            VerticalLayout {
+                width: min(400px, parent.width * 0.5);
+                spacing: 8px;
+                ScrollArea {
+                    vertical-stretch: 1;
+                    content-height: panel.preferred-height;
+                    panel := OptionsPanel { }
+                }
+                // Outside the scrolled part, so short windows show it too.
+                if OptionsState.estimate != "": Note {
+                    text: @tr("Estimated size: {}", OptionsState.estimate);
+                    color: Theme.text-primary;
+                }
+            }
+        }
+    }
+}

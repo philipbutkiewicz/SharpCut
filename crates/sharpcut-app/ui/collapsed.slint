@@ -1,0 +1,162 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { Divider } from "controls/divider.slint";
+import { AppState } from "state.slint";
+
+// What is left of a collapsed panel: a click anywhere on it brings the panel back.
+export component SegmentsHandle inherits Rectangle {
+    callback restore-focus();
+    width: 28px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.bg-2;
+
+    Rectangle {
+        width: 1px;
+        x: 0px;
+        background: Theme.border;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            AppState.toggle-segments();
+            root.restore-focus();
+        }
+    }
+
+    IconButton {
+        x: (parent.width - self.width) / 2;
+        y: 6px;
+        button-size: 24px;
+        icon: Icons.chevron-left;
+        label: @tr("Show segments");
+        tooltip: @tr("Show segments");
+        clicked => {
+            AppState.toggle-segments();
+            root.restore-focus();
+        }
+    }
+}
+
+export component MarkersHandle inherits Rectangle {
+    callback restore-focus();
+    width: 28px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.bg-2;
+
+    Rectangle {
+        width: 1px;
+        x: 0px;
+        background: Theme.border;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            AppState.toggle-markers();
+            root.restore-focus();
+        }
+    }
+
+    IconButton {
+        x: (parent.width - self.width) / 2;
+        y: 6px;
+        button-size: 24px;
+        icon: Icons.chevron-left;
+        label: @tr("Show markers");
+        tooltip: @tr("Show markers");
+        clicked => {
+            AppState.toggle-markers();
+            root.restore-focus();
+        }
+    }
+
+    // Tells it apart from the segments strip beside it.
+    Icon {
+        source: Icons.flag;
+        size: 14px;
+        tint: Theme.text-secondary;
+        x: (parent.width - self.width) / 2;
+        y: 38px;
+    }
+}
+
+export component JobsHandle inherits Rectangle {
+    callback restore-focus();
+    width: 28px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.bg-2;
+
+    Rectangle {
+        width: 1px;
+        x: parent.width - self.width;
+        background: Theme.border;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            AppState.toggle-jobs();
+            root.restore-focus();
+        }
+    }
+
+    IconButton {
+        x: (parent.width - self.width) / 2;
+        y: 6px;
+        button-size: 24px;
+        icon: Icons.chevron-right;
+        label: @tr("Show jobs");
+        tooltip: @tr("Show jobs");
+        clicked => {
+            AppState.toggle-jobs();
+            root.restore-focus();
+        }
+    }
+}
+
+export component TimelineHandle inherits Rectangle {
+    callback restore-focus();
+    height: 22px;
+    background: ta.has-hover ? Theme.surface-hover : Theme.bg-2;
+
+    Divider {
+        y: 0px;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.chevron-up;
+                size: 14px;
+                tint: Theme.text-secondary;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+
+        Text {
+            text: @tr("Timeline").to-uppercase();
+            color: Theme.text-secondary;
+            font-size: Theme.fs-xs;
+            font-weight: Theme.fw-semibold;
+            letter-spacing: 0.6px;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Show timeline");
+        accessible-action-default => {
+            AppState.toggle-timeline();
+        }
+        clicked => {
+            AppState.toggle-timeline();
+            root.restore-focus();
+        }
+    }
+}

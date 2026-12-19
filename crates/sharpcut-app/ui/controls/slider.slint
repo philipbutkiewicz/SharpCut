@@ -1,0 +1,134 @@
+import { Theme } from "../theme.slint";
+
+export component Slider inherits Rectangle {
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in property <float> step: 0.05;
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    // Fired for user edits only, with the new value already applied.
+    callback changed(float);
+    callback released();
+    public function grab-focus() {
+        fs.focus();
+    }
+
+    property <bool> kb-focus;
+    property <bool> active: enabled && (ta.has-hover || ta.pressed || show-hover || kb-focus || show-focus);
+    property <float> fraction: maximum > minimum ? Math.clamp((value - minimum) / (maximum - minimum), 0, 1) : 0;
+    property <length> thumb: 12px;
+
+    function set(v: float) {
+        root.value = Math.clamp(v, root.minimum, root.maximum);
+        root.changed(root.value);
+    }
+
+    min-width: 48px;
+    height: Theme.control-h;
+    accessible-role: AccessibleRole.slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-enabled: enabled;
+    accessible-action-increment => {
+        root.set(root.value + root.step * (root.maximum - root.minimum));
+    }
+    accessible-action-decrement => {
+        root.set(root.value - root.step * (root.maximum - root.minimum));
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.set(root.value + root.step * (root.maximum - root.minimum));
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.set(root.value - root.step * (root.maximum - root.minimum));
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.set(root.value + 10 * root.step * (root.maximum - root.minimum));
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.set(root.value - 10 * root.step * (root.maximum - root.minimum));
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set(root.minimum);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set(root.maximum);
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            property <length> span: self.width - root.thumb;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    fs.focus();
+                    root.set(root.minimum + (self.mouse-x - root.thumb / 2) / self.span * (root.maximum - root.minimum));
+                }
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                    root.released();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.set(root.minimum + (self.mouse-x - root.thumb / 2) / self.span * (root.maximum - root.minimum));
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: root.thumb / 2;
+        width: parent.width - root.thumb;
+        height: root.active ? 5px : 3px;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.height / 2;
+        background: Theme.border-strong;
+        animate height { duration: Theme.dur-fast; }
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            height: parent.height;
+            width: parent.width * root.fraction;
+            border-radius: parent.border-radius;
+            background: !root.enabled ? Theme.text-disabled : Theme.accent;
+        }
+    }
+
+    Rectangle {
+        width: root.thumb;
+        height: root.thumb;
+        x: (root.width - root.thumb) * root.fraction;
+        y: (root.height - self.height) / 2;
+        border-radius: root.thumb / 2;
+        background: !root.enabled ? Theme.text-disabled : Theme.thumb;
+        border-width: 1px;
+        border-color: root.kb-focus || root.show-focus ? Theme.focus-ring : Theme.thumb-edge;
+        opacity: root.active || !root.enabled ? 1.0 : 0.0;
+        animate opacity { duration: Theme.dur-fast; }
+        drop-shadow-blur: 3px;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-offset-y: 1px;
+    }
+}

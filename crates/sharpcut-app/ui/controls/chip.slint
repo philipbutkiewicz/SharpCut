@@ -1,0 +1,96 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "../icons.slint";
+import { FocusRing } from "focus-ring.slint";
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> removable;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    callback clicked();
+    callback removed();
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+    property <bool> kb-focus;
+
+    height: 24px;
+    preferred-width: row.preferred-width;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    background: selected ? Theme.selection-strong : hovered ? Theme.surface-hover : Theme.bg-3;
+    animate background { duration: Theme.dur-fast; }
+    accessible-role: AccessibleRole.button;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            if (root.removable && (event.text == Key.Delete || event.text == Key.Backspace)) {
+                root.removed();
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                fs.focus();
+                root.clicked();
+            }
+        }
+    }
+
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: root.removable ? 4px : 10px;
+        spacing: 4px;
+        Text {
+            accessible-role: AccessibleRole.none;
+            text: root.text;
+            color: !root.enabled ? Theme.text-disabled : root.selected ? Theme.accent-text : Theme.text-primary;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+        }
+        if root.removable: Rectangle {
+            width: 16px;
+            Icon {
+                source: Icons.close;
+                size: 12px;
+                tint: x-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                x: 2px;
+                y: (parent.height - self.height) / 2;
+            }
+            x-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.removed();
+                }
+            }
+        }
+    }
+
+    FocusRing {
+        active: root.kb-focus || root.show-focus;
+        radius: 12px;
+    }
+}

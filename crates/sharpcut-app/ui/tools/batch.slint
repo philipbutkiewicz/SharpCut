@@ -1,0 +1,447 @@
+import { AppState, TemplateIssueRow } from "../state.slint";
+import { AfterField } from "../controls/after-field.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TemplateField } from "../controls/template-field.slint";
+import { TipArea } from "../controls/tip-area.slint";
+
+export struct BatchRow {
+    name: string,
+    output: string,
+    // 0 ready, 1 unreadable, 2 missing video, 3 changed video, 4 no segment, 5 unfinished, 6 exported, 7 `problem`.
+    status: int,
+    problem: string,
+}
+
+export global BatchState {
+    in property <bool> shown;
+    in property <[BatchRow]> rows;
+    in property <int> ready;
+    in property <bool> busy;
+    // The last folder added held no project.
+    in property <bool> none-found;
+    // Part of an added folder could not be read.
+    in property <bool> unread;
+    in-out property <bool> subfolders;
+    // 0 next to source, 1 folder.
+    in-out property <int> location;
+    in property <string> folder;
+    // Same as source, MP4, MOV, MKV, WebM, MPEG-TS.
+    in-out property <int> container;
+    // 0 keyframe, 1 exact.
+    in-out property <int> cut-mode;
+    in-out property <bool> consent;
+    in-out property <bool> again;
+    in-out property <int> after;
+    in-out property <string> template;
+    in property <string> template-default;
+    in property <[TemplateIssueRow]> template-issues;
+    in property <bool> name-changes;
+    in property <bool> can-start;
+
+    out property <string> add-title: @tr("Add projects");
+    out property <string> filter: @tr("SharpCut projects");
+    out property <string> folder-title: @tr("Fallback folder");
+
+    callback open();
+    callback close();
+    callback add-files();
+    callback add-folder();
+    callback add-paths([string]);
+    // False when the dialog is closed, so the drop belongs elsewhere.
+    callback drop-files([string]) -> bool;
+    callback remove(int);
+    callback clear();
+    callback changed();
+    callback template-edited();
+    callback revert-template();
+    callback pick-folder();
+    callback set-folder(string);
+    callback start();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 96px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+component Cell inherits Note {
+    wrap: TextWrap.no-wrap;
+    overflow: TextOverflow.elide;
+    vertical-alignment: center;
+    min-width: 0px;
+}
+
+// A cell that shows its whole text when hovered while it is cut off.
+component TipCell inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.text-secondary;
+    min-width: 0px;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.tint;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.no-wrap;
+        overflow: TextOverflow.elide;
+        vertical-alignment: center;
+    }
+
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.no-wrap;
+    }
+
+    TipArea {
+        tip: root.text;
+        active: measure.preferred-width > root.width;
+    }
+}
+
+component Row inherits Rectangle {
+    in property <BatchRow> data;
+    in property <int> index;
+
+    function status-text() -> string {
+        return root.data.status == 0 ? @tr("Ready")
+            : root.data.status == 1 ? @tr("Unreadable project")
+            : root.data.status == 2 ? @tr("Missing video")
+            : root.data.status == 3 ? @tr("Video changed")
+            : root.data.status == 4 ? @tr("No complete segment")
+            : root.data.status == 5 ? @tr("Unfinished segment")
+            : root.data.status == 6 ? @tr("Already exported")
+            : root.data.problem;
+    }
+
+    height: max(32px, layout.preferred-height);
+    background: mod(root.index, 2) == 1 ? Theme.bg-2 : transparent;
+    border-radius: Theme.r-sm;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.data.name;
+
+    layout := HorizontalLayout {
+        padding-left: 8px;
+        spacing: 12px;
+        TipCell {
+            text: root.data.name;
+            tint: Theme.text-primary;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+        }
+        TipCell {
+            text: root.data.output;
+            horizontal-stretch: 1.5;
+            preferred-width: 0px;
+        }
+        Note {
+            width: 140px;
+            text: root.status-text();
+            vertical-alignment: center;
+            color: root.data.status == 0 ? Theme.success
+                : root.data.status == 6 ? Theme.text-secondary
+                : root.data.status == 1 || root.data.status == 2 ? Theme.danger
+                : Theme.warning;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                button-size: 26px;
+                icon: Icons.close;
+                label: @tr("Remove {}", root.data.name);
+                tooltip: @tr("Remove");
+                clicked => {
+                    BatchState.remove(root.index);
+                }
+            }
+        }
+    }
+}
+
+component ProjectList inherits Rectangle {
+    preferred-height: column.preferred-height;
+    min-height: column.min-height;
+    background: Theme.bg-1;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+
+    column := VerticalLayout {
+        padding: 8px;
+        padding-right: 2px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            padding-right: 6px;
+            spacing: 8px;
+            Button {
+                text: @tr("Add files…");
+                has-icon: true;
+                icon: Icons.plus;
+                clicked => {
+                    BatchState.add-files();
+                }
+            }
+            Button {
+                text: @tr("Add folder…");
+                has-icon: true;
+                icon: Icons.folder-open;
+                clicked => {
+                    BatchState.add-folder();
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: @tr("Clear");
+                has-icon: true;
+                icon: Icons.trash;
+                enabled: BatchState.rows.length > 0;
+                clicked => {
+                    BatchState.clear();
+                }
+            }
+        }
+
+        // Its own line: beside the buttons it is cut off in a narrow window.
+        Checkbox {
+            text: @tr("Include subfolders");
+            checked <=> BatchState.subfolders;
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // The widths of a row, with the scroll bar's gutter and the remove button.
+        if BatchState.rows.length > 0: HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 12px;
+            spacing: 12px;
+            Cell {
+                text: @tr("Project");
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                font-weight: Theme.fw-semibold;
+            }
+            Cell {
+                text: @tr("Output");
+                horizontal-stretch: 1.5;
+                preferred-width: 0px;
+                font-weight: Theme.fw-semibold;
+            }
+            Cell {
+                width: 140px;
+                text: @tr("Status");
+                font-weight: Theme.fw-semibold;
+            }
+            Rectangle {
+                width: 26px;
+            }
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            preferred-height: max(120px, list.preferred-height);
+            min-height: 80px;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                if BatchState.rows.length == 0: Note {
+                    height: 120px;
+                    text: @tr("Add or drop projects");
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                for row[index] in BatchState.rows: Row {
+                    data: row;
+                    index: index;
+                }
+            }
+        }
+
+        if BatchState.none-found: Note {
+            text: @tr("No projects found");
+            color: Theme.warning;
+        }
+        if BatchState.unread: Note {
+            text: @tr("Some folders could not be read");
+            color: Theme.warning;
+        }
+        if BatchState.busy: ProgressStrip {
+            indeterminate: true;
+        }
+        if BatchState.rows.length > 0: Note {
+            text: @tr("{} of {} to export", BatchState.ready, BatchState.rows.length);
+        }
+    }
+}
+
+export component BatchDialog inherits Rectangle {
+    visible: BatchState.shown;
+
+    DialogFrame {
+        open: BatchState.shown;
+        title: @tr("Batch export");
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: BatchState.can-start;
+        card-width: 1040px;
+        accepted => {
+            BatchState.start();
+        }
+        cancelled => {
+            BatchState.close();
+        }
+
+        HorizontalLayout {
+            height: min(max(320px, max(projects.preferred-height, options.preferred-height)), root.height - 170px);
+            spacing: 16px;
+
+            projects := ProjectList {
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            ScrollArea {
+                width: 300px;
+                content-height: options.preferred-height;
+
+                options := VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    // Room for focus rings inside the clip.
+                    padding: 2px;
+
+                    Field {
+                        label: @tr("Save to");
+                        Dropdown {
+                            label: @tr("Save to");
+                            model: [@tr("Next to source"), @tr("Project working folder")];
+                            current-index <=> BatchState.location;
+                            horizontal-stretch: 1;
+                            selected => {
+                                BatchState.changed();
+                            }
+                        }
+                    }
+
+                    if BatchState.location == 1: Field {
+                        label: "";
+                        Button {
+                            text: @tr("Fallback folder…");
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            clicked => {
+                                BatchState.pick-folder();
+                            }
+                        }
+                    }
+                    if BatchState.location == 1 && BatchState.folder != "": TipCell {
+                        height: 18px;
+                        text: BatchState.folder;
+                    }
+
+                    Field {
+                        label: @tr("Container");
+                        Dropdown {
+                            label: @tr("Container");
+                            model: [@tr("Same as source"), "MP4", "MOV", "MKV", "WebM", "MPEG-TS"];
+                            current-index <=> BatchState.container;
+                            horizontal-stretch: 1;
+                            selected => {
+                                BatchState.changed();
+                            }
+                        }
+                    }
+
+                    if BatchState.container == 0: Note {
+                        text: @tr("Another container where the source's cannot hold the streams");
+                    }
+
+                    Field {
+                        label: @tr("Cut mode");
+                        Dropdown {
+                            label: @tr("Cut mode");
+                            model: [@tr("Keyframe cut"), @tr("Exact cut")];
+                            current-index <=> BatchState.cut-mode;
+                            horizontal-stretch: 1;
+                            selected => {
+                                BatchState.changed();
+                            }
+                        }
+                    }
+
+                    if BatchState.cut-mode == 1: Checkbox {
+                        text: @tr("Re-encode edges where needed");
+                        checked <=> BatchState.consent;
+                        toggled => {
+                            BatchState.changed();
+                        }
+                    }
+
+                    TemplateField {
+                        label: @tr("Name template");
+                        text <=> BatchState.template;
+                        default-text: BatchState.template-default;
+                        issues: BatchState.template-issues;
+                        edited => {
+                            BatchState.template-edited();
+                        }
+                        revert => {
+                            BatchState.revert-template();
+                        }
+                    }
+                    if BatchState.name-changes: Note {
+                        text: @tr("The name changes every run, so nothing is skipped");
+                        color: Theme.warning;
+                    }
+
+                    Checkbox {
+                        text: @tr("Export everything again");
+                        checked <=> BatchState.again;
+                        toggled => {
+                            BatchState.changed();
+                        }
+                    }
+
+                    AfterField {
+                        label-width: 96px;
+                        mode <=> BatchState.after;
+                    }
+                }
+            }
+        }
+    }
+}

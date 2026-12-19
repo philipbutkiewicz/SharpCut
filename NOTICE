@@ -1,0 +1,11 @@
+SharpCut v2
+
+Copyright © 2021-2026 Conflagrate
+
+Free software under the GNU General Public License v3 (see LICENSE). No warranty.
+
+FFmpeg 8 is linked as shared libraries and must be a GPL build (libx264 and libx265
+are GPL-only). It is not in this repository; the packaged builds bundle it with its licence
+texts, source links and a written source offer.
+
+Third-party components: docs/THIRD_PARTY.md.

@@ -1,0 +1,87 @@
+import { Theme } from "../theme.slint";
+import { TemplateIssueRow } from "../state.slint";
+import { TextField } from "text-field.slint";
+import { Button, ButtonKind } from "button.slint";
+
+export component TemplateField inherits VerticalLayout {
+    in-out property <string> text;
+    in property <string> default-text;
+    in property <string> label;
+    in property <[TemplateIssueRow]> issues;
+    in property <string> preview-first;
+    in property <string> preview-last;
+    // Parallel to `issues`: 1-based character columns (`message_text::template_column`).
+    // `issues[].start` is a byte offset, so the fallback is only right for ASCII.
+    in property <[int]> issue-columns;
+    callback edited(string);
+    callback revert();
+
+    out property <bool> revert-visible: issues.length > 0 || text != default-text;
+    out property <bool> editing: field.editing;
+    public function grab-focus() {
+        field.grab-focus();
+    }
+    public pure function issue-line(issue: TemplateIssueRow, index: int) -> string {
+        return @tr(
+            "Column {}: {}",
+            index < root.issue-columns.length ? root.issue-columns[index] : issue.start + 1,
+            issue.text
+        );
+    }
+
+    spacing: 6px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        field := TextField {
+            text <=> root.text;
+            label: root.label;
+            field-name: @tr("Name template");
+            mono: true;
+            force-invalid: root.issues.length > 0;
+            horizontal-stretch: 1;
+            edited(t) => {
+                root.edited(t);
+            }
+        }
+        if root.revert-visible: VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            // Align with the input below the field label.
+            padding-top: root.label != "" ? 20px : 0px;
+            Button {
+                text: @tr("Revert");
+                clicked => {
+                    // Reverting destroys this button; move focus off it first.
+                    field.grab-focus();
+                    root.revert();
+                }
+            }
+        }
+    }
+    for issue[index] in root.issues: Text {
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+        text: root.issue-line(issue, index);
+        color: Theme.danger;
+        font-size: Theme.fs-xs;
+    }
+    if root.preview-first != "": Text {
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+        text: root.preview-first;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: elide;
+    }
+    if root.preview-last != "" && root.preview-last != root.preview-first: Text {
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+        text: root.preview-last;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: elide;
+    }
+}

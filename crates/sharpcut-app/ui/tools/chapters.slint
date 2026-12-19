@@ -1,0 +1,158 @@
+import { Icons } from "../icons.slint";
+import { AppState } from "../state.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TextField } from "../controls/text-field.slint";
+
+export global ChaptersState {
+    in property <bool> shown;
+    // 0 YouTube, 1 CSV.
+    in property <int> format;
+    // A result has arrived, so there is text to copy or save.
+    in property <bool> ready;
+    in property <string> preview;
+    in property <string> clip-text;
+    in property <[string]> warnings;
+    // 0 source, 1 merged. Forced: the timeline cannot be chosen.
+    in-out property <int> basis;
+    in property <bool> merged;
+    in property <bool> forced;
+    in property <bool> needs-leading;
+    in-out property <bool> add-leading;
+    in-out property <string> leading-name;
+    // 0 none, 1 copied, 2 saved, 3 failed.
+    in-out property <int> status;
+    in property <string> error;
+
+    out property <string> start-name: @tr("chapter" => "Start");
+    out property <string> segment-name: @tr("Segment");
+    out property <string> save-title: @tr("Save chapters");
+
+    callback open(int);
+    callback changed();
+    callback save();
+    callback save-to(string);
+    callback close();
+}
+
+export component ChaptersDialog inherits Rectangle {
+    visible: ChaptersState.shown;
+
+    function copy() {
+        clipper.select-all();
+        clipper.copy();
+        ChaptersState.status = 1;
+    }
+
+    clipper := TextInput {
+        visible: false;
+        single-line: false;
+        text: ChaptersState.clip-text;
+    }
+
+    if ChaptersState.shown: DialogFrame {
+        title: ChaptersState.format == 0 ? @tr("YouTube chapters") : @tr("CSV chapters");
+        card-width: 520px;
+        cancel-button: true;
+        secondary-text: @tr("Copy");
+        secondary-icon: Icons.copy;
+        secondary-enabled: ChaptersState.ready;
+        primary-text: @tr("Save…");
+        primary-icon: Icons.save;
+        primary-enabled: ChaptersState.ready;
+        secondary => {
+            root.copy();
+        }
+        accepted => {
+            ChaptersState.save();
+        }
+        cancelled => {
+            ChaptersState.close();
+        }
+
+        if ChaptersState.format == 1 && !ChaptersState.forced: Dropdown {
+            label: @tr("Times");
+            model: [@tr("Source timeline"), @tr("Merged timeline")];
+            current-index: ChaptersState.basis;
+            selected(i) => {
+                ChaptersState.basis = i;
+                ChaptersState.changed();
+            }
+        }
+        // A merged timeline is stated by a warning.
+        if ChaptersState.format == 0 && ChaptersState.ready && !ChaptersState.merged: Text {
+            text: @tr("Source timeline");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+        }
+
+        Rectangle {
+            height: min(max(96px, content.preferred-height + 12px), max(60px, root.height - 440px));
+            background: Theme.input-bg;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: Theme.border;
+            ScrollArea {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 10px;
+                height: parent.height - 12px;
+                content-height: content.preferred-height;
+                content := VerticalLayout {
+                    alignment: start;
+                    Text {
+                        text: ChaptersState.preview;
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-sm;
+                        font-family: Theme.font-mono;
+                        wrap: TextWrap.word-wrap;
+                    }
+                }
+            }
+        }
+
+        if ChaptersState.needs-leading && ChaptersState.format == 0: Checkbox {
+            text: @tr("Add a chapter at 0:00");
+            checked: ChaptersState.add-leading;
+            toggled(on) => {
+                ChaptersState.add-leading = on;
+                ChaptersState.changed();
+            }
+        }
+        if ChaptersState.needs-leading && ChaptersState.add-leading && ChaptersState.format == 0: TextField {
+            field-name: @tr("Chapter name");
+            placeholder: ChaptersState.start-name;
+            text <=> ChaptersState.leading-name;
+            edited => {
+                AppState.dialog-edited = true;
+                ChaptersState.changed();
+            }
+        }
+
+        if ChaptersState.warnings.length > 0: ScrollArea {
+            height: min(list.preferred-height, 72px);
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for warning in ChaptersState.warnings: Text {
+                    text: warning;
+                    color: Theme.warning;
+                    font-size: Theme.fs-sm;
+                    wrap: TextWrap.word-wrap;
+                }
+            }
+        }
+
+        if ChaptersState.status != 0: Text {
+            text: ChaptersState.status == 1 ? @tr("Copied") : ChaptersState.status == 2 ? @tr("Saved") : ChaptersState.error;
+            color: ChaptersState.status == 3 ? Theme.danger : Theme.success;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+        }
+    }
+}

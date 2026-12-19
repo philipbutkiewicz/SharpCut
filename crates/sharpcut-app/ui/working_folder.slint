@@ -1,0 +1,78 @@
+import { Icons } from "icons.slint";
+import { Theme } from "theme.slint";
+import { Button } from "controls/button.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+
+export global WorkingFolderState {
+    in property <bool> shown;
+    // The project's own folder as chosen so far; empty is none.
+    in property <string> own;
+    // What an export would use with this choice.
+    in property <string> effective;
+    // 0 this project, 1 the default in Settings, 2 none.
+    in property <int> source;
+    in property <string> error;
+    in property <bool> can-apply;
+
+    callback pick();
+    callback clear();
+    callback apply();
+    callback close();
+}
+
+export component WorkingFolderDialog inherits Rectangle {
+    visible: WorkingFolderState.shown;
+
+    if WorkingFolderState.shown: DialogFrame {
+        title: @tr("Working folder");
+        card-width: 480px;
+        primary-text: @tr("Apply");
+        primary-enabled: WorkingFolderState.can-apply;
+        accepted => {
+            WorkingFolderState.apply();
+        }
+        cancelled => {
+            WorkingFolderState.close();
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
+                text: WorkingFolderState.effective != "" ? WorkingFolderState.effective : @tr("Not set");
+                color: WorkingFolderState.effective != "" ? Theme.text-primary : Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+
+            Button {
+                text: @tr("Choose folder…");
+                has-icon: true;
+                icon: Icons.folder-open;
+                clicked => {
+                    WorkingFolderState.pick();
+                }
+            }
+
+            if WorkingFolderState.own != "": Button {
+                text: @tr("Clear");
+                clicked => {
+                    WorkingFolderState.clear();
+                }
+            }
+        }
+
+        Text {
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+            text: WorkingFolderState.error != "" ? WorkingFolderState.error : WorkingFolderState.source == 0 ? @tr("Set for this project") : WorkingFolderState.source == 1 ? @tr("Default from Settings") : @tr("No default in Settings");
+            color: WorkingFolderState.error != "" ? Theme.danger : Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+        }
+    }
+}

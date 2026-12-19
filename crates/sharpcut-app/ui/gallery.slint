@@ -1,0 +1,1095 @@
+// Developer showcase with sample data: strings here are deliberately not translated.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { Icon } from "controls/icon.slint";
+import { Slider } from "controls/slider.slint";
+import { TextField } from "controls/text-field.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { Switch } from "controls/switch.slint";
+import { Panel } from "controls/panel.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { Banner, BannerKind } from "controls/banner.slint";
+import { Tooltip } from "controls/tooltip.slint";
+import { MenuPopup } from "controls/menu-popup.slint";
+import { MenuItem } from "controls/menu-item.slint";
+import { Badge, BadgeKind } from "controls/badge.slint";
+import { Chip } from "controls/chip.slint";
+import { Divider } from "controls/divider.slint";
+import { ListRow } from "controls/list-row.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
+import { Kbd } from "controls/kbd.slint";
+import { TemplateField } from "controls/template-field.slint";
+
+export { Theme }
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 10px;
+    Text {
+        text: root.title;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-xs;
+        font-weight: Theme.fw-semibold;
+        letter-spacing: 0.8px;
+    }
+    @children
+}
+
+export component GalleryWindow inherits Window {
+    in property <bool> dark: true;
+    out property <bool> primary-clicked;
+    out property <int> click-count;
+    callback test-clicked();
+    out property <length> test-x: test-button.absolute-position.x + test-button.width / 2;
+    out property <length> test-y: test-button.absolute-position.y + test-button.height / 2;
+    public function focus-test-button() {
+        test-button.grab-focus();
+    }
+    init => {
+        Theme.dark = root.dark;
+    }
+    changed dark => {
+        Theme.dark = root.dark;
+    }
+    title: "SharpCut design gallery";
+    preferred-width: 1180px;
+    preferred-height: 1500px;
+    background: Theme.bg-1;
+
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 32px;
+
+        VerticalLayout {
+            spacing: 24px;
+            width: 540px;
+            alignment: start;
+
+            Section {
+                title: "BUTTONS";
+                for kind in [ButtonKind.primary, ButtonKind.secondary, ButtonKind.ghost, ButtonKind.danger]: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Button {
+                        text: "Default";
+                        kind: kind;
+                    }
+                    Button {
+                        text: "Hover";
+                        kind: kind;
+                        show-hover: true;
+                    }
+                    Button {
+                        text: "Pressed";
+                        kind: kind;
+                        show-pressed: true;
+                    }
+                    Button {
+                        text: "Focus";
+                        kind: kind;
+                        show-focus: true;
+                    }
+                    Button {
+                        text: "Disabled";
+                        kind: kind;
+                        enabled: false;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    test-button := Button {
+                        text: "Open file";
+                        clicked => {
+                            root.click-count += 1;
+                            root.test-clicked();
+                        }
+                        has-icon: true;
+                        icon: Icons.folder-open;
+                    }
+                    Button {
+                        text: "Insert cut";
+                        kind: ButtonKind.primary;
+                        has-icon: true;
+                        icon: Icons.scissors;
+                    }
+                    Button {
+                        text: "Export";
+                        large: true;
+                        kind: ButtonKind.primary;
+                    }
+                    Button {
+                        has-icon: true;
+                        icon: Icons.plus;
+                    }
+                }
+            }
+
+            Section {
+                title: "ICON BUTTONS";
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    IconButton {
+                        icon: Icons.play;
+                        label: "Play";
+                    }
+                    IconButton {
+                        icon: Icons.pause;
+                        label: "Pause";
+                        show-hover: true;
+                    }
+                    IconButton {
+                        icon: Icons.scissors;
+                        label: "Cut";
+                        show-pressed: true;
+                    }
+                    IconButton {
+                        icon: Icons.volume;
+                        label: "Volume";
+                        show-focus: true;
+                    }
+                    IconButton {
+                        icon: Icons.pin;
+                        label: "Pin";
+                        toggle: true;
+                        checked: true;
+                    }
+                    IconButton {
+                        icon: Icons.trash;
+                        label: "Delete";
+                        enabled: false;
+                    }
+                    IconButton {
+                        icon: Icons.fullscreen;
+                        label: "Fullscreen";
+                        accent: true;
+                        glyph: 20px;
+                        button-size: 34px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for icon in [Icons.step-back, Icons.step-forward, Icons.skip-previous-cut, Icons.skip-next-cut, Icons.flag-start, Icons.flag-end, Icons.undo, Icons.redo, Icons.save, Icons.settings, Icons.merge, Icons.film, Icons.music-note, Icons.speaker, Icons.list, Icons.more]: IconButton {
+                        icon: icon;
+                        label: "Icon";
+                    }
+                }
+            }
+
+            Section {
+                title: "SLIDERS";
+                Slider {
+                    value: 0.0;
+                    label: "Empty";
+                }
+                Slider {
+                    value: 0.45;
+                    show-hover: true;
+                    label: "Hover";
+                }
+                Slider {
+                    value: 0.7;
+                    show-focus: true;
+                    label: "Focus";
+                }
+                Slider {
+                    value: 0.3;
+                    enabled: false;
+                    label: "Disabled";
+                }
+            }
+
+            Section {
+                title: "TEXT FIELDS";
+                HorizontalLayout {
+                    spacing: 12px;
+                    TextField {
+                        label: "Start";
+                        text: "00:00:12.480";
+                        mono: true;
+                    }
+                    TextField {
+                        label: "End";
+                        text: "00:01:xx";
+                        mono: true;
+                        error: "Invalid time";
+                    }
+                    TextField {
+                        label: "Name";
+                        placeholder: "Untitled";
+                        show-focus: true;
+                    }
+                    TextField {
+                        label: "Locked";
+                        text: "Intro";
+                        enabled: false;
+                    }
+                }
+            }
+
+            Section {
+                title: "SELECTION";
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Dropdown {
+                        model: ["Original", "0.5x", "2x"];
+                        current-index: 0;
+                        width: 150px;
+                    }
+                    Dropdown {
+                        model: ["Original"];
+                        placeholder: "Choose";
+                        width: 150px;
+                        show-focus: true;
+                    }
+                    Dropdown {
+                        model: ["Original"];
+                        current-index: 0;
+                        enabled: false;
+                        width: 120px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Checkbox {
+                        text: "Off";
+                    }
+                    Checkbox {
+                        text: "On";
+                        checked: true;
+                    }
+                    Checkbox {
+                        text: "Focus";
+                        checked: true;
+                        show-focus: true;
+                    }
+                    Checkbox {
+                        text: "Disabled";
+                        enabled: false;
+                    }
+                    Checkbox {
+                        text: "Disabled on";
+                        checked: true;
+                        enabled: false;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Switch {
+                        text: "Off";
+                    }
+                    Switch {
+                        text: "On";
+                        checked: true;
+                    }
+                    Switch {
+                        text: "Focus";
+                        show-focus: true;
+                    }
+                    Switch {
+                        text: "Disabled";
+                        enabled: false;
+                    }
+                }
+            }
+
+            Section {
+                title: "BADGES, CHIPS, SHORTCUTS";
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Badge {
+                        text: "Neutral";
+                    }
+                    Badge {
+                        text: "Lossless";
+                        kind: BadgeKind.accent;
+                    }
+                    Badge {
+                        text: "Re-encode";
+                        kind: BadgeKind.warning;
+                    }
+                    Badge {
+                        text: "Failed";
+                        kind: BadgeKind.danger;
+                    }
+                    Badge {
+                        text: "Done";
+                        kind: BadgeKind.success;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Chip {
+                        text: "Video";
+                    }
+                    Chip {
+                        text: "Audio";
+                        selected: true;
+                    }
+                    Chip {
+                        text: "Removable";
+                        removable: true;
+                    }
+                    Chip {
+                        text: "Hover";
+                        show-hover: true;
+                    }
+                    Chip {
+                        text: "Off";
+                        enabled: false;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Kbd {
+                        text: "Space";
+                    }
+                    Kbd {
+                        text: "Ctrl";
+                    }
+                    Kbd {
+                        text: "Z";
+                    }
+                    Kbd {
+                        text: "S";
+                        dim: true;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 24px;
+            width: 540px;
+            alignment: start;
+
+            Section {
+                title: "BANNERS";
+                Banner {
+                    kind: BannerKind.info;
+                    title: "Hardware decoding is on";
+                    text: "Turn it off in settings if playback stutters.";
+                    action-text: "Settings";
+                    dismissible: true;
+                }
+                Banner {
+                    kind: BannerKind.warning;
+                    text: "This file has no keyframe near the cut, the start will move.";
+                    action-text: "Details";
+                }
+                Banner {
+                    kind: BannerKind.danger;
+                    title: "Export failed";
+                    text: "The disk is full.";
+                    action-text: "Retry";
+                    secondary-text: "Dismiss";
+                }
+                Banner {
+                    kind: BannerKind.success;
+                    text: "Saved 3 segments.";
+                }
+            }
+
+            Section {
+                title: "TEMPLATE FIELD";
+                TemplateField {
+                    default-text: "${SOURCE_NAME}-${FROM}-${TO}";
+                    text: "";
+                }
+                TemplateField {
+                    default-text: "${SOURCE_NAME}-${FROM}-${TO}";
+                    text: "${SOURCE_NAME}-${FROM}-${TO}";
+                    preview-first: "clip-00:00:01.000-00:00:04.500.mp4";
+                    preview-last: "clip-00:01:10.000-00:01:30.000.mp4";
+                }
+                TemplateField {
+                    default-text: "${SOURCE_NAME}-${FROM}-${TO}";
+                    text: "${SOURCE_NAM}-${FROM";
+                    issues: [
+                        { text: "Unknown variable", start: 2, end: 14 },
+                        { text: "Unclosed brace", start: 15, end: 20 },
+                    ];
+                }
+            }
+
+            Section {
+                title: "LIST ROWS, MENU, TOOLTIP";
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        spacing: 2px;
+                        width: 250px;
+                        ListRow {
+                            title: "Intro";
+                            detail: "00:00:12";
+                            has-swatch: true;
+                            swatch: Theme.segment-color(0);
+                        }
+                        ListRow {
+                            title: "Chapter 1";
+                            detail: "00:01:40";
+                            has-swatch: true;
+                            swatch: Theme.segment-color(1);
+                            selected: true;
+                        }
+                        ListRow {
+                            title: "Hover";
+                            detail: "00:03:02";
+                            has-swatch: true;
+                            swatch: Theme.segment-color(2);
+                            show-hover: true;
+                        }
+                        ListRow {
+                            title: "Focus";
+                            has-swatch: true;
+                            swatch: Theme.segment-color(3);
+                            show-focus: true;
+                        }
+                        ListRow {
+                            title: "Disabled";
+                            has-swatch: true;
+                            swatch: Theme.segment-color(4);
+                            enabled: false;
+                        }
+                    }
+                    MenuPopup {
+                        menu-width: 240px;
+                        MenuItem {
+                            text: "Open";
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            shortcut: "Ctrl+O";
+                        }
+                        MenuItem {
+                            text: "Save";
+                            has-icon: true;
+                            icon: Icons.save;
+                            shortcut: "Ctrl+S";
+                            show-hover: true;
+                        }
+                        MenuItem {
+                            text: "Loop playback";
+                            checked: true;
+                        }
+                        MenuItem {
+                            text: "Merge segments";
+                            enabled: false;
+                            has-icon: true;
+                            icon: Icons.merge;
+                        }
+                        Divider {
+                        }
+                        MenuItem {
+                            text: "Delete segment";
+                            danger: true;
+                            has-icon: true;
+                            icon: Icons.trash;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    Tooltip {
+                        text: "Insert cut";
+                        shortcut: "C";
+                    }
+                    Tooltip {
+                        text: "Play";
+                        shortcut: "Space";
+                    }
+                }
+            }
+
+            Section {
+                title: "PROGRESS";
+                ProgressStrip {
+                    value: 0.62;
+                }
+                ProgressStrip {
+                    indeterminate: true;
+                }
+                ProgressStrip {
+                    value: 0.2;
+                    tone: Theme.warning;
+                }
+            }
+
+            Section {
+                title: "PANEL";
+                Panel {
+                    title: "Segments";
+                    closable: true;
+                    pinnable: true;
+                    pinned: true;
+                    height: 130px;
+                    ListRow {
+                        title: "Intro";
+                        detail: "00:00:12";
+                        has-swatch: true;
+                        swatch: Theme.segment-color(0);
+                        selected: true;
+                    }
+                    ListRow {
+                        title: "Chapter 1";
+                        detail: "00:01:40";
+                        has-swatch: true;
+                        swatch: Theme.segment-color(1);
+                    }
+                }
+            }
+
+            Section {
+                title: "DIALOG";
+                Rectangle {
+                    height: 300px;
+                    background: Theme.bg-0;
+                    border-radius: Theme.r-lg;
+                    clip: true;
+                    DialogFrame {
+                        title: "Discard changes?";
+                        primary-text: "Discard";
+                        primary-danger: true;
+                        tertiary-text: "Save as...";
+                        card-width: 420px;
+                        Text {
+                            text: "The project has unsaved cuts. They will be lost if you continue.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.fs-md;
+                            wrap: TextWrap.word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Section {
+                title: "ICON SET";
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for icon in [Icons.play, Icons.pause, Icons.step-back, Icons.step-forward, Icons.volume, Icons.volume-muted, Icons.scissors, Icons.trash, Icons.flag, Icons.undo, Icons.redo, Icons.folder-open, Icons.plus, Icons.save, Icons.settings]: Icon {
+                        source: icon;
+                        size: 20px;
+                        tint: Theme.text-primary;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for icon in [Icons.chevron-down, Icons.chevron-right, Icons.close, Icons.check, Icons.warning, Icons.info, Icons.alert, Icons.film, Icons.music-note, Icons.speaker, Icons.merge, Icons.fullscreen, Icons.pin, Icons.download, Icons.upload]: Icon {
+                        source: icon;
+                        size: 20px;
+                        tint: Theme.accent-text;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component MockMenuItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    width: label.preferred-width + 20px;
+    height: 24px;
+    border-radius: Theme.r-sm;
+    background: open ? Theme.surface-hover : ta.has-hover ? Theme.surface-hover.with-alpha(0.6) : transparent;
+    label := Text {
+        text: root.text;
+        color: Theme.text-primary;
+        font-size: Theme.fs-md;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { }
+}
+
+component MockLaneLabel inherits Rectangle {
+    in property <image> glyph;
+    in property <string> caption;
+    background: Theme.bg-1;
+    Icon {
+        x: 10px;
+        y: (root.height - self.height) / 2;
+        source: root.glyph;
+        size: 14px;
+        tint: Theme.text-secondary;
+    }
+    Text {
+        x: 32px;
+        height: root.height;
+        text: root.caption;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+    }
+}
+
+component MockClip inherits Rectangle {
+    in property <color> tone;
+    in property <string> text;
+    border-radius: 4px;
+    background: tone.with-alpha(0.25);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.6);
+    clip: true;
+    Text {
+        x: 8px;
+        text: root.text;
+        color: Theme.text-primary;
+        font-size: Theme.fs-xs;
+        vertical-alignment: center;
+        height: 20px;
+    }
+}
+
+component MockSegment inherits Rectangle {
+    in property <color> tone;
+    in property <string> text;
+    in property <bool> selected;
+    background: tone.with-alpha(selected ? 0.55 : 0.32);
+    border-radius: 3px;
+    border-width: selected ? 2px : 0px;
+    border-color: Theme.accent;
+    Text {
+        x: 10px;
+        text: root.text;
+        color: Theme.text-primary;
+        font-size: Theme.fs-xs;
+        font-weight: Theme.fw-medium;
+        vertical-alignment: center;
+    }
+    if root.selected: Rectangle {
+        x: 0px;
+        width: 5px;
+        background: Theme.accent;
+        border-top-left-radius: 3px;
+        border-bottom-left-radius: 3px;
+        mouse-cursor-hint := TouchArea {
+            mouse-cursor: MouseCursor.ew-resize;
+        }
+    }
+    if root.selected: Rectangle {
+        x: parent.width - 5px;
+        width: 5px;
+        background: Theme.accent;
+        border-top-right-radius: 3px;
+        border-bottom-right-radius: 3px;
+    }
+}
+
+export component MockWindow inherits Window {
+    in property <bool> dark: true;
+    init => {
+        Theme.dark = root.dark;
+    }
+    changed dark => {
+        Theme.dark = root.dark;
+    }
+    title: "SharpCut";
+    preferred-width: 1280px;
+    preferred-height: 780px;
+    background: Theme.bg-0;
+    default-font-size: Theme.fs-md;
+
+    property <length> sec: 4.6px;
+    property <length> lane-x: 84px;
+
+    VerticalLayout {
+        Rectangle {
+            height: 32px;
+            background: Theme.bg-1;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 12px;
+                spacing: 2px;
+                MockMenuItem {
+                    text: "File";
+                    open: true;
+                }
+                MockMenuItem {
+                    text: "Edit";
+                }
+                MockMenuItem {
+                    text: "View";
+                }
+                MockMenuItem {
+                    text: "Help";
+                }
+                Rectangle { }
+                Text {
+                    text: "holiday-2024.mp4  -  Cuts";
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                }
+                Rectangle { }
+                Badge {
+                    text: "Lossless";
+                    kind: BadgeKind.accent;
+                    y: 6px;
+                }
+            }
+            Divider {
+                y: parent.height - 1px;
+                width: parent.width;
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.video-bg;
+                    Rectangle {
+                        height: parent.height;
+                        width: parent.height * 16 / 9;
+                        x: (parent.width - self.width) / 2;
+                        background: @linear-gradient(160deg, #20345c 0%, #4a3868 45%, #c26a52 80%, #e8b070 100%);
+                        Rectangle {
+                            y: parent.height * 0.62;
+                            height: parent.height * 0.38;
+                            background: @linear-gradient(180deg, #00000000 0%, #101828cc 100%);
+                        }
+                        Rectangle {
+                            x: parent.width * 0.62;
+                            y: parent.height * 0.2;
+                            width: parent.height * 0.16;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: #fbe7b8;
+                            opacity: 0.9;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 52px;
+                    background: Theme.bg-1;
+                    Divider {
+                        width: parent.width;
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 4px;
+                        alignment: start;
+                        IconButton {
+                            icon: Icons.skip-previous-cut;
+                            tooltip: "Previous cut";
+                            y: 12px;
+                        }
+                        IconButton {
+                            icon: Icons.step-back;
+                            tooltip: "Previous frame";
+                            y: 12px;
+                        }
+                        Rectangle {
+                            width: 38px;
+                            height: 38px;
+                            y: 7px;
+                            border-radius: 19px;
+                            background: Theme.accent;
+                            Icon {
+                                source: Icons.pause;
+                                size: 18px;
+                                tint: Theme.on-accent;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.step-forward;
+                            tooltip: "Next frame";
+                            y: 12px;
+                        }
+                        IconButton {
+                            icon: Icons.skip-next-cut;
+                            tooltip: "Next cut";
+                            y: 12px;
+                        }
+                        Rectangle {
+                            width: 8px;
+                        }
+                        Text {
+                            text: "00:01:23.456";
+                            color: Theme.text-primary;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.fs-lg;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: " / 00:04:10.000";
+                            color: Theme.text-secondary;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.fs-md;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 24px;
+                        }
+                        IconButton {
+                            icon: Icons.flag-start;
+                            tooltip: "Set start";
+                            y: 12px;
+                        }
+                        IconButton {
+                            icon: Icons.flag-end;
+                            tooltip: "Set end";
+                            y: 12px;
+                        }
+                        IconButton {
+                            icon: Icons.scissors;
+                            tooltip: "Insert cut";
+                            accent: true;
+                            y: 12px;
+                        }
+                        IconButton {
+                            icon: Icons.trash;
+                            tooltip: "Remove cut";
+                            y: 12px;
+                        }
+                        Rectangle {
+                            width: 20px;
+                        }
+                        IconButton {
+                            icon: Icons.volume;
+                            tooltip: "Mute";
+                            y: 12px;
+                        }
+                        Slider {
+                            value: 0.7;
+                            width: 96px;
+                            y: 12px;
+                        }
+                    }
+                }
+            }
+            Panel {
+                width: 290px;
+                title: "Segments";
+                pinnable: true;
+                closable: true;
+                ListRow {
+                    title: "Intro";
+                    detail: "00:00:00";
+                    trailing: "12.4 s";
+                    has-swatch: true;
+                    swatch: Theme.segment-color(0);
+                }
+                ListRow {
+                    title: "Beach arrival";
+                    detail: "00:00:25";
+                    trailing: "1:15";
+                    has-swatch: true;
+                    swatch: Theme.segment-color(1);
+                    selected: true;
+                }
+                ListRow {
+                    title: "Dinner";
+                    detail: "00:01:51";
+                    trailing: "52 s";
+                    has-swatch: true;
+                    swatch: Theme.segment-color(2);
+                    show-hover: true;
+                }
+                ListRow {
+                    title: "Fireworks";
+                    detail: "00:03:02";
+                    trailing: "58 s";
+                    has-swatch: true;
+                    swatch: Theme.segment-color(3);
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+                Banner {
+                    kind: BannerKind.warning;
+                    text: "Cut start moves to the previous keyframe.";
+                }
+            }
+        }
+
+        Rectangle {
+            height: 172px;
+            background: Theme.bg-1;
+            Divider {
+                width: parent.width;
+            }
+            Rectangle {
+                x: root.lane-x;
+                y: 1px;
+                width: parent.width - root.lane-x;
+                height: 26px;
+                background: Theme.bg-2;
+                clip: true;
+                for i in 126: Rectangle {
+                    x: i * 2 * root.sec;
+                    y: parent.height - (Math.mod(i, 5) == 0 ? 10px : 5px);
+                    width: 1px;
+                    height: Math.mod(i, 5) == 0 ? 10px : 5px;
+                    background: Theme.ruler-tick;
+                }
+                for i in 26: Text {
+                    x: i * 10 * root.sec + 4px;
+                    y: 3px;
+                    text: Math.floor(i * 10 / 60) + ":" + (Math.mod(i * 10, 60) < 10 ? "0" : "") + Math.mod(i * 10, 60);
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-xs;
+                    font-family: Theme.font-mono;
+                }
+            }
+            MockLaneLabel {
+                x: 0px;
+                y: 28px;
+                height: 52px;
+                width: root.lane-x;
+                glyph: Icons.film;
+                caption: "Video";
+            }
+            MockLaneLabel {
+                x: 0px;
+                y: 82px;
+                height: 40px;
+                width: root.lane-x;
+                glyph: Icons.speaker;
+                caption: "Audio";
+            }
+            MockLaneLabel {
+                x: 0px;
+                y: 124px;
+                height: 34px;
+                width: root.lane-x;
+                glyph: Icons.scissors;
+                caption: "Cuts";
+            }
+            Rectangle {
+                x: root.lane-x;
+                y: 28px;
+                width: parent.width - root.lane-x;
+                height: 52px;
+                background: Theme.lane-video;
+                MockClip {
+                    x: 2px;
+                    y: 4px;
+                    width: 250 * root.sec;
+                    height: 44px;
+                    tone: Theme.segment-color(0);
+                    text: "holiday-2024.mp4";
+                }
+            }
+            Rectangle {
+                x: root.lane-x;
+                y: 82px;
+                width: parent.width - root.lane-x;
+                height: 40px;
+                background: Theme.lane-audio;
+                for i in 250: Rectangle {
+                    x: 3px + i * root.sec;
+                    width: 2px;
+                    height: 4px + 20px * Math.abs(Math.sin(i * 21deg)) * (0.4 + 0.6 * Math.abs(Math.sin(i * 3deg)));
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 1px;
+                    background: Theme.success.with-alpha(0.55);
+                }
+            }
+            Rectangle {
+                x: root.lane-x;
+                y: 124px;
+                width: parent.width - root.lane-x;
+                height: 34px;
+                background: Theme.lane-segments;
+                MockSegment {
+                    x: 0px;
+                    width: 12.4 * root.sec;
+                    height: parent.height;
+                    tone: Theme.segment-color(0);
+                    text: "Intro";
+                }
+                MockSegment {
+                    x: 25 * root.sec;
+                    width: 75 * root.sec;
+                    height: parent.height;
+                    tone: Theme.segment-color(1);
+                    text: "Beach arrival";
+                    selected: true;
+                }
+                MockSegment {
+                    x: 111 * root.sec;
+                    width: 52 * root.sec;
+                    height: parent.height;
+                    tone: Theme.segment-color(2);
+                    text: "Dinner";
+                }
+                MockSegment {
+                    x: 182 * root.sec;
+                    width: 58 * root.sec;
+                    height: parent.height;
+                    tone: Theme.segment-color(3);
+                    text: "Fireworks";
+                }
+            }
+            Rectangle {
+                x: root.lane-x + 83 * root.sec;
+                y: 14px;
+                width: 1.5px;
+                height: 150px;
+                background: Theme.playhead;
+                Path {
+                    x: -5.25px;
+                    y: 0px;
+                    width: 12px;
+                    height: 12px;
+                    viewbox-width: 12;
+                    viewbox-height: 12;
+                    commands: "M 0 0 L 12 0 L 12 5 L 6 12 L 0 5 Z";
+                    fill: Theme.playhead;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 24px;
+            background: Theme.bg-2;
+            Divider {
+                width: parent.width;
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 16px;
+                Text {
+                    text: "3 segments, 2:45 selected";
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: "H.264 1920x1080 29.97 fps";
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                }
+                Badge {
+                    text: "HW decode";
+                    kind: BadgeKind.success;
+                    y: 2px;
+                    height: 20px;
+                }
+            }
+        }
+    }
+}

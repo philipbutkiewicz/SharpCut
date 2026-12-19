@@ -1,0 +1,189 @@
+import { Icons } from "icons.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { TextField } from "controls/text-field.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { Kbd } from "controls/kbd.slint";
+import { Divider } from "controls/divider.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+import { LicensesView } from "licenses.slint";
+import { ActionLabels } from "action_labels.slint";
+
+export component DialogsSegments inherits Rectangle {
+    property <bool> typed-open: AppState.segment-dialog != 0;
+    property <bool> info-open: AppState.info-dialog != 0;
+    property <bool> open: root.typed-open || root.info-open;
+    property <string> error;
+    property <int> info: AppState.info-dialog;
+    property <bool> text-open: root.info == 3;
+
+    function fill() {
+        root.error = "";
+        field.text = AppState.segment-dialog-text;
+        field.grab-focus();
+        field.select-all();
+    }
+
+    // One typed dialog can replace another without this one ever closing.
+    property <int> typed: AppState.segment-dialog;
+    changed typed => {
+        if (self.typed != 0) {
+            root.fill();
+        }
+    }
+
+    changed open => {
+        if (self.open && root.typed-open) {
+            root.fill();
+        }
+    }
+
+    function confirm() {
+        if (AppState.submit-segment-dialog(field.text)) {
+            AppState.segment-dialog = 0;
+        } else {
+            root.error = AppState.segment-dialog == 1 ? @tr("Enter a name") : @tr("Enter a time such as 1:02.500");
+        }
+    }
+
+    function cancel() {
+        AppState.segment-dialog = 0;
+        AppState.info-dialog = 0;
+    }
+
+    visible: root.open;
+
+    DialogFrame {
+        title: root.typed-open ? (AppState.segment-dialog == 1 ? @tr("Rename segment") : (AppState.segment-dialog == 2 ? @tr("Set start from typed time") : (AppState.segment-dialog == 3 ? @tr("Set end from typed time") : @tr("Go to typed time")))) : (root.info == 1 ? @tr("Keyboard shortcuts") : (root.info == 3 ? AppState.update-available-text : (root.info == 4 ? @tr("Licenses") : @tr("About SharpCut"))));
+        open: root.open;
+        body-focus: root.typed-open;
+        // The button that switched the page is gone.
+        refocus-on: root.info;
+        enter-cancels: root.info-open && root.info != 3;
+        card-width: root.info == 4 ? 760px : (root.info == 1 || root.text-open ? 640px : root.typed-open ? 400px : 340px);
+        primary-text: root.typed-open ? @tr("OK") : root.info == 3 ? @tr("Download page") : "";
+        primary-icon: root.typed-open ? Icons.check : Icons.external-link;
+        tertiary-text: root.info == 4 && AppState.has-licenses-folder ? @tr("Open licenses folder") : "";
+        tertiary-icon: Icons.folder-open;
+        accepted => {
+            if (root.typed-open) {
+                root.confirm();
+            } else {
+                AppState.open-download-page();
+            }
+        }
+        tertiary => {
+            AppState.open-licenses-folder();
+        }
+        cancelled => {
+            root.cancel();
+        }
+
+        field := TextField {
+            visible: root.typed-open;
+            height: root.typed-open ? Theme.control-h : 0px;
+            field-name: @tr("Rename segment");
+            placeholder: AppState.segment-dialog == 1 ? AppState.segment-label("", AppState.segment-dialog-number) : "";
+            force-invalid: root.error != "";
+            mono: AppState.segment-dialog != 1;
+            accepted(t) => {
+                root.confirm();
+            }
+            edited(t) => {
+                AppState.dialog-edited = true;
+                root.error = "";
+            }
+        }
+        if root.typed-open && root.error != "": Text {
+            text: root.error;
+            color: Theme.danger;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+        }
+        if AppState.info-dialog == 1: ScrollArea {
+            property <int> rows: (AppState.shortcut-rows.length + 1) / 2;
+            property <length> row-height: clamp((root.height - 180px) / max(1, self.rows), 22px, 28px);
+            height: min(self.rows * self.row-height, max(80px, root.height - 180px));
+            content-height: self.rows * self.row-height;
+            HorizontalLayout {
+            spacing: 24px;
+            for half in 2: VerticalLayout {
+                spacing: 0px;
+                alignment: start;
+                horizontal-stretch: 1;
+                for row[i] in AppState.shortcut-rows: Rectangle {
+                    property <bool> mine: half == 0 ? i < parent-rows : i >= parent-rows;
+                    property <int> parent-rows: (AppState.shortcut-rows.length + 1) / 2;
+                    height: self.mine ? clamp((root.height - 180px) / max(1, self.parent-rows), 22px, 28px) : 0px;
+                    visible: self.mine;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: ActionLabels.label(row.action);
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-sm;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: TextOverflow.elide;
+                        }
+                        Kbd {
+                            text: row.keys;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+            }
+            }
+        }
+        if AppState.info-dialog == 2: VerticalLayout {
+            spacing: 4px;
+            padding-bottom: 8px;
+            HorizontalLayout {
+                alignment: center;
+                padding-bottom: 8px;
+                Image {
+                    source: @image-url("../assets/icon.png");
+                    width: 88px;
+                    height: 88px;
+                }
+            }
+            Text {
+                text: @tr("SharpCut");
+                color: Theme.text-primary;
+                font-size: Theme.fs-xl;
+                font-weight: Theme.fw-semibold;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: @tr("Version") + " " + AppState.app-version;
+                color: Theme.text-secondary;
+                font-size: Theme.fs-md;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Copyright © 2021-2026 Conflagrate";
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                horizontal-alignment: center;
+            }
+        }
+        if root.info == 4: LicensesView {
+            height: max(160px, root.height - 160px);
+        }
+        if root.text-open: ScrollArea {
+            height: min(column.preferred-height, max(80px, root.height - 220px));
+            content-height: column.preferred-height;
+            column := VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+                for paragraph in AppState.text-page: Text {
+                    text: paragraph;
+                    color: Theme.text-primary;
+                    font-size: Theme.fs-sm;
+                    wrap: TextWrap.word-wrap;
+                }
+            }
+        }
+    }
+}
+

@@ -1,0 +1,71 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { IconButton } from "icon-button.slint";
+
+export component Panel inherits Rectangle {
+    in property <string> title;
+    in property <bool> closable;
+    in property <bool> pinnable;
+    in-out property <bool> pinned;
+    callback close();
+    callback pin-toggled(bool);
+
+    background: Theme.bg-1;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: title;
+
+    VerticalLayout {
+        Rectangle {
+            height: 34px;
+            background: Theme.bg-2;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 4px;
+                spacing: 2px;
+                Text {
+                    text: root.title.to-uppercase();
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-xs;
+                    font-weight: Theme.fw-semibold;
+                    letter-spacing: 0.6px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if root.pinnable: IconButton {
+                    icon: Icons.pin;
+                    tooltip: root.pinned ? @tr("Unpin panel") : @tr("Pin panel");
+                    toggle: true;
+                    checked <=> root.pinned;
+                    button-size: 26px;
+                    glyph: 14px;
+                    y: 4px;
+                    clicked => {
+                        root.pin-toggled(root.pinned);
+                    }
+                }
+                if root.closable: IconButton {
+                    icon: Icons.close;
+                    tooltip: @tr("Close panel");
+                    button-size: 26px;
+                    glyph: 14px;
+                    y: 4px;
+                    clicked => {
+                        root.close();
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: 8px;
+            @children
+        }
+    }
+}

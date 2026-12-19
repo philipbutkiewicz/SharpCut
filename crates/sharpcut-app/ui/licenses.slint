@@ -1,0 +1,50 @@
+import { ListView } from "std-widgets.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { ListRow } from "controls/list-row.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+export component LicensesView inherits HorizontalLayout {
+    spacing: 16px;
+
+    ScrollArea {
+        width: 160px;
+        content-height: names.preferred-height;
+        names := VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            for name[index] in AppState.license-names: ListRow {
+                title: name;
+                selected: index == AppState.license-index;
+                clicked => {
+                    AppState.select-license(index);
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.border;
+    }
+
+    // A ListView only lays out what is on screen: some texts run to thousands of paragraphs.
+    list := ListView {
+        horizontal-stretch: 1;
+        property <int> shown-index: AppState.license-index;
+        changed shown-index => {
+            self.content-y = 0px;
+        }
+        for paragraph in AppState.text-page: VerticalLayout {
+            padding-bottom: 10px;
+            padding-right: 16px;
+            Text {
+                width: list.visible-width - 16px;
+                text: paragraph;
+                color: Theme.text-primary;
+                font-size: Theme.fs-sm;
+                wrap: TextWrap.word-wrap;
+            }
+        }
+    }
+}

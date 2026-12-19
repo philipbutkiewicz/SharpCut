@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "mediaFileName": "clip.mp4",
+  "cutSegments": [
+    {},
+    {"start": 20},
+    {"end": 30, "name": null}
+  ]
+}

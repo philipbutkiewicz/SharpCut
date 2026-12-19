@@ -1,0 +1,669 @@
+import { Theme } from "../theme.slint";
+import { Button } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { GroupedDropdown, GroupedRow } from "../controls/grouped-dropdown.slint";
+import { Slider } from "../controls/slider.slint";
+import { TextField } from "../controls/text-field.slint";
+import { Icons } from "../icons.slint";
+
+export global OptionsState {
+    pure public function software(name: string) -> string {
+        return @tr("{} (Software)", name);
+    }
+    pure public function hardware(name: string) -> string {
+        return @tr("{} (Hardware)", name);
+    }
+    pure public function automatic() -> string {
+        return @tr("Automatic");
+    }
+    pure public function source() -> string {
+        return @tr("Same as source");
+    }
+
+    pure public function heading(group: int) -> string {
+        return group == 0 ? @tr("My presets") : group == 1 ? @tr("H.264 Everyday") : group == 2 ? @tr("H.264, 4K and 1440p") : group == 3 ? @tr("Gameplay") : group == 4 ? @tr("TV, DVD and CCTV") : group == 5 ? @tr("Smaller files") : group == 6 ? @tr("Archive") : group == 7 ? @tr("Web") : group == 8 ? @tr("Editing") : group == 9 ? @tr("GIF") : group == 10 ? @tr("DVD-size MP4") : @tr("DVD video (MPEG-2)");
+    }
+    pure public function recommended(name: string) -> string {
+        return @tr("{} (Recommended)", name);
+    }
+    pure public function source-size(name: string) -> string {
+        return @tr("{}, source size", name);
+    }
+
+    pure public function at-most(rate: int) -> string {
+        return @tr("At most {}", rate);
+    }
+
+    // ProRes and DNxHR take these instead of a quality or bitrate.
+    in property <[string]> profiles;
+    in-out property <int> profile;
+    in property <bool> has-rate: true;
+    in property <bool> has-speed: true;
+    in property <bool> has-audio: true;
+
+    // The user's own come first.
+    in property <[GroupedRow]> presets;
+    in property <int> own-presets;
+    in property <length> presets-height;
+    in-out property <int> preset: -1;
+    in-out property <string> preset-name;
+
+    // MP4, MOV, MKV, WebM, MPEG-TS, MPEG-PS, AVI, GIF.
+    in-out property <int> container;
+    in property <[string]> codecs;
+    in-out property <int> codec;
+    in property <bool> codec-changed;
+    in property <[string]> encoders;
+    in-out property <int> encoder;
+    in property <string> encoder-missing;
+
+    // Source, 2160p, 1440p, 1080p, 720p, 480p, custom.
+    in-out property <int> size;
+    in-out property <string> width-text;
+    in-out property <string> height-text;
+    // The text is not a size, so the last good value still applies.
+    in-out property <bool> width-invalid;
+    in-out property <bool> height-invalid;
+    in-out property <bool> aspect-lock: true;
+    in property <[string]> frame-rates;
+    in-out property <int> frame-rate;
+    // Bilinear, bicubic, Lanczos.
+    in-out property <int> scaler: 1;
+    // Fast, medium, slow.
+    in-out property <int> speed: 1;
+
+    // Quality, bitrate.
+    in-out property <int> rate-mode;
+    in-out property <float> quality: 70;
+    in property <string> quality-text;
+    // What the number means to the chosen encoder.
+    in property <string> quality-detail;
+    in-out property <string> bitrate-text: "8000";
+    in-out property <bool> bitrate-invalid;
+    in-out property <bool> two-pass;
+    in property <bool> two-pass-supported;
+
+    // Copy, encode, drop.
+    in-out property <int> audio-mode;
+    in property <[string]> audio-codecs;
+    in-out property <int> audio-codec;
+    in property <bool> audio-changed;
+    in property <[string]> audio-bitrates;
+    in-out property <int> audio-bitrate;
+    in property <bool> audio-lossless;
+    in property <[string]> channels;
+    in-out property <int> channel;
+    in property <[string]> sample-rates;
+    in-out property <int> sample-rate;
+
+    in property <bool> has-hdr;
+    in-out property <bool> tone-map;
+    in property <bool> tone-map-available;
+    in-out property <bool> deinterlace;
+    in-out property <bool> auto-deinterlace;
+
+    // The Filters section starts closed; the count shows what is on.
+    in-out property <bool> filters-open;
+    in property <int> filters-count;
+    in-out property <int> detelecine;
+    // Bwdif, Yadif, W3fdif, Estdif.
+    in-out property <int> deint-method;
+    // One per frame, one per field.
+    in-out property <int> deint-rate;
+    // All, flagged, combed.
+    in-out property <int> deint-which;
+    // Off, light, medium, strong.
+    in-out property <int> deblock;
+    in-out property <int> chroma-smooth;
+    // Off, hqdn3d, NLMeans; strength from light.
+    in-out property <int> denoise;
+    in-out property <int> denoise-strength: 1;
+    // Off, unsharp, CAS.
+    in-out property <int> sharpen;
+    in-out property <int> sharpen-strength: 1;
+    in-out property <string> crop-left-text: "0";
+    in-out property <string> crop-right-text: "0";
+    in-out property <string> crop-top-text: "0";
+    in-out property <string> crop-bottom-text: "0";
+    // Quarter turns clockwise.
+    in-out property <int> rotate;
+    in-out property <bool> hflip;
+    in-out property <bool> vflip;
+    in-out property <bool> grayscale;
+    // Progressive, TFF, BFF.
+    in-out property <int> interlace;
+    in property <bool> has-interlace: true;
+
+    in property <string> estimate;
+
+    // The name of the property that was edited.
+    callback changed(string);
+    callback save-preset();
+    callback delete-preset();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> highlight;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        color: root.highlight ? Theme.warning : Theme.text-secondary;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+component Choice inherits Field {
+    in property <[string]> model;
+    in-out property <int> current;
+    callback picked();
+    Dropdown {
+        label: root.label;
+        model: root.model;
+        current-index <=> root.current;
+        selected => {
+            root.picked();
+        }
+    }
+}
+
+component Strength inherits Choice {
+    label: @tr("Strength");
+    model: [@tr("strength" => "Light"), @tr("strength" => "Medium"), @tr("strength" => "Strong")];
+}
+
+component Level inherits Choice {
+    model: [@tr("strength" => "Off"), @tr("strength" => "Light"), @tr("strength" => "Medium"), @tr("strength" => "Strong")];
+}
+
+component Flag inherits Field {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled();
+    Checkbox {
+        text: root.text;
+        checked <=> root.checked;
+        toggled => {
+            root.toggled();
+        }
+    }
+}
+
+component FilterList inherits VerticalLayout {
+    spacing: 8px;
+
+    Choice {
+        label: @tr("Detelecine");
+        model: [@tr("strength" => "Off"), "Pullup", @tr("Field match")];
+        current <=> OptionsState.detelecine;
+        picked => {
+            OptionsState.changed("detelecine");
+        }
+    }
+    if OptionsState.deinterlace: Choice {
+        label: @tr("Deinterlacer");
+        model: ["Bwdif", "Yadif", "W3fdif", "Estdif"];
+        current <=> OptionsState.deint-method;
+        picked => {
+            OptionsState.changed("deint-method");
+        }
+    }
+    if OptionsState.deinterlace: Choice {
+        label: @tr("Output");
+        model: [@tr("One per frame"), @tr("One per field")];
+        current <=> OptionsState.deint-rate;
+        picked => {
+            OptionsState.changed("deint-rate");
+        }
+    }
+    if OptionsState.deinterlace: Choice {
+        label: @tr("Apply to");
+        model: [@tr("All frames"), @tr("Flagged frames"), @tr("Combed frames")];
+        current <=> OptionsState.deint-which;
+        picked => {
+            OptionsState.changed("deint-which");
+        }
+    }
+    Level {
+        label: @tr("Deblock");
+        current <=> OptionsState.deblock;
+        picked => {
+            OptionsState.changed("deblock");
+        }
+    }
+    Choice {
+        label: @tr("Denoise");
+        model: [@tr("strength" => "Off"), "hqdn3d", "NLMeans"];
+        current <=> OptionsState.denoise;
+        picked => {
+            OptionsState.changed("denoise");
+        }
+    }
+    if OptionsState.denoise > 0: Strength {
+        current <=> OptionsState.denoise-strength;
+        picked => {
+            OptionsState.changed("denoise-strength");
+        }
+    }
+    Level {
+        label: @tr("Chroma smooth");
+        current <=> OptionsState.chroma-smooth;
+        picked => {
+            OptionsState.changed("chroma-smooth");
+        }
+    }
+    Choice {
+        label: @tr("Sharpen");
+        model: [@tr("strength" => "Off"), "Unsharp", "CAS"];
+        current <=> OptionsState.sharpen;
+        picked => {
+            OptionsState.changed("sharpen");
+        }
+    }
+    if OptionsState.sharpen > 0: Strength {
+        current <=> OptionsState.sharpen-strength;
+        picked => {
+            OptionsState.changed("sharpen-strength");
+        }
+    }
+    Field {
+        label: @tr("Crop left, right");
+        TextField {
+            field-name: @tr("Crop left");
+            text <=> OptionsState.crop-left-text;
+            edited => {
+                OptionsState.changed("crop-left");
+            }
+        }
+        TextField {
+            field-name: @tr("Crop right");
+            text <=> OptionsState.crop-right-text;
+            edited => {
+                OptionsState.changed("crop-right");
+            }
+        }
+    }
+    Field {
+        label: @tr("Crop top, bottom");
+        TextField {
+            field-name: @tr("Crop top");
+            text <=> OptionsState.crop-top-text;
+            edited => {
+                OptionsState.changed("crop-top");
+            }
+        }
+        TextField {
+            field-name: @tr("Crop bottom");
+            text <=> OptionsState.crop-bottom-text;
+            edited => {
+                OptionsState.changed("crop-bottom");
+            }
+        }
+    }
+    Choice {
+        label: @tr("Rotate");
+        model: [@tr("strength" => "Off"), "90°", "180°", "270°"];
+        current <=> OptionsState.rotate;
+        picked => {
+            OptionsState.changed("rotate");
+        }
+    }
+    Flag {
+        text: @tr("Flip horizontally");
+        checked <=> OptionsState.hflip;
+        toggled => {
+            OptionsState.changed("hflip");
+        }
+    }
+    Flag {
+        text: @tr("Flip vertically");
+        checked <=> OptionsState.vflip;
+        toggled => {
+            OptionsState.changed("vflip");
+        }
+    }
+    Flag {
+        text: @tr("Grayscale");
+        checked <=> OptionsState.grayscale;
+        toggled => {
+            OptionsState.changed("grayscale");
+        }
+    }
+    if OptionsState.has-interlace: Choice {
+        label: @tr("Interlace");
+        model: [@tr("Progressive"), "TFF", "BFF"];
+        current <=> OptionsState.interlace;
+        picked => {
+            OptionsState.changed("interlace");
+        }
+    }
+}
+
+export component OptionsPanel inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    Field {
+        label: @tr("Preset");
+        GroupedDropdown {
+            label: @tr("Preset");
+            placeholder: @tr("Custom");
+            model: OptionsState.presets;
+            list-height: OptionsState.presets-height;
+            current-index <=> OptionsState.preset;
+            selected => {
+                OptionsState.changed("preset");
+            }
+        }
+    }
+    Field {
+        label: "";
+        TextField {
+            field-name: @tr("Preset name");
+            placeholder: @tr("Preset name");
+            text <=> OptionsState.preset-name;
+            horizontal-stretch: 1;
+            accepted => {
+                OptionsState.save-preset();
+            }
+        }
+    }
+    // Stacked: side by side the translated labels are cut off.
+    Field {
+        label: "";
+        VerticalLayout {
+            spacing: 8px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Save preset");
+                    has-icon: true;
+                    icon: Icons.save;
+                    enabled: OptionsState.preset-name != "";
+                    clicked => {
+                        OptionsState.save-preset();
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Delete preset");
+                    has-icon: true;
+                    icon: Icons.trash;
+                    enabled: OptionsState.preset >= 0 && OptionsState.preset < OptionsState.own-presets;
+                    clicked => {
+                        OptionsState.delete-preset();
+                    }
+                }
+            }
+        }
+    }
+
+    Choice {
+        label: @tr("Container");
+        model: [@tr("MP4"), @tr("MOV"), @tr("MKV"), @tr("WebM"), @tr("MPEG-TS"), @tr("MPG"), @tr("AVI"), @tr("GIF")];
+        current <=> OptionsState.container;
+        picked => {
+            OptionsState.changed("container");
+        }
+    }
+    // MPG.
+    if OptionsState.container == 5: Field {
+        label: "";
+        Note {
+            text: @tr("Output follows DVD-Video limits");
+        }
+    }
+    Choice {
+        label: @tr("Video codec");
+        highlight: OptionsState.codec-changed;
+        model: OptionsState.codecs;
+        current <=> OptionsState.codec;
+        picked => {
+            OptionsState.changed("codec");
+        }
+    }
+    Choice {
+        label: @tr("Encoder");
+        model: OptionsState.encoders;
+        current <=> OptionsState.encoder;
+        picked => {
+            OptionsState.changed("encoder");
+        }
+    }
+    if OptionsState.encoder-missing != "": Note {
+        text: OptionsState.encoder-missing;
+        color: Theme.danger;
+    }
+
+    Choice {
+        label: @tr("Resolution");
+        model: [@tr("Same as source"), "2160p", "1440p", "1080p", "720p", "480p", @tr("Custom")];
+        current <=> OptionsState.size;
+        picked => {
+            OptionsState.changed("size");
+        }
+    }
+    if OptionsState.size == 6: Field {
+        label: "";
+        TextField {
+            field-name: @tr("Width");
+            text <=> OptionsState.width-text;
+            force-invalid: OptionsState.width-invalid;
+            edited => {
+                OptionsState.changed("width");
+            }
+        }
+        Text {
+            text: "×";
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        TextField {
+            field-name: @tr("Height");
+            text <=> OptionsState.height-text;
+            force-invalid: OptionsState.height-invalid;
+            edited => {
+                OptionsState.changed("height");
+            }
+        }
+    }
+    if OptionsState.size == 6: Field {
+        label: "";
+        Checkbox {
+            text: @tr("Keep aspect ratio");
+            checked <=> OptionsState.aspect-lock;
+            toggled => {
+                OptionsState.changed("aspect");
+            }
+        }
+    }
+    Choice {
+        label: @tr("Frame rate");
+        model: OptionsState.frame-rates;
+        current <=> OptionsState.frame-rate;
+        picked => {
+            OptionsState.changed("frame-rate");
+        }
+    }
+    Choice {
+        label: @tr("Scaling");
+        model: [@tr("Bilinear"), @tr("Bicubic"), @tr("Lanczos")];
+        current <=> OptionsState.scaler;
+        picked => {
+            OptionsState.changed("scaler");
+        }
+    }
+    if OptionsState.has-speed: Choice {
+        label: @tr("Speed");
+        model: [@tr("Fast"), @tr("Medium"), @tr("Slow")];
+        current <=> OptionsState.speed;
+        picked => {
+            OptionsState.changed("speed");
+        }
+    }
+
+    if OptionsState.profiles.length > 0: Choice {
+        label: @tr("Profile");
+        model: OptionsState.profiles;
+        current <=> OptionsState.profile;
+        picked => {
+            OptionsState.changed("profile");
+        }
+    }
+    if OptionsState.has-rate: Choice {
+        label: @tr("Rate control");
+        model: [@tr("Quality"), @tr("Bitrate")];
+        current <=> OptionsState.rate-mode;
+        picked => {
+            OptionsState.changed("rate-mode");
+        }
+    }
+    if OptionsState.has-rate && OptionsState.rate-mode == 0: Field {
+        label: @tr("Quality");
+        Slider {
+            label: @tr("Quality");
+            minimum: 0;
+            maximum: 100;
+            step: 0.01;
+            value <=> OptionsState.quality;
+            horizontal-stretch: 1;
+            changed => {
+                OptionsState.changed("quality");
+            }
+        }
+        Note {
+            min-width: 24px;
+            text: OptionsState.quality-text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    // Below the slider: beside it, the encoder's value does not fit.
+    if OptionsState.has-rate && OptionsState.rate-mode == 0 && OptionsState.quality-detail != "": Field {
+        label: "";
+        Note {
+            text: OptionsState.quality-detail;
+        }
+    }
+    if OptionsState.has-rate && OptionsState.rate-mode == 1: Field {
+        label: @tr("kbit/s");
+        TextField {
+            field-name: @tr("kbit/s");
+            text <=> OptionsState.bitrate-text;
+            force-invalid: OptionsState.bitrate-invalid;
+            edited => {
+                OptionsState.changed("bitrate");
+            }
+        }
+        Checkbox {
+            text: @tr("Two-pass");
+            checked <=> OptionsState.two-pass;
+            enabled: OptionsState.two-pass-supported;
+            toggled => {
+                OptionsState.changed("two-pass");
+            }
+        }
+    }
+
+    if OptionsState.has-audio: Choice {
+        label: @tr("Audio");
+        highlight: OptionsState.audio-changed;
+        model: [@tr("Copy"), @tr("Re-encode"), @tr("Remove")];
+        current <=> OptionsState.audio-mode;
+        picked => {
+            OptionsState.changed("audio-mode");
+        }
+    }
+    if OptionsState.audio-mode == 1: Choice {
+        label: @tr("Audio codec");
+        highlight: OptionsState.audio-changed;
+        model: OptionsState.audio-codecs;
+        current <=> OptionsState.audio-codec;
+        picked => {
+            OptionsState.changed("audio-codec");
+        }
+    }
+    if OptionsState.audio-mode == 1 && !OptionsState.audio-lossless: Choice {
+        label: @tr("Audio bitrate");
+        model: OptionsState.audio-bitrates;
+        current <=> OptionsState.audio-bitrate;
+        picked => {
+            OptionsState.changed("audio-bitrate");
+        }
+    }
+    if OptionsState.audio-mode == 1: Choice {
+        label: @tr("Channels");
+        model: OptionsState.channels;
+        current <=> OptionsState.channel;
+        picked => {
+            OptionsState.changed("channels");
+        }
+    }
+    if OptionsState.audio-mode == 1: Choice {
+        label: @tr("Sample rate");
+        model: OptionsState.sample-rates;
+        current <=> OptionsState.sample-rate;
+        picked => {
+            OptionsState.changed("sample-rate");
+        }
+    }
+
+    if OptionsState.has-hdr: Field {
+        label: @tr("HDR");
+        Checkbox {
+            text: @tr("Convert to SDR");
+            checked <=> OptionsState.tone-map;
+            enabled: OptionsState.tone-map-available || OptionsState.tone-map;
+            toggled => {
+                OptionsState.changed("tone-map");
+            }
+        }
+    }
+    if OptionsState.has-hdr && !OptionsState.tone-map-available: Note {
+        text: @tr("HDR cannot be converted to SDR: FFmpeg has no zscale filter");
+        color: Theme.warning;
+    }
+    Field {
+        label: "";
+        Checkbox {
+            text: @tr("Deinterlace");
+            checked <=> OptionsState.deinterlace;
+            toggled => {
+                OptionsState.changed("deinterlace");
+            }
+        }
+    }
+    Field {
+        label: "";
+        Checkbox {
+            text: @tr("Auto deinterlace");
+            checked <=> OptionsState.auto-deinterlace;
+            toggled => {
+                OptionsState.changed("auto-deinterlace");
+            }
+        }
+    }
+    Button {
+        text: OptionsState.filters-count > 0 ? @tr("Filters ({})", OptionsState.filters-count) : @tr("Filters");
+        has-icon: true;
+        icon: OptionsState.filters-open ? Icons.chevron-up : Icons.chevron-down;
+        clicked => {
+            OptionsState.filters-open = !OptionsState.filters-open;
+        }
+    }
+    if OptionsState.filters-open: FilterList { }
+}

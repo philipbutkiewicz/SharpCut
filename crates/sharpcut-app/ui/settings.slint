@@ -1,0 +1,397 @@
+import { Icons } from "icons.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { TabBar } from "controls/tab-bar.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+import { ShortcutsTab } from "settings_shortcuts.slint";
+import { ExportTab } from "settings_export.slint";
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    height: Theme.control-h;
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-md;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+        width: 200px;
+        overflow: elide;
+    }
+    @children
+}
+
+export component SettingsDialog inherits Rectangle {
+    visible: AppState.settings-open;
+
+    // The edits live in Rust, which has no way to say they changed.
+    property <bool> dirty;
+    Timer {
+        running: AppState.settings-open;
+        interval: 100ms;
+        triggered => {
+            root.dirty = AppState.settings-edited();
+        }
+    }
+    property <bool> open: AppState.settings-open;
+    changed open => {
+        root.dirty = false;
+    }
+
+    DialogFrame {
+        title: @tr("Settings");
+        open: AppState.settings-open;
+        card-width: 600px;
+        // The height follows the tab; the tabs stay put.
+        top: root.height * 0.08;
+        primary-text: @tr("OK");
+        primary-icon: Icons.check;
+        primary-enabled: !AppState.settings-export-invalid;
+        secondary-text: @tr("Apply");
+        secondary-enabled: root.dirty && !AppState.settings-export-invalid;
+        accepted => {
+            AppState.settings-ok();
+        }
+        secondary => {
+            AppState.settings-apply();
+        }
+        // X and Esc ask first; the Cancel button says it already.
+        cancel-clicked => {
+            AppState.settings-cancel();
+        }
+        cancelled => {
+            if (AppState.settings-edited()) {
+                AppState.settings-close-asked += 1;
+            } else {
+                AppState.settings-cancel();
+            }
+        }
+        key(event) => {
+            if (event.text == Key.Tab && event.modifiers.control) {
+                tabs.step(1);
+                return true;
+            }
+            if (event.text == Key.Backtab && event.modifiers.control) {
+                tabs.step(-1);
+                return true;
+            }
+            false
+        }
+
+        tabs := TabBar {
+            model: [@tr("General"), @tr("Video"), @tr("Audio"), @tr("Shortcuts"), @tr("Export")];
+            current <=> AppState.settings-tab;
+        }
+
+        ScrollArea {
+            height: max(120px, min(page.preferred-height, root.height - 210px));
+            // The last two tabs scroll their own lists.
+            content-height: AppState.settings-tab >= 3 ? self.height : page.preferred-height;
+
+            page := VerticalLayout {
+                spacing: 14px;
+                alignment: AppState.settings-tab >= 3 ? LayoutAlignment.stretch : LayoutAlignment.start;
+
+                if AppState.settings-tab == 0: VerticalLayout {
+                    spacing: 14px;
+                    Row {
+                        label: @tr("Language");
+                        Dropdown {
+                            model: AppState.settings-language-options;
+                            label: @tr("Language");
+                            current-index <=> AppState.settings-language-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-language-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Appearance");
+                        Dropdown {
+                            model: [Theme.os-dark ? @tr("System (currently Dark)") : @tr("System (currently Light)"), @tr("Light"), @tr("Dark")];
+                            label: @tr("Appearance");
+                            current-index <=> AppState.settings-appearance-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-appearance-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Color scheme");
+                        Dropdown {
+                            model: [@tr("Red"), @tr("Blue/Green")];
+                            label: @tr("Color scheme");
+                            current-index <=> AppState.settings-scheme-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-scheme-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Mouse wheel step");
+                        Dropdown {
+                            model: AppState.settings-wheel-options;
+                            label: @tr("Mouse wheel step");
+                            current-index <=> AppState.settings-wheel-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-wheel-selected(i);
+                            }
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Reverse mouse wheel");
+                        checked: AppState.settings-wheel-reverse;
+                        toggled(on) => {
+                            AppState.settings-wheel-reverse = on;
+                            AppState.settings-wheel-reverse-toggled(on);
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Cache size limit");
+                        Dropdown {
+                            model: AppState.settings-cache-options;
+                            label: @tr("Cache size limit");
+                            current-index <=> AppState.settings-cache-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-cache-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: "";
+                        Text {
+                            text: @tr("{} in use", AppState.settings-cache-used);
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Button {
+                            text: @tr("Clear cache");
+                            has-icon: true;
+                            icon: Icons.trash;
+                            clicked => {
+                                AppState.settings-clear-cache();
+                            }
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Auto-save project file");
+                        checked: AppState.settings-autosave;
+                        toggled(on) => {
+                            AppState.settings-autosave = on;
+                            AppState.settings-autosave-toggled(on);
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Select cut under playhead");
+                        checked: AppState.settings-follow-playhead;
+                        toggled(on) => {
+                            AppState.settings-follow-playhead = on;
+                            AppState.settings-follow-toggled(on);
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Check for updates on start");
+                        checked: AppState.settings-check-updates;
+                        toggled(on) => {
+                            AppState.settings-check-updates = on;
+                            AppState.settings-check-updates-toggled(on);
+                        }
+                    }
+                }
+
+                if AppState.settings-tab == 1: VerticalLayout {
+                    spacing: 14px;
+                    Row {
+                        label: @tr("Scaling");
+                        Dropdown {
+                            model: AppState.settings-scaling-options;
+                            label: @tr("Scaling");
+                            current-index <=> AppState.settings-scaling-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-scaling-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Filtering");
+                        Dropdown {
+                            model: AppState.settings-filter-options;
+                            label: @tr("Filtering");
+                            current-index <=> AppState.settings-filter-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-filter-selected(i);
+                            }
+                        }
+                    }
+
+                    if AppState.settings-renderer-visible: Row {
+                        label: @tr("Renderer");
+                        Dropdown {
+                            model: AppState.settings-renderer-options;
+                            label: @tr("Renderer");
+                            current-index <=> AppState.settings-renderer-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-renderer-selected(i);
+                            }
+                        }
+                    }
+
+                    if AppState.settings-restart-needed: Text {
+                        text: @tr("Restart required");
+                        color: Theme.warning;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    Checkbox {
+                        text: @tr("Use hardware decoding");
+                        checked: AppState.settings-hardware-decode;
+                        toggled(on) => {
+                            AppState.settings-hardware-decode = on;
+                            AppState.settings-hardware-toggled(on);
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: @tr("Takes effect for the next file you open.");
+                            color: Theme.text-secondary;
+                            font-size: Theme.fs-sm;
+                            wrap: TextWrap.word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Button {
+                            text: @tr("Reload");
+                            has-icon: true;
+                            icon: Icons.reload;
+                            enabled: AppState.settings-can-reload;
+                            clicked => {
+                                AppState.settings-reload();
+                            }
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Hardware encoding");
+                        checked: AppState.settings-hardware-encode;
+                        toggled(on) => {
+                            AppState.settings-hardware-encode = on;
+                            AppState.settings-hardware-encode-toggled(on);
+                        }
+                    }
+                }
+
+                if AppState.settings-tab == 2: VerticalLayout {
+                    spacing: 14px;
+                    Row {
+                        label: @tr("Device");
+                        Dropdown {
+                            model: AppState.settings-devices;
+                            label: @tr("Device");
+                            enabled: !AppState.settings-busy;
+                            current-index <=> AppState.settings-device-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-device-selected(i);
+                            }
+                        }
+                    }
+
+                    Checkbox {
+                        text: @tr("Override system settings (exclusive mode)");
+                        enabled: !AppState.settings-busy;
+                        checked: AppState.settings-exclusive;
+                        toggled(on) => {
+                            AppState.settings-exclusive = on;
+                            AppState.settings-exclusive-toggled(on);
+                        }
+                    }
+
+                    if AppState.settings-exclusive: Text {
+                        text: @tr("Other apps get no sound on this device.");
+                        color: Theme.warning;
+                        font-size: Theme.fs-sm;
+                        wrap: TextWrap.word-wrap;
+                    }
+
+                    Row {
+                        label: @tr("Sample rate");
+                        Dropdown {
+                            model: AppState.settings-rates;
+                            label: @tr("Sample rate");
+                            enabled: !AppState.settings-busy && AppState.settings-exclusive;
+                            current-index <=> AppState.settings-rate-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-rate-selected(i);
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: @tr("Bit depth");
+                        Dropdown {
+                            model: AppState.settings-depths;
+                            label: @tr("Bit depth");
+                            enabled: !AppState.settings-busy && AppState.settings-exclusive;
+                            current-index <=> AppState.settings-depth-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-depth-selected(i);
+                            }
+                        }
+                    }
+
+                    if AppState.settings-busy: Text {
+                        text: @tr("Looking for audio devices…");
+                        color: Theme.text-secondary;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: @tr("Test");
+                            has-icon: true;
+                            icon: Icons.volume;
+                            enabled: !AppState.settings-busy && !AppState.settings-test-busy && !AppState.playing;
+                            clicked => {
+                                AppState.settings-test();
+                            }
+                        }
+                    }
+                }
+
+                if AppState.settings-tab == 3: ShortcutsTab { }
+                if AppState.settings-tab == 4: ExportTab { }
+            }
+        }
+    }
+}

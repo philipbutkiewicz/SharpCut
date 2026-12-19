@@ -1,0 +1,97 @@
+import { Theme } from "../theme.slint";
+import { DropdownBase, DropdownItem } from "dropdown-base.slint";
+
+export struct GroupedRow {
+    text: string,
+    // Set on the first row of a group.
+    heading: string,
+    // Where the row's button starts in the list.
+    top: length,
+}
+
+component GroupedList inherits Flickable {
+    in property <[GroupedRow]> model;
+    in property <int> current;
+    in property <int> highlight;
+    in property <length> list-height;
+    callback chosen(int);
+
+    property <length> shown: min(root.list-height, 364px);
+    // Keeps the keyboard cursor in view.
+    property <length> wanted: root.highlight >= 0 && root.highlight < root.model.length ? -max(0px, min(root.model[root.highlight].top - root.shown / 2, root.list-height - root.shown)) : 0px;
+
+    height: root.shown;
+    content-height: root.list-height;
+    changed wanted => {
+        self.content-y = self.wanted;
+    }
+    init => {
+        self.content-y = self.wanted;
+    }
+
+    VerticalLayout {
+        width: root.width;
+        height: root.list-height;
+        alignment: start;
+        spacing: 1px;
+        for row[i] in root.model: VerticalLayout {
+            spacing: 1px;
+            if row.heading != "": HorizontalLayout {
+                height: 24px;
+                padding-left: 8px;
+                Text {
+                    text: row.heading;
+                    color: Theme.text-secondary;
+                    font-family: Theme.family-for(self.text);
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: bottom;
+                    overflow: TextOverflow.elide;
+                }
+            }
+            DropdownItem {
+                text: row.text;
+                current: i == root.current;
+                highlighted: i == root.highlight;
+                clicked => {
+                    root.chosen(i);
+                }
+            }
+        }
+    }
+}
+
+// A Dropdown with group headings, scrolling when the list is long.
+export component GroupedDropdown inherits Rectangle {
+    in property <[GroupedRow]> model;
+    in-out property <int> current-index: -1;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <length> list-height;
+    callback selected(int);
+
+    height: base.height;
+    min-width: base.min-width;
+    preferred-width: base.preferred-width;
+    accessible-role: AccessibleRole.none;
+
+    base := DropdownBase {
+        current-text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index].text : "";
+        placeholder: root.placeholder;
+        label: root.label;
+        count: root.model.length;
+        current-index: root.current-index;
+        picked(i) => {
+            root.current-index = i;
+            root.selected(i);
+        }
+        GroupedList {
+            model: root.model;
+            current: root.current-index;
+            highlight: base.highlight;
+            list-height: root.list-height;
+            chosen(i) => {
+                base.choose(i);
+            }
+        }
+    }
+}

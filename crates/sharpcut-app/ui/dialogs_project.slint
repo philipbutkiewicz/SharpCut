@@ -1,0 +1,251 @@
+import { Icons } from "icons.slint";
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Banner as BannerBox, BannerKind } from "controls/banner.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+export global ProjectText {
+    pure public function choice-label(kind: int, count: int) -> string {
+        if kind == 0 {
+            return @tr("Replace the current file");
+        }
+        if kind == 1 {
+            return @tr("Add as another segment");
+        }
+        if kind == 2 {
+            return @tr("Open {n} file as a subsequent segment" | "Open {n} files as subsequent segments" % count);
+        }
+        if kind == 3 {
+            return @tr("Add {n} file as a subsequent segment" | "Add {n} files as subsequent segments" % count);
+        }
+        return @tr("Merge files");
+    }
+
+    pure public function banner-text(kind: int, name: string) -> string {
+        if kind == 0 {
+            return @tr("{0} has changed since the project was saved, so the segments may no longer match", name);
+        }
+        if kind == 2 {
+            return @tr("Relink needed: {0} cannot be read", name);
+        }
+        return @tr("Relink needed: {0} was not found", name);
+    }
+
+    pure public function notice-text(kind: int, number: int) -> string {
+        if kind == 0 {
+            return @tr("Segment {0} was dropped because its times were not valid", number);
+        }
+        if kind == 1 {
+            return @tr("The end of segment {0} was past the end of the video and was shortened", number);
+        }
+        return @tr("The media file was not found");
+    }
+}
+
+export component BannerStack inherits VerticalLayout {
+    callback restore-focus();
+    padding: AppState.banners.length > 0 ? 8px : 0px;
+    spacing: 6px;
+    for banner[index] in AppState.banners: Rectangle {
+        // Banners lie over the video: opaque, and clicks do not reach it.
+        background: Theme.bg-2;
+        border-radius: Theme.r-md;
+        TouchArea { }
+        VerticalLayout {
+            BannerBox {
+                kind: banner.kind == 0 ? BannerKind.warning : BannerKind.danger;
+                stacked: root.width < 420px;
+                text: ProjectText.banner-text(banner.kind, banner.name);
+                action-text: @tr("Relink");
+                secondary-text: banner.kind == 0 ? @tr("Continue") : "";
+                action => {
+                    AppState.banner-relink(index);
+                    root.restore-focus();
+                }
+                secondary => {
+                    AppState.banner-continue(index);
+                    root.restore-focus();
+                }
+            }
+        }
+    }
+}
+
+export component DialogsProject inherits Rectangle {
+    if AppState.prompt-visible: DialogFrame {
+        title: @tr("Open files");
+        card-width: 520px;
+        cancel-button: true;
+        cancelled => {
+            AppState.prompt-cancel();
+        }
+        // Tab and the arrows move the choice, Enter takes it.
+        key(event) => {
+            if event.text == Key.Return {
+                AppState.prompt-choose(AppState.prompt-selected);
+            } else if event.text == Key.Backtab || event.text == Key.UpArrow || event.text == Key.LeftArrow {
+                AppState.prompt-move(-1);
+            } else if event.text == Key.Tab || event.text == Key.DownArrow || event.text == Key.RightArrow {
+                AppState.prompt-move(event.modifiers.shift ? -1 : 1);
+            } else {
+                return false;
+            }
+            true
+        }
+        for choice[index] in AppState.prompt-choices: VerticalLayout {
+            Button {
+                text: ProjectText.choice-label(choice.kind, AppState.prompt-count);
+                kind: index == AppState.prompt-selected ? ButtonKind.primary : ButtonKind.secondary;
+                large: true;
+                enabled: choice.enabled;
+                clicked => {
+                    AppState.prompt-choose(index);
+                }
+            }
+        }
+    }
+
+    if AppState.notices-visible: DialogFrame {
+        title: @tr("Project converted");
+        card-width: 620px;
+        enter-cancels: true;
+        cancelled => {
+            AppState.notices-close();
+        }
+
+        Text {
+            text: @tr("The converted project was saved as:");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+        }
+        Rectangle {
+            background: Theme.input-bg;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: Theme.border;
+            height: path-text.preferred-height + 16px;
+            path-text := Text {
+                x: 10px;
+                y: 8px;
+                width: parent.width - 20px;
+                text: AppState.converted-path;
+                color: Theme.text-primary;
+                font-size: Theme.fs-sm;
+                font-family: Theme.font-mono;
+                wrap: TextWrap.word-wrap;
+            }
+        }
+        if AppState.notices.length == 0: Text {
+            text: @tr("The project was converted without problems");
+            color: Theme.success;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+        }
+        if AppState.notices.length > 0: ScrollArea {
+            height: min(listed.preferred-height, max(60px, root.height - 300px));
+            content-height: listed.preferred-height;
+            listed := VerticalLayout {
+                alignment: start;
+                spacing: 14px;
+                for notice in AppState.notices: HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 6px;
+                        Rectangle {
+                            y: 7px;
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.warning;
+                        }
+                    }
+                    Text {
+                        text: ProjectText.notice-text(notice.kind, notice.number);
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-md;
+                        wrap: TextWrap.word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Above every other dialog: Settings can raise them.
+export component ProjectQuestions inherits Rectangle {
+    callback discard-answered(bool);
+
+    // Frames of questions stay instantiated: one that vanishes with the question would take the focus down with it.
+    DialogFrame {
+        open: AppState.discard-question;
+        title: @tr("Unsaved changes");
+        card-width: 420px;
+        // Enter does not discard.
+        enter-accepts: false;
+        primary-text: @tr("Discard");
+        primary-icon: Icons.trash;
+        primary-danger: true;
+        accepted => {
+            root.discard-answered(true);
+        }
+        cancelled => {
+            root.discard-answered(false);
+        }
+        Text {
+            text: @tr("Discard changes?");
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+    }
+    DialogFrame {
+        open: AppState.relink-question > 0;
+        title: @tr("Relink media");
+        card-width: 520px;
+        primary-text: @tr("Relink anyway");
+        primary-icon: Icons.link;
+        accepted => {
+            AppState.relink-answer(true);
+        }
+        cancelled => {
+            AppState.relink-answer(false);
+        }
+        Text {
+            text: @tr("{n} segment does not fit this video. It stays in the project file and returns when the original is relinked." | "{n} segments do not fit this video. They stay in the project file and return when the original is relinked." % AppState.relink-question);
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+        }
+    }
+
+    DialogFrame {
+        open: AppState.save-question;
+        title: @tr("Unsaved changes");
+        card-width: 480px;
+        secondary-text: @tr("Discard");
+        secondary-icon: Icons.trash;
+        primary-text: @tr("Save");
+        primary-icon: Icons.save;
+        accepted => {
+            AppState.save-answer(1);
+        }
+        secondary => {
+            AppState.save-answer(2);
+        }
+        cancelled => {
+            AppState.save-answer(0);
+        }
+        Text {
+            text: @tr("Save the changes to the project?");
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+        }
+    }
+}

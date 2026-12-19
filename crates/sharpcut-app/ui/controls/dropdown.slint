@@ -1,0 +1,47 @@
+import { DropdownBase, DropdownItem } from "dropdown-base.slint";
+
+export component Dropdown inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: -1;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    callback selected(int);
+    callback closed();
+    public function grab-focus() {
+        base.grab-focus();
+    }
+
+    height: base.height;
+    min-width: base.min-width;
+    preferred-width: base.preferred-width;
+    accessible-role: AccessibleRole.none;
+
+    base := DropdownBase {
+        current-text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+        placeholder: root.placeholder;
+        label: root.label;
+        count: root.model.length;
+        current-index: root.current-index;
+        enabled: root.enabled;
+        show-hover: root.show-hover;
+        show-focus: root.show-focus;
+        closed => {
+            root.closed();
+        }
+        picked(i) => {
+            root.current-index = i;
+            root.selected(i);
+        }
+        for item[i] in root.model: DropdownItem {
+            text: item;
+            current: i == root.current-index;
+            highlighted: i == base.highlight;
+            clicked => {
+                base.choose(i);
+            }
+        }
+    }
+}

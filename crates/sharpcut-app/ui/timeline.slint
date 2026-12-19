@@ -1,0 +1,439 @@
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { SegmentBlock, SegmentGrip } from "timeline_segment.slint";
+import { ClipLabel } from "clip_label.slint";
+import { MarkersState } from "detect.slint";
+
+export component Timeline inherits Rectangle {
+    callback restore-focus();
+    property <length> film-h: AppState.media-open && AppState.thumbnails-on ? 40px : 0px;
+    property <length> wave-h: AppState.media-open && AppState.waveform-on ? 30px : 0px;
+    property <length> marks-h: AppState.media-open ? MarkersState.lanes * 14px : 0px;
+    property <length> extra: root.film-h + root.wave-h + root.marks-h;
+    property <bool> collapsed: AppState.timeline-collapsed;
+    preferred-height: root.collapsed ? 0px : 142px + root.extra;
+    min-height: root.collapsed ? 0px : 134px + root.extra;
+    max-height: root.collapsed ? 0px : 142px + root.extra;
+    visible: !root.collapsed;
+    background: Theme.bg-1;
+    clip: true;
+    // A hidden panel gets no release, so whatever is being dragged ends here.
+    changed collapsed => {
+        if (self.collapsed) {
+            AppState.segment-drag-cancel();
+            AppState.timeline-drag(false);
+            AppState.timeline-hover(0, false);
+        }
+    }
+    property <float> pinch-scale: 1;
+    property <int> hovered-segment: -1;
+
+    // The seek strip, keyframe ticks and lane rows are positions the UI tests rely on.
+    property <length> strip-y: 16px;
+    property <length> ticks-y: 36px;
+    property <length> lane-y: 44px;
+    property <length> lane-h: max(66px, min(74px, root.height - root.lane-y - root.extra - 24px));
+    property <length> film-y: root.lane-y + root.lane-h;
+    property <length> wave-y: root.film-y + root.film-h;
+    property <length> marks-y: root.wave-y + root.wave-h;
+    property <length> lanes-end: root.marks-y + root.marks-h;
+    // The lane area keeps its height however many rows the overlapping segments need, so
+    // the layout does not jump: rows share it equally and get shorter as lanes are added.
+    property <length> row-h: root.lane-h / max(1, AppState.timeline-lanes);
+
+    init => {
+        AppState.timeline-resized(self.width);
+    }
+    // Width is 0 until the first layout pass, so the initial publish also happens here.
+    changed width => {
+        AppState.timeline-resized(self.width);
+    }
+
+    ScaleRotateGestureHandler {
+        started => {
+            root.pinch-scale = 1;
+        }
+        updated => {
+            AppState.timeline-zoom-at(self.center.x / self.width, self.scale / root.pinch-scale);
+            root.pinch-scale = self.scale;
+        }
+
+        // Parent of everything else, so wheel events no child takes end up here.
+        TouchArea {
+            // Has the pointer even when a child takes the events.
+            // The preview belongs to the ruler, where the playhead is dragged.
+            function hover() {
+                AppState.timeline-hover(self.mouse-x / self.width, self.has-hover && self.mouse-y < root.lane-y);
+            }
+            changed mouse-x => {
+                self.hover();
+            }
+            changed mouse-y => {
+                self.hover();
+            }
+            changed has-hover => {
+                self.hover();
+            }
+            scroll-event(event) => {
+                if (event.modifiers.control || event.modifiers.meta) {
+                    AppState.timeline-zoom-at(self.mouse-x / self.width, pow(1.25, event.delta-y / 60px));
+                    return accept;
+                }
+                // Shift turns a wheel sideways where the system does not do it itself.
+                if (abs(event.delta-x / 1px) > abs(event.delta-y / 1px)) {
+                    AppState.timeline-pan(-event.delta-x / self.width);
+                    return accept;
+                }
+                if (event.modifiers.shift && event.delta-y != 0px) {
+                    AppState.timeline-pan(-event.delta-y / self.width);
+                    return accept;
+                }
+                AppState.wheel-seek(event.delta-y, event.modifiers.alt);
+                accept
+            }
+
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                background: Theme.border;
+            }
+
+            for label in AppState.timeline-time-labels: Rectangle {
+                x: label.x * root.width;
+                y: 0px;
+                width: 1px;
+                height: root.strip-y;
+                Rectangle {
+                    y: 11px;
+                    width: 1px;
+                    height: 5px;
+                    background: Theme.ruler-tick;
+                }
+
+                Text {
+                    x: 4px;
+                    y: 2px;
+                    text: label.text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-xs;
+                    font-family: Theme.font-mono;
+                    overflow: TextOverflow.clip;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+
+            Rectangle {
+                y: root.strip-y;
+                height: 20px;
+                background: Theme.bg-0;
+                accessible-role: AccessibleRole.slider;
+                accessible-label: @tr("Seek");
+                accessible-value: AppState.position-text;
+                accessible-value-minimum: 0;
+                accessible-value-maximum: 1;
+                accessible-action-increment => {
+                    AppState.step(true);
+                }
+                accessible-action-decrement => {
+                    AppState.step(false);
+                }
+
+                Rectangle {
+                    x: 0px;
+                    width: max(0, min(1, AppState.position-fraction)) * parent.width;
+                    background: Theme.selection;
+                }
+
+                seek-area := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left) {
+                            if (event.kind == PointerEventKind.down) {
+                                root.restore-focus();
+                                AppState.scrub(self.mouse-x / self.width);
+                            } else if (event.kind == PointerEventKind.up) {
+                                AppState.scrub-end(self.mouse-x / self.width);
+                            }
+                        }
+                        // A cancelled drag (focus loss, grab taken) must still end the scrub.
+                        if (event.kind == PointerEventKind.cancel) {
+                            AppState.scrub-end(AppState.position-fraction);
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            AppState.scrub(self.mouse-x / self.width);
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: root.ticks-y;
+                height: 8px;
+                for t in AppState.timeline-ticks: Rectangle {
+                    x: t * root.width;
+                    width: 1px;
+                    height: 5px;
+                    background: Theme.ruler-tick;
+                }
+            }
+
+            TouchArea {
+                y: root.ticks-y;
+                height: root.lanes-end - root.ticks-y;
+                mouse-cursor: MouseCursor.pointer;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left) {
+                        if (event.kind == PointerEventKind.down) {
+                            root.restore-focus();
+                            AppState.scrub(self.mouse-x / self.width);
+                        } else if (event.kind == PointerEventKind.up) {
+                            AppState.scrub-end(self.mouse-x / self.width);
+                        }
+                    }
+                    if (event.kind == PointerEventKind.cancel) {
+                        AppState.scrub-end(AppState.position-fraction);
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        AppState.scrub(self.mouse-x / self.width);
+                    }
+                }
+                clicked => {
+                    AppState.select-at(self.mouse-x / self.width);
+                }
+            }
+
+            Rectangle {
+                y: root.lane-y;
+                height: root.lane-h;
+                background: Theme.lane-segments;
+                clip: true;
+
+                // The selected block is drawn in a second pass so it sits in front of overlapping ones.
+                for seg in AppState.segment-rects: SegmentBlock {
+                    seg: seg;
+                    shown: !seg.selected;
+                    hovered: seg.index == root.hovered-segment;
+                    total-width: root.width;
+                    row-h: root.row-h;
+                    rename => {
+                        AppState.request-rename(seg.index);
+                    }
+                }
+
+                for seg in AppState.segment-rects: SegmentBlock {
+                    seg: seg;
+                    shown: seg.selected;
+                    hovered: seg.index == root.hovered-segment;
+                    total-width: root.width;
+                    row-h: root.row-h;
+                    rename => {
+                        AppState.request-rename(seg.index);
+                    }
+                }
+
+                // Pointer input, apart from the drawing: an element that is hidden
+                // by a change of selection would lose a drag.
+                for seg in AppState.segment-rects: SegmentGrip {
+                    pressed => {
+                        root.restore-focus();
+                    }
+                    seg: seg;
+                    total-width: root.width;
+                    row-h: root.row-h;
+                    hover-changed(over) => {
+                        if (over) {
+                            root.hovered-segment = seg.index;
+                        } else if (root.hovered-segment == seg.index) {
+                            root.hovered-segment = -1;
+                        }
+                    }
+                }
+            }
+
+            if root.film-h > 0px: Rectangle {
+                y: root.film-y;
+                height: root.film-h;
+                background: Theme.bg-0;
+                clip: true;
+                for tile in AppState.film-tiles: Image {
+                    x: tile.x * root.width;
+                    y: 1px;
+                    width: AppState.film-tile-width * root.width;
+                    height: parent.height - 2px;
+                    source: tile.picture;
+                    image-fit: ImageFit.cover;
+                }
+            }
+
+            if root.wave-h > 0px: Rectangle {
+                y: root.wave-y;
+                height: root.wave-h;
+                background: Theme.bg-0;
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: AppState.waveform-image;
+                    image-fit: ImageFit.fill;
+                    colorize: Theme.text-secondary;
+                }
+            }
+
+            if root.marks-h > 0px: Rectangle {
+                y: root.marks-y;
+                height: root.marks-h;
+                background: Theme.bg-0;
+                clip: true;
+                for mark in MarkersState.rects: Rectangle {
+                    x: mark.start * root.width;
+                    y: mark.row * 14px + 1px;
+                    width: max(3px, (mark.end - mark.start) * root.width);
+                    height: 12px;
+                    border-radius: 2px;
+                    clip: true;
+                    background: MarkersState.kind-color(mark.kind);
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: @tr("Marker {}", (mark.label != "" ? mark.label : MarkersState.kind-name(mark.kind)));
+                    accessible-action-default => {
+                        MarkersState.jump(mark.at);
+                    }
+                    Text {
+                        x: 3px;
+                        width: max(0px, parent.width - 6px);
+                        height: parent.height;
+                        text: (mark.label != "" ? mark.label : MarkersState.kind-name(mark.kind)) + (mark.confidence != "" ? " " + mark.confidence : "");
+                        color: white;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: TextOverflow.elide;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.restore-focus();
+                            MarkersState.jump(mark.at);
+                        }
+                    }
+                }
+            }
+
+            for mark[i] in AppState.clip-marks: Rectangle {
+                x: mark.x * root.width;
+                y: root.strip-y;
+                width: 1px;
+                height: root.lanes-end - root.strip-y;
+                background: Theme.text-secondary.with-alpha(0.7);
+            }
+
+            for mark[i] in AppState.clip-marks: ClipLabel {
+                // The clip ends where the next one starts; a mark left of the view is pinned.
+                property <float> end: i + 1 < AppState.clip-marks.length ? AppState.clip-marks[i + 1].x : 1;
+                x: max(0, mark.x) * root.width;
+                y: root.lanes-end + 2px;
+                width: max(0px, (self.end - max(0, mark.x)) * root.width);
+                height: 16px;
+                name: mark.name;
+            }
+
+            // The same 8px of slack as paging, drawn at the edge.
+            if AppState.media-open && AppState.position-fraction * root.width >= -8px && AppState.position-fraction * root.width <= root.width + 8px: Rectangle {
+                x: max(0, min(1, AppState.position-fraction)) * root.width - 1px;
+                y: root.strip-y;
+                width: 2px;
+                height: root.lanes-end - root.strip-y;
+                background: Theme.playhead;
+                Path {
+                    x: -5px;
+                    y: -4px;
+                    width: 12px;
+                    height: 12px;
+                    viewbox-width: 12;
+                    viewbox-height: 12;
+                    commands: "M 0 0 L 12 0 L 12 5 L 6 11 L 0 5 Z";
+                    fill: Theme.playhead;
+                }
+            }
+
+            if AppState.media-open && AppState.held-fraction >= 0 && AppState.held-fraction <= 1: Rectangle {
+                x: AppState.held-fraction * root.width - 1px;
+                y: root.strip-y;
+                width: 2px;
+                height: root.lanes-end - root.strip-y;
+                background: Theme.playhead.with-alpha(0.5);
+                Path {
+                    x: -5px;
+                    y: -4px;
+                    width: 12px;
+                    height: 12px;
+                    viewbox-width: 12;
+                    viewbox-height: 12;
+                    commands: "M 0 0 L 12 0 L 12 5 L 6 11 L 0 5 Z";
+                    fill: transparent;
+                    stroke: Theme.playhead;
+                    stroke-width: 1.5px;
+                }
+            }
+
+            // Overview: the visible part of the zoomed timeline.
+            overview := Rectangle {
+                y: root.height - 7px;
+                height: 6px;
+                visible: AppState.timeline-view-span < 1;
+                background: Theme.bg-0;
+                accessible-role: AccessibleRole.slider;
+                accessible-label: @tr("Scroll timeline");
+                accessible-value: round(AppState.timeline-view-start * 100);
+                accessible-value-minimum: 0;
+                accessible-value-maximum: 100;
+                accessible-action-increment => {
+                    AppState.timeline-pan(0.5);
+                }
+                accessible-action-decrement => {
+                    AppState.timeline-pan(-0.5);
+                }
+
+                property <length> thumb-w: max(24px, AppState.timeline-view-span * self.width);
+                property <length> travel: max(1px, self.width - self.thumb-w);
+                property <length> grab;
+                property <bool> dragging;
+
+                thumb := Rectangle {
+                    x: AppState.timeline-view-start * overview.travel;
+                    width: overview.thumb-w;
+                    border-radius: 3px;
+                    background: drag.pressed || drag.has-hover ? Theme.accent : Theme.ruler-tick;
+                }
+
+                drag := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            root.restore-focus();
+                            overview.grab = self.mouse-x >= thumb.x && self.mouse-x <= thumb.x + thumb.width ? self.mouse-x - thumb.x : thumb.width / 2;
+                            overview.dragging = true;
+                            AppState.timeline-drag(true);
+                            AppState.timeline-pan-to((self.mouse-x - overview.grab) / overview.travel);
+                        } else if (overview.dragging && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel)) {
+                            overview.dragging = false;
+                            AppState.timeline-drag(false);
+                        }
+                    }
+                    moved => {
+                        if (overview.dragging) {
+                            AppState.timeline-pan-to((self.mouse-x - overview.grab) / overview.travel);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

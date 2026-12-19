@@ -1,0 +1,97 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "../icons.slint";
+import { FocusRing } from "focus-ring.slint";
+
+export component Checkbox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> show-hover;
+    in property <bool> show-focus;
+    callback toggled(bool);
+    public function grab-focus() {
+        fs.focus();
+    }
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+    property <bool> kb-focus;
+
+    function flip() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    height: 24px;
+    preferred-width: row.preferred-width;
+    accessible-role: AccessibleRole.checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        root.flip();
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " ") {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                fs.focus();
+                root.flip();
+            }
+        }
+    }
+
+    row := HorizontalLayout {
+        spacing: 8px;
+        box := Rectangle {
+            width: 16px;
+            height: 16px;
+            y: (root.height - self.height) / 2;
+            border-radius: Theme.r-sm;
+            border-width: 1.5px;
+            border-color: !root.enabled ? Theme.border : root.checked ? transparent : root.hovered ? Theme.text-secondary : Theme.border-strong;
+            background: !root.enabled ? Theme.bg-2 : root.checked ? (root.hovered ? Theme.accent-hover : Theme.accent) : Theme.input-bg;
+            animate background { duration: Theme.dur-fast; }
+            Icon {
+                source: Icons.check;
+                size: 14px;
+                x: 1px;
+                y: 1px;
+                tint: root.enabled ? Theme.on-accent : Theme.text-disabled;
+                opacity: root.checked ? 1.0 : 0.0;
+                animate opacity { duration: Theme.dur-fast; }
+            }
+            FocusRing {
+                active: root.kb-focus || root.show-focus;
+                radius: Theme.r-sm;
+            }
+        }
+        if root.text != "": Text {
+            accessible-role: AccessibleRole.none;
+            text: root.text;
+            overflow: elide;
+            color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+            font-size: Theme.fs-md;
+            vertical-alignment: center;
+        }
+    }
+}

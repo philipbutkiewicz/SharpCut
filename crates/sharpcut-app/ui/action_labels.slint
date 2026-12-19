@@ -1,0 +1,132 @@
+export global ActionLabels {
+    pure public function label(action: string) -> string {
+        if (action == "play-pause") {
+            return @tr("Play or pause");
+        }
+        if (action == "step-back") {
+            return @tr("Step back");
+        }
+        if (action == "step-forward") {
+            return @tr("Step forward");
+        }
+        if (action == "prev-cut") {
+            return @tr("Previous cut");
+        }
+        if (action == "next-cut") {
+            return @tr("Next cut");
+        }
+        if (action == "go-to-start") {
+            return @tr("Go to start");
+        }
+        if (action == "go-to-end") {
+            return @tr("Go to end");
+        }
+        if (action == "go-to-segment-start") {
+            return @tr("Go to segment start");
+        }
+        if (action == "go-to-segment-end") {
+            return @tr("Go to segment end");
+        }
+        if (action == "insert-cut") {
+            return @tr("Insert cut");
+        }
+        if (action == "split-cut") {
+            return @tr("Split cut");
+        }
+        if (action == "remove-cut") {
+            return @tr("Remove cut");
+        }
+        if (action == "set-start") {
+            return @tr("Set cut start");
+        }
+        if (action == "set-end") {
+            return @tr("Set cut end");
+        }
+        if (action == "open-media") {
+            return @tr("Open media");
+        }
+        if (action == "open-url") {
+            return @tr("Open URL");
+        }
+        if (action == "open-folder") {
+            return @tr("Open folder");
+        }
+        if (action == "add-media") {
+            return @tr("Add media");
+        }
+        if (action == "save") {
+            return @tr("Save project");
+        }
+        if (action == "working-folder") {
+            return @tr("Working folder");
+        }
+        if (action == "close-file") {
+            return @tr("Close file");
+        }
+        if (action == "save-as") {
+            return @tr("Save as");
+        }
+        if (action == "show-settings") {
+            return @tr("Settings");
+        }
+        if (action == "undo") {
+            return @tr("Undo");
+        }
+        if (action == "redo") {
+            return @tr("Redo");
+        }
+        if (action == "capture-frame") {
+            return @tr("Capture frame");
+        }
+        if (action == "export") {
+            return @tr("Export");
+        }
+        if (action == "toggle-fullscreen") {
+            return @tr("Toggle full screen");
+        }
+        if (action == "zoom-in") {
+            return @tr("Zoom in");
+        }
+        if (action == "zoom-out") {
+            return @tr("Zoom out");
+        }
+        if (action == "zoom-fit") {
+            return @tr("Zoom to fit");
+        }
+        if (action == "toggle-segments") {
+            return @tr("Show or hide segments");
+        }
+        if (action == "toggle-timeline") {
+            return @tr("Show or hide the timeline");
+        }
+        if (action == "toggle-jobs") {
+            return @tr("Show or hide jobs");
+        }
+        if (action == "toggle-markers") {
+            return @tr("Show or hide markers");
+        }
+        return action;
+    }
+
+    pure public function area(area: string) -> string {
+        if (area == "playback") {
+            return @tr("Playback");
+        }
+        if (area == "navigation") {
+            return @tr("Navigation");
+        }
+        if (area == "segments") {
+            return @tr("Segments");
+        }
+        if (area == "file") {
+            return @tr("File");
+        }
+        if (area == "edit") {
+            return @tr("Edit");
+        }
+        if (area == "view") {
+            return @tr("View");
+        }
+        return area;
+    }
+}

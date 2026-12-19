@@ -1,0 +1,411 @@
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+import { TextField } from "controls/text-field.slint";
+import { ModeSwitch, ViewsState } from "controls/mode-switch.slint";
+import { InputList } from "tools/inputs.slint";
+
+// Kinds: 0 blank, 1 frozen, 2 low motion, 3 quiet, 4 object.
+export struct DetectRuleRow {
+    kind: int,
+    on: bool,
+    threshold: string,
+    minimum: string,
+    bad-threshold: bool,
+    bad-minimum: bool,
+}
+
+export struct MarkerRow {
+    // Position in the project's list.
+    index: int,
+    kind: int,
+    label: string,
+    time: string,
+    confidence: string,
+}
+
+export struct MarkerRect {
+    start: float,
+    end: float,
+    row: int,
+    kind: int,
+    label: string,
+    confidence: string,
+    // Position in the panel's list.
+    at: int,
+}
+
+export global MarkersState {
+    in-out property <bool> shown;
+    in property <[MarkerRow]> rows;
+    in property <[MarkerRect]> rects;
+    in property <int> lanes;
+
+    callback jump(int);
+    callback remove(int);
+    callback clear();
+    callback create(bool);
+
+    pure public function kind-name(kind: int) -> string {
+        if kind == 0 {
+            return @tr("Blank");
+        }
+        if kind == 1 {
+            return @tr("Frozen");
+        }
+        if kind == 2 {
+            return @tr("Low motion");
+        }
+        if kind == 3 {
+            return @tr("Quiet");
+        }
+        return @tr("Object");
+    }
+
+    pure public function kind-color(kind: int) -> color {
+        return kind == 0 ? #7f8c9b : kind == 1 ? #3d9bd1 : kind == 2 ? #c79a2b : kind == 3 ? #9b6bc9 : #3aa66f;
+    }
+}
+
+export global DetectState {
+    in property <bool> shown;
+    // 0 current file, 1 batch.
+    in-out property <int> scope;
+    in-out property <[DetectRuleRow]> rules;
+    in property <bool> can-start;
+
+    callback open();
+    callback close();
+    callback changed();
+    callback start();
+}
+
+component RuleRow inherits HorizontalLayout {
+    in property <DetectRuleRow> rule;
+    callback toggled(bool);
+    callback threshold-edited(string);
+    callback minimum-edited(string);
+    spacing: 8px;
+
+    Checkbox {
+        y: (parent.height - self.height) / 2;
+        width: 130px;
+        text: MarkersState.kind-name(root.rule.kind);
+        checked: root.rule.on;
+        toggled(on) => {
+            root.toggled(on);
+        }
+    }
+    TextField {
+        width: 100px;
+        field-name: MarkersState.kind-name(root.rule.kind) + " " + @tr("Threshold");
+        text: root.rule.threshold;
+        enabled: root.rule.on;
+        force-invalid: root.rule.bad-threshold;
+        mono: true;
+        edited(text) => {
+            root.threshold-edited(text);
+        }
+    }
+    Text {
+        width: 70px;
+        text: root.rule.kind == 3 ? "dB" : root.rule.kind == 0 ? @tr("% alike") : @tr("% changed");
+        color: Theme.text-secondary;
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+    }
+    TextField {
+        width: 100px;
+        field-name: MarkersState.kind-name(root.rule.kind) + " " + @tr("Minimum seconds");
+        text: root.rule.minimum;
+        enabled: root.rule.on;
+        force-invalid: root.rule.bad-minimum;
+        mono: true;
+        edited(text) => {
+            root.minimum-edited(text);
+        }
+    }
+}
+
+export component DetectDialog inherits Rectangle {
+    visible: DetectState.shown;
+
+    if DetectState.shown: DialogFrame {
+        title: @tr("Detect");
+        card-width: 560px;
+        primary-text: @tr("Start detection");
+        primary-icon: Icons.play;
+        primary-enabled: DetectState.can-start;
+        accepted => {
+            DetectState.start();
+        }
+        cancelled => {
+            DetectState.close();
+        }
+
+        ModeSwitch {
+            advanced <=> ViewsState.detect;
+            toggled => {
+                ViewsState.changed();
+                DetectState.changed();
+            }
+        }
+
+        Dropdown {
+            label: @tr("Files");
+            model: [@tr("Current file"), @tr("Batch")];
+            current-index: DetectState.scope;
+            enabled: AppState.media-open;
+            selected(i) => {
+                DetectState.scope = i;
+                DetectState.changed();
+            }
+        }
+        if DetectState.scope == 1: VerticalLayout {
+            InputList {
+                height: clamp(self.preferred-height, 160px, max(160px, root.height - 440px));
+            }
+        }
+
+        if !ViewsState.detect: VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Mark the parts of the video with:");
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+            }
+            for rule[i] in DetectState.rules: Checkbox {
+                text: rule.kind == 0 ? @tr("Black or blank picture")
+                    : rule.kind == 1 ? @tr("Frozen picture")
+                    : rule.kind == 2 ? @tr("Very little movement")
+                    : @tr("Silence");
+                checked: rule.on;
+                toggled(on) => {
+                    DetectState.rules[i].on = on;
+                    DetectState.changed();
+                }
+            }
+        }
+
+        if ViewsState.detect: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 130px;
+                }
+                Text {
+                    width: 178px;
+                    text: @tr("Threshold");
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    accessible-role: AccessibleRole.none;
+                }
+                Text {
+                    text: @tr("Minimum seconds");
+                    color: Theme.text-secondary;
+                    font-size: Theme.fs-sm;
+                    overflow: TextOverflow.elide;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+            for rule[i] in DetectState.rules: RuleRow {
+                rule: rule;
+                toggled(on) => {
+                    DetectState.rules[i].on = on;
+                    DetectState.changed();
+                }
+                threshold-edited(text) => {
+                    DetectState.rules[i].threshold = text;
+                    DetectState.changed();
+                }
+                minimum-edited(text) => {
+                    DetectState.rules[i].minimum = text;
+                    DetectState.changed();
+                }
+            }
+        }
+    }
+}
+
+export component MarkersPanel inherits Rectangle {
+    callback restore-focus();
+    // Narrows when the three side panels would not fit beside the video.
+    horizontal-stretch: 0;
+    min-width: 180px;
+    preferred-width: 280px;
+    max-width: 280px;
+    accessible-role: AccessibleRole.list;
+    accessible-label: @tr("Markers");
+    background: Theme.bg-1;
+
+    Rectangle {
+        width: 1px;
+        x: 0px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: Theme.bg-2;
+            Text {
+                x: 14px;
+                text: @tr("Markers").to-uppercase();
+                color: Theme.text-secondary;
+                font-size: Theme.fs-xs;
+                font-weight: Theme.fw-semibold;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            Text {
+                x: parent.width - self.width - 40px;
+                text: MarkersState.rows.length;
+                color: Theme.text-disabled;
+                font-size: Theme.fs-xs;
+                font-family: Theme.font-mono;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            IconButton {
+                x: parent.width - self.width - 6px;
+                y: (parent.height - self.height) / 2;
+                button-size: 26px;
+                icon: Icons.close;
+                label: @tr("Hide markers");
+                tooltip: @tr("Hide markers");
+                clicked => {
+                    AppState.toggle-markers();
+                    root.restore-focus();
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        if MarkersState.rows.length == 0: VerticalLayout {
+            padding: 20px;
+            alignment: center;
+            vertical-stretch: 1;
+            Text {
+                text: @tr("No markers");
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                for row[i] in MarkersState.rows: Rectangle {
+                    height: 44px;
+                    border-radius: Theme.r-md;
+                    accessible-role: AccessibleRole.list-item;
+                    accessible-label: (row.label != "" ? row.label : MarkersState.kind-name(row.kind)) + ", " + row.time;
+                    accessible-action-default => {
+                        MarkersState.jump(i);
+                    }
+                    background: touch.has-hover ? Theme.surface-hover : transparent;
+                    touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            MarkersState.jump(i);
+                            root.restore-focus();
+                        }
+                    }
+                    Rectangle {
+                        x: 10px;
+                        y: 10px;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 3px;
+                        background: MarkersState.kind-color(row.kind);
+                    }
+                    Text {
+                        x: 28px;
+                        y: 6px;
+                        width: parent.width - 62px;
+                        text: MarkersState.kind-name(row.kind) + (row.label != "" ? " · " + row.label : "") + (row.confidence != "" ? " · " + row.confidence : "");
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-md;
+                        overflow: TextOverflow.elide;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    Text {
+                        x: 28px;
+                        y: 26px;
+                        width: parent.width - 62px;
+                        text: row.time;
+                        color: Theme.text-secondary;
+                        font-size: Theme.fs-xs;
+                        font-family: Theme.font-mono;
+                        overflow: TextOverflow.elide;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    IconButton {
+                        x: parent.width - 30px;
+                        y: 10px;
+                        button-size: 24px;
+                        glyph: 14px;
+                        icon: Icons.trash;
+                        label: @tr("Remove marker");
+                        tooltip: @tr("Remove marker");
+                        clicked => {
+                            MarkersState.remove(row.index);
+                            root.restore-focus();
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            Text {
+                text: @tr("Create segments");
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+            }
+            Button {
+                text: @tr("Skip markers");
+                enabled: MarkersState.rows.length > 0;
+                clicked => {
+                    MarkersState.create(false);
+                    root.restore-focus();
+                }
+            }
+            Button {
+                text: @tr("Keep markers");
+                enabled: MarkersState.rows.length > 0;
+                clicked => {
+                    MarkersState.create(true);
+                    root.restore-focus();
+                }
+            }
+            Button {
+                text: @tr("Clear markers");
+                enabled: MarkersState.rows.length > 0;
+                clicked => {
+                    MarkersState.clear();
+                    root.restore-focus();
+                }
+            }
+        }
+    }
+}

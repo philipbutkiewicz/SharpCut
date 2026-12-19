@@ -1,0 +1,12 @@
+[package]
+name = "sharpcut-testmedia"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+ffmpeg-next = "9.1"
+libc = "0.2"
+tempfile = "3"

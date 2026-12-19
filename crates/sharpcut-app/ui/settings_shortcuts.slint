@@ -1,0 +1,183 @@
+import { Icons } from "icons.slint";
+import { Theme } from "theme.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { Kbd } from "controls/kbd.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+import { ActionLabels } from "action_labels.slint";
+
+export struct KeyRow {
+    action: string,
+    area: string,
+    keys: string,
+    assigned: bool,
+    custom: bool,
+    fixed: bool,
+    first-in-area: bool,
+}
+
+// Written by src/bind/shortcuts_settings.rs.
+export global ShortcutsState {
+    in property <[KeyRow]> rows;
+    // Row waiting for a key press, -1 for none.
+    in property <int> capturing: -1;
+    // 0 none, 1 reserved key, 2 held by conflict-action
+    in property <int> notice;
+    in property <string> conflict-action;
+    in property <bool> custom-any;
+    callback change(int);
+    callback reset(int);
+    callback reset-all();
+    callback captured(string, bool, bool, bool, bool);
+    callback cancel-capture();
+    callback replace();
+}
+
+export component ShortcutsTab inherits Rectangle {
+
+    property <int> capturing: ShortcutsState.capturing;
+    changed capturing => {
+        if (self.capturing >= 0) {
+            capture.focus();
+        }
+    }
+
+    capture := FocusScope {
+        key-pressed(event) => {
+            if (ShortcutsState.capturing < 0) {
+                return reject;
+            }
+            ShortcutsState.captured(event.text, event.modifiers.shift, event.modifiers.alt, event.modifiers.control, event.modifiers.meta);
+            accept
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+        ScrollArea {
+            vertical-stretch: 1;
+            min-height: 120px;
+            preferred-height: list.preferred-height;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                for row[i] in ShortcutsState.rows: Rectangle {
+                    height: row.first-in-area ? 54px : 32px;
+                    if row.first-in-area: Text {
+                        x: 0px;
+                        y: 4px;
+                        width: parent.width;
+                        text: ActionLabels.area(row.area).to-uppercase();
+                        color: Theme.text-secondary;
+                        font-size: Theme.fs-xs;
+                        font-weight: Theme.fw-semibold;
+                        letter-spacing: 0.6px;
+                        horizontal-alignment: left;
+                    }
+                    HorizontalLayout {
+                        y: row.first-in-area ? 22px : 0px;
+                        height: 32px;
+                        spacing: 8px;
+                        Text {
+                            text: ActionLabels.label(row.action);
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-md;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: TextOverflow.elide;
+                        }
+                        Rectangle {
+                            width: 150px;
+                            if ShortcutsState.capturing == i: Text {
+                                text: @tr("Press a key");
+                                color: Theme.accent;
+                                font-size: Theme.fs-sm;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
+                            }
+                            if ShortcutsState.capturing != i: HorizontalLayout {
+                                alignment: end;
+                                Kbd {
+                                    y: 6px;
+                                    text: row.assigned ? row.keys : @tr("None");
+                                    dim: !row.assigned;
+                                }
+                            }
+                        }
+                        Button {
+                            text: ShortcutsState.capturing == i ? @tr("Cancel") : @tr("Change");
+                            visible: !row.fixed;
+                            min-width: 72px;
+                            clicked => {
+                                if (ShortcutsState.capturing == i) {
+                                    ShortcutsState.cancel-capture();
+                                } else {
+                                    ShortcutsState.change(i);
+                                }
+                            }
+                        }
+                        Button {
+                            text: @tr("Reset");
+                            visible: !row.fixed;
+                            enabled: row.custom;
+                            min-width: 60px;
+                            clicked => {
+                                ShortcutsState.reset(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if ShortcutsState.notice == 1: Text {
+            text: @tr("That key is reserved");
+            color: Theme.danger;
+            font-size: Theme.fs-sm;
+        }
+        if ShortcutsState.notice == 2: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Already used by {}", ActionLabels.label(ShortcutsState.conflict-action));
+                color: Theme.warning;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: TextOverflow.elide;
+            }
+            Button {
+                text: @tr("Replace");
+                clicked => {
+                    ShortcutsState.replace();
+                }
+            }
+            Button {
+                text: @tr("Cancel");
+                clicked => {
+                    ShortcutsState.cancel-capture();
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            Button {
+                text: @tr("Reset all");
+                has-icon: true;
+                icon: Icons.reload;
+                enabled: ShortcutsState.custom-any;
+                clicked => {
+                    ShortcutsState.reset-all();
+                }
+            }
+            Text {
+                text: @tr("Esc cancels, Backspace clears");
+                visible: ShortcutsState.capturing >= 0;
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}

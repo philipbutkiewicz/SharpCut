@@ -1,0 +1,123 @@
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    in property <string> field-name;
+    in property <string> placeholder;
+    in property <string> error;
+    in property <string> hint;
+    in property <bool> mono;
+    in property <bool> secret;
+    in property <bool> enabled: true;
+    in property <length> field-width: 100px;
+    in property <bool> force-invalid;
+    in property <bool> show-focus;
+    callback edited(string);
+    callback accepted(string);
+    public function grab-focus() {
+        input.focus();
+    }
+    public function select-all() {
+        input.select-all();
+    }
+
+    out property <bool> editing: input.has-focus;
+
+    property <bool> invalid: error != "" || force-invalid;
+    property <bool> focused: input.has-focus || show-focus;
+
+    preferred-width: Math.max(field-width, 120px);
+    height: (label != "" ? 20px : 0px) + Theme.control-h + (error != "" || hint != "" ? 18px : 0px);
+
+    VerticalLayout {
+        spacing: 4px;
+        if root.label != "": Text {
+            accessible-role: AccessibleRole.none;
+            text: root.label;
+            color: root.enabled ? Theme.text-secondary : Theme.text-disabled;
+            font-size: Theme.fs-sm;
+            font-weight: Theme.fw-medium;
+            height: 16px;
+        }
+        Rectangle {
+            height: Theme.control-h;
+            border-radius: Theme.r-md;
+            background: root.enabled ? Theme.input-bg : Theme.bg-2;
+            border-width: root.focused || root.invalid ? 1.5px : 1px;
+            border-color: !root.enabled ? Theme.border
+                : root.invalid ? Theme.danger
+                : root.focused ? Theme.focus-ring
+                : ta.has-hover ? Theme.border-strong : Theme.border;
+            animate border-color { duration: Theme.dur-fast; }
+            ta := TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => {
+                    input.focus();
+                }
+            }
+            // TextInput does not scroll itself: clip it and shift it to keep the cursor in view.
+            viewport := Rectangle {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                clip: true;
+                input := TextInput {
+                    property <length> scroll;
+                    x: min(0px, max(parent.width - self.width, self.scroll));
+                    width: max(parent.width, self.preferred-width);
+                    height: parent.height;
+                    text <=> root.text;
+                    accessible-label: root.label != "" ? root.label : root.field-name;
+                    enabled: root.enabled;
+                    color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+                    font-size: Theme.fs-md;
+                    font-family: root.mono ? Theme.font-mono : "";
+                    vertical-alignment: center;
+                    selection-background-color: Theme.selection-strong;
+                    selection-foreground-color: Theme.text-primary;
+                    single-line: true;
+                    input-type: root.secret ? InputType.password : InputType.text;
+                    cursor-position-changed(at) => {
+                        if (at.x + self.x < 0px) {
+                            self.scroll = -at.x;
+                        } else if (at.x + self.x > parent.width - 2px) {
+                            self.scroll = parent.width - at.x - 2px;
+                        }
+                    }
+                    changed has-focus => {
+                        AppState.text-editing = self.has-focus;
+                    }
+                    edited => {
+                        root.edited(self.text);
+                    }
+                    accepted => {
+                        root.accepted(self.text);
+                    }
+                }
+            }
+            if root.text == "" && root.placeholder != "": Text {
+                accessible-role: AccessibleRole.none;
+                x: 10px;
+                width: parent.width - 20px;
+                overflow: elide;
+                text: root.placeholder;
+                color: Theme.text-disabled;
+                font-size: Theme.fs-md;
+                font-family: root.mono ? Theme.font-mono : "";
+                vertical-alignment: center;
+                height: parent.height;
+            }
+        }
+        if root.error != "" || root.hint != "": Text {
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+            text: root.error != "" ? root.error : root.hint;
+            overflow: elide;
+            color: root.error != "" ? Theme.danger : Theme.text-secondary;
+            font-size: Theme.fs-xs;
+            height: 14px;
+        }
+    }
+}

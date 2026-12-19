@@ -1,0 +1,465 @@
+import { AppState } from "../state.slint";
+import { AfterField } from "../controls/after-field.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { Icons } from "../icons.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TemplateField } from "../controls/template-field.slint";
+import { InputList } from "inputs.slint";
+import { OptionsPanel, OptionsState } from "options.slint";
+
+export struct MergeCell {
+    text: string,
+    // Silence in place of a missing track.
+    filled: bool,
+    // Custom only: silence or nothing, then the file's streams.
+    choices: [string],
+    current: int,
+}
+
+export struct MergeTrack {
+    title: string,
+    cells: [MergeCell],
+}
+
+export global MergeState {
+    in property <bool> shown;
+    // Read inputs, one grid row each.
+    in property <[string]> files;
+    // Same as source, MP4, MOV, MKV, WebM, MPEG-TS.
+    in-out property <int> container;
+    in property <string> container-note;
+    in-out property <bool> chapters: true;
+    in property <bool> tracks-differ;
+    // Follow a file, keep all, custom.
+    in property <int> layout;
+    in-out property <int> follow;
+    in property <[MergeTrack]> tracks;
+    in property <[string]> dropped;
+    in property <[string]> errors;
+    in property <[string]> warnings;
+    in property <bool> can-reencode;
+    in property <bool> reencode-ready;
+    // Re-encode to match was chosen.
+    in property <bool> reencoding;
+    in property <bool> can-start;
+    in property <string> output;
+    in-out property <string> template;
+    in property <string> default-template;
+    // Next to the first file, chosen folder.
+    in-out property <int> destination;
+    in property <string> folder;
+    in-out property <bool> overwrite;
+    in-out property <bool> write-log;
+    in-out property <int> after;
+
+    out property <string> folder-title: @tr("Output folder");
+
+    pure public function silence() -> string {
+        return @tr("Silence");
+    }
+    pure public function nothing() -> string {
+        return @tr("Nothing");
+    }
+    pure public function audio(n: int) -> string {
+        return @tr("Audio {}", n);
+    }
+    pure public function subtitles(n: int) -> string {
+        return @tr("Subtitles {}", n);
+    }
+    pure public function kind(k: int) -> string {
+        return k == 0 ? @tr("Video") : k == 1 ? @tr("Audio") : k == 2 ? @tr("Subtitles") : k == 3 ? @tr("Cover") : k == 4 ? @tr("Data") : @tr("Attachment");
+    }
+
+    callback open();
+    callback open-with([string]);
+    callback changed();
+    callback set-layout(int);
+    // Track, file, choice.
+    callback set-cell(int, int, int);
+    callback remove-track(int);
+    // 0 audio, 1 subtitles.
+    callback add-track(int);
+    callback pick-folder();
+    callback reencode();
+    callback lossless();
+    callback start();
+    callback close();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+component Cell inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-primary;
+    font-size: Theme.fs-sm;
+    vertical-alignment: center;
+    overflow: TextOverflow.elide;
+}
+
+// Horizontal counterpart of ScrollArea, as tall as its content.
+component SideScroll inherits Rectangle {
+    in property <length> content-width;
+    in property <length> content-height;
+    property <bool> overflowing: content-width > self.width + 0.5px;
+    property <length> thumb-width: max(24px, self.width * self.width / max(content-width, 1px));
+
+    height: content-height + (overflowing ? 12px : 0px);
+
+    flick := Flickable {
+        y: 0px;
+        height: root.content-height;
+        content-width: max(root.content-width, self.width);
+        content-height: self.height;
+        @children
+    }
+
+    if root.overflowing: Rectangle {
+        y: root.height - self.height;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.border;
+        Rectangle {
+            x: -flick.content-x / (root.content-width - flick.width) * (parent.width - self.width);
+            width: root.thumb-width;
+            border-radius: 4px;
+            background: bar.has-hover || bar.pressed ? Theme.text-secondary : Theme.text-disabled;
+        }
+        bar := TouchArea {
+            function seek() {
+                flick.content-x = -Math.clamp((self.mouse-x - root.thumb-width / 2) / (self.width - root.thumb-width), 0, 1) * (root.content-width - flick.width);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.seek();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    self.seek();
+                }
+            }
+        }
+    }
+}
+
+component TrackGrid inherits SideScroll {
+    property <length> name-width: 116px;
+    property <length> column: 152px;
+    property <bool> custom: MergeState.layout == 2;
+
+    content-width: name-width + MergeState.tracks.length * (column + 8px);
+    content-height: grid.preferred-height;
+
+    grid := VerticalLayout {
+        alignment: start;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Rectangle {
+                width: root.name-width;
+            }
+            for track[t] in MergeState.tracks: HorizontalLayout {
+                width: root.column;
+                spacing: 4px;
+                Cell {
+                    text: track.title;
+                    font-weight: Theme.fw-semibold;
+                    wrap: TextWrap.word-wrap;
+                    horizontal-stretch: 1;
+                }
+                if root.custom: IconButton {
+                    button-size: 24px;
+                    icon: Icons.close;
+                    label: @tr("Remove {}", track.title);
+                    tooltip: @tr("Remove");
+                    clicked => {
+                        MergeState.remove-track(t);
+                    }
+                }
+            }
+        }
+        for file[f] in MergeState.files: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            height: root.custom ? Theme.control-h : 22px;
+            Cell {
+                width: root.name-width;
+                text: file;
+                color: Theme.text-secondary;
+            }
+            for track[t] in MergeState.tracks: Rectangle {
+                width: root.column;
+                if !root.custom: Cell {
+                    width: parent.width;
+                    height: parent.height;
+                    text: track.cells[f].text;
+                    color: track.cells[f].filled ? Theme.warning : Theme.text-primary;
+                }
+                if root.custom: Dropdown {
+                    width: parent.width;
+                    model: track.cells[f].choices;
+                    current-index: track.cells[f].current;
+                    selected(i) => {
+                        MergeState.set-cell(t, f, i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MergeDialog inherits Rectangle {
+    visible: MergeState.shown;
+
+    if MergeState.shown: DialogFrame {
+        title: @tr("Merge files");
+        card-width: 1040px;
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: MergeState.can-start;
+        accepted => {
+            MergeState.start();
+        }
+        cancelled => {
+            MergeState.close();
+        }
+
+        HorizontalLayout {
+            // As tall as the list or the options need, up to the window.
+            height: min(max(360px, max(inputs.preferred-height, options.preferred-height)), root.height - 170px);
+            spacing: 16px;
+
+            VerticalLayout {
+                width: 440px;
+                inputs := InputList {
+                    vertical-stretch: 1;
+                    errors: MergeState.errors;
+                    warnings: MergeState.warnings;
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+            ScrollArea {
+                horizontal-stretch: 1;
+                content-height: options.preferred-height;
+                options := VerticalLayout {
+                    alignment: start;
+                    spacing: 10px;
+
+                    if MergeState.reencoding: HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: @tr("Back to lossless");
+                            has-icon: true;
+                            icon: Icons.undo;
+                            clicked => {
+                                MergeState.lossless();
+                            }
+                        }
+                    }
+                    if MergeState.can-reencode && !MergeState.reencoding: HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: @tr("Re-encode to Match");
+                            has-icon: true;
+                            icon: Icons.reload;
+                            enabled: MergeState.reencode-ready;
+                            clicked => {
+                                MergeState.reencode();
+                            }
+                        }
+                    }
+
+                    if MergeState.tracks-differ || MergeState.layout != 0: Field {
+                        label: @tr("Track layout");
+                        Dropdown {
+                            label: @tr("Track layout");
+                            model: [@tr("Follow a file"), @tr("Keep all"), @tr("Custom")];
+                            current-index: MergeState.layout;
+                            selected(i) => {
+                                MergeState.set-layout(i);
+                            }
+                        }
+                        if MergeState.layout == 0: Dropdown {
+                            label: @tr("File");
+                            width: 220px;
+                            model: MergeState.files;
+                            current-index: MergeState.follow;
+                            selected(i) => {
+                                MergeState.follow = i;
+                                MergeState.changed();
+                            }
+                        }
+                    }
+                    if MergeState.tracks.length > 0: TrackGrid { }
+                    if MergeState.layout == 2: HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        Button {
+                            text: @tr("Add audio track");
+                            has-icon: true;
+                            icon: Icons.plus;
+                            clicked => {
+                                MergeState.add-track(0);
+                            }
+                        }
+                        Button {
+                            text: @tr("Add subtitle track");
+                            has-icon: true;
+                            icon: Icons.plus;
+                            clicked => {
+                                MergeState.add-track(1);
+                            }
+                        }
+                    }
+
+                    if MergeState.dropped.length > 0: VerticalLayout {
+                        spacing: 2px;
+                        Note {
+                            text: @tr("Dropped");
+                            color: Theme.warning;
+                            font-weight: Theme.fw-semibold;
+                        }
+                        for line in MergeState.dropped: Note {
+                            text: line;
+                            color: Theme.warning;
+                        }
+                    }
+
+                    // The panel below has its own.
+                    if MergeState.reencoding: OptionsPanel { }
+                    if !MergeState.reencoding: Field {
+                        label: @tr("Container");
+                        Dropdown {
+                            label: @tr("Container");
+                            model: [@tr("Same as source"), @tr("MP4"), @tr("MOV"), @tr("MKV"), @tr("WebM"), @tr("MPEG-TS")];
+                            current-index: MergeState.container;
+                            selected(i) => {
+                                MergeState.container = i;
+                                MergeState.changed();
+                            }
+                        }
+                    }
+                    if !MergeState.reencoding && MergeState.container-note != "": Note {
+                        text: MergeState.container-note;
+                        color: Theme.warning;
+                    }
+                    Field {
+                        label: "";
+                        Checkbox {
+                            text: @tr("Chapter for each file");
+                            checked <=> MergeState.chapters;
+                            toggled => {
+                                MergeState.changed();
+                            }
+                        }
+                    }
+                    TemplateField {
+                        label: @tr("Name template");
+                        text <=> MergeState.template;
+                        default-text: MergeState.default-template;
+                        preview-first: MergeState.output;
+                        edited => {
+                            MergeState.changed();
+                        }
+                        revert => {
+                            MergeState.template = MergeState.default-template;
+                            MergeState.changed();
+                        }
+                    }
+                    Field {
+                        label: @tr("Save to");
+                        Dropdown {
+                            label: @tr("Save to");
+                            model: [@tr("Next to the first file"), @tr("Folder")];
+                            current-index: MergeState.destination;
+                            selected(i) => {
+                                MergeState.destination = i;
+                                if (i == 1 && MergeState.folder == "") {
+                                    MergeState.pick-folder();
+                                } else {
+                                    MergeState.changed();
+                                }
+                            }
+                        }
+                        if MergeState.destination == 1: VerticalLayout {
+                            alignment: end;
+                            Button {
+                                text: @tr("Choose folder…");
+                                has-icon: true;
+                                icon: Icons.folder-open;
+                                clicked => {
+                                    MergeState.pick-folder();
+                                }
+                            }
+                        }
+                    }
+                    if MergeState.destination == 1 && MergeState.folder != "": Note {
+                        text: MergeState.folder;
+                        overflow: TextOverflow.elide;
+                        wrap: TextWrap.no-wrap;
+                    }
+                    Field {
+                        label: "";
+                        Checkbox {
+                            text: @tr("Overwrite existing files");
+                            checked <=> MergeState.overwrite;
+                            toggled => {
+                                MergeState.changed();
+                            }
+                        }
+                    }
+                    Field {
+                        label: "";
+                        Checkbox {
+                            text: @tr("Write log");
+                            checked <=> MergeState.write-log;
+                            toggled => {
+                                MergeState.changed();
+                            }
+                        }
+                    }
+                    AfterField {
+                        mode <=> MergeState.after;
+                    }
+                }
+            }
+                if MergeState.reencoding && OptionsState.estimate != "": Note {
+                    text: @tr("Estimated size: {}", OptionsState.estimate);
+                    color: Theme.text-primary;
+                }
+            }
+        }
+    }
+}

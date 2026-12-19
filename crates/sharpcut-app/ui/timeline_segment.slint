@@ -1,0 +1,218 @@
+import { AppState, SegmentRect } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+
+// One segment block in a timeline lane. A block at least `full-min-h` tall shows start,
+// end and duration on separate lines; shorter blocks (several lanes) put the times on the
+// tab row, and the text is dropped when the block is too narrow for it.
+export component SegmentBlock inherits Rectangle {
+    in property <SegmentRect> seg;
+    in property <length> total-width;
+    in property <length> row-h;
+    in property <bool> shown: true;
+    in property <bool> hovered;
+    callback rename();
+
+    property <length> block-w: max(2px, (seg.end - seg.start) * total-width);
+    // How far the block starts left of the timeline; its texts stay in view.
+    property <length> lead: max(0px, -root.x);
+    property <length> shown-w: max(2px, min(block-w, total-width - root.x) - root.lead);
+    property <length> tab-w: min(shown-w, 132px);
+    property <length> tab-h: min(19px, root.height - 2px);
+    property <bool> full: root.height >= 62px;
+    property <string> label: AppState.segment-label(seg.name, seg.number);
+    property <string> times: seg.open ? seg.start-text : seg.start-text + " - " + seg.end-text;
+
+    visible: root.shown && seg.end >= 0 && seg.start <= 1;
+    x: seg.start * total-width;
+    width: root.block-w;
+    y: seg.lane * row-h + 2px;
+    height: row-h - 4px;
+    border-radius: 4px;
+    background: seg.color.with-alpha(seg.selected ? 0.5 : (root.hovered ? 0.36 : 0.26));
+    border-width: seg.selected ? 2px : 1px;
+    border-color: seg.selected ? Theme.accent : seg.color.with-alpha(0.7);
+    clip: true;
+    animate background { duration: Theme.dur-fast; }
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.label + ", " + seg.start-text + " - " + (seg.open ? "" : seg.end-text);
+    accessible-item-selected: seg.selected;
+    accessible-action-default => {
+        AppState.select-segment(seg.index);
+    }
+
+    if root.full && root.shown-w >= 96px: Text {
+        x: root.lead + 7px;
+        y: 22px;
+        width: root.shown-w - 14px;
+        text: seg.start-text;
+        color: Theme.text-primary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: TextOverflow.clip;
+        accessible-role: AccessibleRole.none;
+    }
+
+    if root.full && root.shown-w >= 96px && !seg.open: Text {
+        x: root.lead + 7px;
+        y: 35px;
+        width: root.shown-w - 14px;
+        text: seg.end-text;
+        color: Theme.text-primary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: TextOverflow.clip;
+        accessible-role: AccessibleRole.none;
+    }
+
+    if root.full && root.shown-w >= 96px && !seg.open: Text {
+        x: root.lead + 7px;
+        y: 48px;
+        width: root.shown-w - 14px;
+        text: seg.duration-text;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: TextOverflow.clip;
+        accessible-role: AccessibleRole.none;
+    }
+
+    if !root.full && root.tab-h >= 14px && root.shown-w >= root.tab-w + (seg.open ? 110px : 200px): Text {
+        x: root.lead + root.tab-w + 8px;
+        y: 0px;
+        height: root.tab-h;
+        width: root.lead + root.shown-w - self.x - (seg.open ? 34px : 6px);
+        text: root.times;
+        color: Theme.text-primary;
+        font-size: Theme.fs-xs;
+        font-family: Theme.font-mono;
+        overflow: TextOverflow.clip;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+
+    // Not when the block is cut at the window edge.
+    if seg.open && seg.end <= 1: Rectangle {
+        x: parent.width - 30px;
+        width: 30px;
+        background: @linear-gradient(90deg, Theme.lane-segments.with-alpha(0), Theme.lane-segments);
+        Icon {
+            source: Icons.chevron-right;
+            size: 14px;
+            tint: Theme.text-secondary;
+            x: parent.width - 16px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    Rectangle {
+        x: root.lead;
+        y: 0px;
+        height: root.tab-h;
+        width: root.tab-w;
+        background: seg.color.with-alpha(0.85);
+        border-bottom-right-radius: 5px;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Rename segment") + ": " + root.label;
+        accessible-action-default => {
+            root.rename();
+        }
+        if root.tab-w >= 28px && root.tab-h >= 14px: Text {
+            x: 7px;
+            width: parent.width - 11px;
+            text: root.label;
+            color: Theme.on-segment;
+            font-size: Theme.fs-xs;
+            font-weight: Theme.fw-semibold;
+            overflow: TextOverflow.elide;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+
+    if seg.selected: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 4px;
+        background: Theme.accent;
+    }
+
+    if seg.selected: Rectangle {
+        x: parent.width - 4px;
+        width: 4px;
+        background: Theme.accent;
+    }
+}
+
+// Takes the pointer for one block: its ends resize it, the rest moves it, a click
+// selects it, and a click on its tab renames it.
+export component SegmentGrip inherits Rectangle {
+    in property <SegmentRect> seg;
+    in property <length> total-width;
+    in property <length> row-h;
+    callback hover-changed(bool);
+    callback pressed();
+
+    property <length> block-w: max(2px, (seg.end - seg.start) * total-width);
+    property <length> lead: max(0px, -root.x);
+    property <length> tab-w: min(max(2px, min(root.width, total-width - root.x) - root.lead), 132px);
+    property <length> tab-h: min(19px, root.height - 2px);
+    property <length> edge: min(6px, root.width / 3);
+    // 0 start, 1 end, 2 body.
+    property <int> under: area.mouse-x < root.edge ? 0 : area.mouse-x > root.width - root.edge ? 1 : 2;
+    property <int> zone: 2;
+    // In short rows the tab is most of the block, so there a click selects.
+    property <bool> in-tab: root.height - root.tab-h >= 10px && root.tab-w >= 28px && area.mouse-x >= root.lead && area.mouse-x <= root.lead + root.tab-w && area.mouse-y <= root.tab-h;
+    property <length> press-x;
+    property <bool> dragging;
+
+    visible: area.pressed || (seg.end >= 0 && seg.start <= 1);
+    // A hairline block gets a wider target.
+    x: seg.start * total-width - (root.width - root.block-w) / 2;
+    width: max(12px, root.block-w);
+    y: seg.lane * row-h + 2px;
+    height: row-h - 4px;
+
+    area := TouchArea {
+        mouse-cursor: (self.pressed ? root.zone : root.under) != 2 ? MouseCursor.col-resize
+            : root.dragging ? MouseCursor.grabbing
+            : root.in-tab ? MouseCursor.pointer
+            : MouseCursor.grab;
+        changed has-hover => {
+            root.hover-changed(self.has-hover);
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.pressed();
+                root.zone = root.under;
+                root.press-x = root.x + self.mouse-x;
+                root.dragging = false;
+            } else if (root.dragging && event.kind == PointerEventKind.cancel) {
+                AppState.segment-drag-cancel();
+            } else if (root.dragging && event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                AppState.segment-drag-end();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                if (!root.dragging && abs((root.x + self.mouse-x - root.press-x) / 1px) > 4) {
+                    root.dragging = true;
+                    AppState.segment-drag-start(root.seg.index, root.zone, root.press-x / root.total-width);
+                }
+                if (root.dragging) {
+                    AppState.segment-drag-move((root.x + self.mouse-x) / root.total-width);
+                }
+            }
+        }
+        clicked => {
+            if (!root.dragging) {
+                if (root.in-tab) {
+                    AppState.request-rename(root.seg.index);
+                } else {
+                    AppState.select-segment(root.seg.index);
+                }
+            }
+        }
+    }
+}

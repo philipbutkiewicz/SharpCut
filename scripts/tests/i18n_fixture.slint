@@ -1,0 +1,7 @@
+export component Fixture {
+    Text { text: @tr("Plain text"); }
+    Text { text: @tr("Menu" => "Open"); }
+    Text { text: @tr("{n} file" | "{n} files" % count); }
+    Text { text: @tr("Selection" => "{n} item" | "{n} items" % count); }
+    Text { text: @tr("Plain text"); }
+}

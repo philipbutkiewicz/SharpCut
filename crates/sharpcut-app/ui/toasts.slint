@@ -1,0 +1,94 @@
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+
+// Laid over the window; only the toasts themselves take clicks, and none take focus.
+export component ToastStack inherits VerticalLayout {
+    spacing: 6px;
+    for toast in AppState.toasts: Rectangle {
+        height: max(22px, msg.preferred-height) + 16px + (toast.reveal != "" ? 26px : 0px);
+        background: Theme.bg-3;
+        border-radius: Theme.r-md;
+        border-width: 1px;
+        border-color: toast.error ? Theme.danger : Theme.border-strong;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 10px;
+        TouchArea { }
+        HorizontalLayout {
+            height: max(22px, msg.preferred-height) + 16px;
+            y: 0px;
+            padding: 8px;
+            padding-left: 12px;
+            spacing: 10px;
+            Icon {
+                source: toast.error ? Icons.alert : Icons.info;
+                tint: toast.error ? Theme.danger : Theme.info;
+                size: 16px;
+                y: (parent.height - self.height) / 2;
+            }
+            msg := Text {
+                width: root.width - (toast.error ? 78px : 46px);
+                text: toast.text;
+                color: Theme.text-primary;
+                font-size: Theme.fs-md;
+                wrap: TextWrap.word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-height: 22px;
+            }
+            if toast.error: Rectangle {
+                width: 22px;
+                height: 22px;
+                y: (parent.height - self.height) / 2;
+                border-radius: Theme.r-sm;
+                background: close.has-hover ? Theme.surface-hover : transparent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: @tr("Dismiss");
+                accessible-action-default => {
+                    AppState.dismiss-toast(toast.id);
+                }
+                close := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        AppState.dismiss-toast(toast.id);
+                    }
+                }
+                Icon {
+                    source: Icons.close;
+                    tint: Theme.text-secondary;
+                    size: 14px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+        if toast.reveal != "": Rectangle {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 6px;
+            width: link-text.preferred-width + 16px;
+            height: 22px;
+            border-radius: Theme.r-sm;
+            background: reveal.has-hover ? Theme.surface-hover : transparent;
+            accessible-role: AccessibleRole.button;
+            accessible-label: link-text.text;
+            accessible-action-default => {
+                AppState.reveal-toast(toast.id);
+            }
+            reveal := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    AppState.reveal-toast(toast.id);
+                }
+            }
+            link-text := Text {
+                x: 8px;
+                text: @tr("Show in folder");
+                color: Theme.accent-text;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+        }
+    }
+}

@@ -1,0 +1,408 @@
+import { AppState } from "../state.slint";
+import { DisposalState } from "../disposal.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Chip } from "../controls/chip.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+
+export struct JobRow {
+    id: int,
+    title: string,
+    // 0 queued, 1 running, 2 done, 3 failed, 4 cancelled, 5 paused.
+    state: int,
+    // 0 waiting, 1 downloading, 2 copying, 3 encoding, 4 finalizing,
+    // 5 analyzing, 6 training.
+    stage: int,
+    progress: float,
+    items: string,
+    // Bytes and speed of a download.
+    detail: string,
+    error: string,
+    warnings: string,
+    cancelling: bool,
+    can-reveal: bool,
+    can-retry: bool,
+}
+
+export global JobsState {
+    out property <bool> shown: !AppState.jobs-collapsed;
+    in property <[JobRow]> rows;
+    // Queued, running and paused jobs.
+    in property <int> active;
+    // All of those are paused.
+    in property <bool> paused;
+    // The training run, which is not in the queue: none or one row, id 0.
+    in property <[JobRow]> training;
+    in property <int> percent;
+    in property <int> failed;
+    in property <bool> has-finished;
+    in property <bool> quit-confirm;
+    callback cancel(int);
+    callback pause(int);
+    callback resume(int);
+    callback pause-all();
+    callback resume-all();
+    callback abort-all();
+    callback pause-training(bool);
+    callback abort-training();
+    callback retry(int);
+    callback reveal(int);
+    callback clear-finished();
+    callback quit-confirmed();
+    callback quit-dismissed();
+
+    public function open() {
+        if (AppState.jobs-collapsed) {
+            AppState.toggle-jobs();
+        }
+    }
+
+    public pure function finished-text(failed: int) -> string {
+        return failed > 0 ? @tr("Jobs queue finished, {n} failed" | "Jobs queue finished, {n} failed" % failed) : @tr("Jobs queue finished");
+    }
+}
+
+component JobItem inherits Rectangle {
+    in property <JobRow> job;
+
+    callback used();
+
+    pure function status(state: int, stage: int) -> string {
+        if state == 2 {
+            return @tr("Done");
+        }
+        if state == 3 {
+            return @tr("Failed");
+        }
+        if state == 4 {
+            return @tr("Cancelled");
+        }
+        if state == 5 {
+            return @tr("Paused");
+        }
+        if state == 0 || stage == 0 {
+            return @tr("Waiting");
+        }
+        if stage == 1 {
+            return @tr("Downloading");
+        }
+        if stage == 3 {
+            return @tr("Encoding");
+        }
+        if stage == 4 {
+            return @tr("Finalizing");
+        }
+        if stage == 5 {
+            return @tr("Analyzing");
+        }
+        if stage == 6 {
+            return @tr("Training");
+        }
+        return @tr("Copying");
+    }
+
+    property <bool> started: self.job.state == 1 || (self.job.state == 5 && self.job.stage > 0);
+
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.job.title;
+    background: Theme.bg-2;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Text {
+            accessible-role: AccessibleRole.none;
+            text: root.job.title;
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            font-weight: Theme.fw-medium;
+            overflow: TextOverflow.elide;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.status(root.job.state, root.job.stage);
+                color: root.job.state == 3 ? Theme.danger : root.job.state == 2 ? Theme.success : Theme.text-secondary;
+                font-size: Theme.fs-sm;
+                horizontal-stretch: 1;
+            }
+            if root.started && root.job.items != "": Text {
+                text: root.job.items;
+                color: Theme.text-secondary;
+                font-size: Theme.fs-sm;
+            }
+            if root.started: Text {
+                text: @tr("{}%", Math.floor(root.job.progress * 100));
+                color: Theme.text-primary;
+                font-size: Theme.fs-sm;
+            }
+        }
+        if root.started && root.job.detail != "": Text {
+            text: root.job.detail;
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            overflow: TextOverflow.elide;
+        }
+        if root.started: ProgressStrip {
+            value: root.job.progress;
+            indeterminate: root.job.progress <= 0 && root.job.stage == 1 && root.job.detail != "";
+        }
+        if root.job.error != "": Text {
+            text: root.job.error;
+            color: Theme.danger;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+        }
+        if root.job.warnings != "": Text {
+            text: root.job.warnings;
+            color: Theme.warning;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+        }
+        // A row of its own: two buttons do not fit side by side in every language.
+        if root.job.can-retry: HorizontalLayout {
+            alignment: end;
+            Button {
+                text: @tr("Retry with Software");
+                clicked => {
+                    JobsState.retry(root.job.id);
+                    root.used();
+                }
+            }
+        }
+        if root.job.state < 2 || root.job.state == 5 || root.job.can-reveal: HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            if (root.job.state < 2 || root.job.state == 5) && !root.job.cancelling: Button {
+                text: root.job.state == 5 ? @tr("Resume") : @tr("Pause");
+                clicked => {
+                    if (root.job.id == 0) {
+                        JobsState.pause-training(root.job.state != 5);
+                    } else if (root.job.state == 5) {
+                        JobsState.resume(root.job.id);
+                    } else {
+                        JobsState.pause(root.job.id);
+                    }
+                    root.used();
+                }
+            }
+            if root.job.state < 2 || root.job.state == 5: Button {
+                text: root.job.cancelling ? @tr("Aborting") : @tr("Abort");
+                enabled: !root.job.cancelling;
+                clicked => {
+                    if (root.job.id == 0) {
+                        JobsState.abort-training();
+                    } else {
+                        JobsState.cancel(root.job.id);
+                    }
+                    root.used();
+                }
+            }
+            if root.job.can-reveal: Button {
+                text: @tr("Show in folder");
+                clicked => {
+                    JobsState.reveal(root.job.id);
+                    root.used();
+                }
+            }
+        }
+    }
+}
+
+export component JobsPill inherits Chip {
+    callback restore-focus();
+    width: self.preferred-width;
+    text: JobsState.active == 0 && DisposalState.waiting > 0 ? @tr("Waiting for confirmation")
+        : JobsState.active == 0 ? JobsState.finished-text(JobsState.failed)
+        : JobsState.paused ? @tr("{n} job, paused" | "{n} jobs, paused" % JobsState.active)
+        : @tr("{n} job, {}%" | "{n} jobs, {}%" % JobsState.active, JobsState.percent);
+    clicked => {
+        JobsState.open();
+        root.restore-focus();
+    }
+}
+
+export component JobsPanel inherits Rectangle {
+    callback restore-focus();
+    // Narrows when the three side panels would not fit beside the video.
+    horizontal-stretch: 0;
+    min-width: 180px;
+    preferred-width: 280px;
+    max-width: 280px;
+    property <bool> pending: JobsState.active > 0 || JobsState.training.length > 0;
+    property <bool> resting: (JobsState.active == 0 || JobsState.paused)
+        && (JobsState.training.length == 0 || JobsState.training[0].state == 5);
+    accessible-role: AccessibleRole.list;
+    accessible-label: @tr("Jobs");
+    background: Theme.bg-1;
+
+    Rectangle {
+        width: 1px;
+        x: parent.width - self.width;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: Theme.bg-2;
+            Text {
+                x: 14px;
+                text: @tr("Jobs").to-uppercase();
+                color: Theme.text-secondary;
+                font-size: Theme.fs-xs;
+                font-weight: Theme.fw-semibold;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            if root.pending: IconButton {
+                x: parent.width - self.width - 64px;
+                y: (parent.height - self.height) / 2;
+                button-size: 26px;
+                icon: root.resting ? Icons.play : Icons.pause;
+                label: root.resting ? @tr("Resume all") : @tr("Pause all");
+                tooltip: self.label;
+                clicked => {
+                    // Read first: the calls change it.
+                    if (root.resting) {
+                        JobsState.resume-all();
+                        JobsState.pause-training(false);
+                    } else {
+                        JobsState.pause-all();
+                        JobsState.pause-training(true);
+                    }
+                    root.restore-focus();
+                }
+            }
+            if root.pending: IconButton {
+                x: parent.width - self.width - 35px;
+                y: (parent.height - self.height) / 2;
+                button-size: 26px;
+                icon: Icons.close;
+                label: @tr("Abort all");
+                tooltip: self.label;
+                clicked => {
+                    JobsState.abort-all();
+                    JobsState.abort-training();
+                    root.restore-focus();
+                }
+            }
+            IconButton {
+                x: parent.width - self.width - 6px;
+                y: (parent.height - self.height) / 2;
+                button-size: 26px;
+                icon: Icons.chevron-left;
+                label: @tr("Hide jobs");
+                tooltip: @tr("Hide jobs");
+                clicked => {
+                    AppState.toggle-jobs();
+                    root.restore-focus();
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        if JobsState.rows.length == 0 && JobsState.training.length == 0: Text {
+            text: @tr("No jobs.");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            height: 60px;
+        }
+
+        if DisposalState.waiting > 0: HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+            Text {
+                text: @tr("Waiting for confirmation");
+                color: Theme.warning;
+                font-size: Theme.fs-sm;
+                wrap: TextWrap.word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
+            }
+            Button {
+                text: @tr("Review");
+                clicked => {
+                    DisposalState.review();
+                    root.restore-focus();
+                }
+            }
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                alignment: start;
+                for job in JobsState.training: JobItem {
+                    job: job;
+                    used => {
+                        root.restore-focus();
+                    }
+                }
+                for job in JobsState.rows: JobItem {
+                    job: job;
+                    used => {
+                        root.restore-focus();
+                    }
+                }
+            }
+        }
+
+        if JobsState.has-finished: HorizontalLayout {
+            padding: 8px;
+            alignment: end;
+            Button {
+                text: @tr("Clear Finished");
+                clicked => {
+                    JobsState.clear-finished();
+                    root.restore-focus();
+                }
+            }
+        }
+    }
+}
+
+export component QuitConfirm inherits Rectangle {
+    visible: JobsState.quit-confirm;
+
+    // Not under an `if`: it stops covering the dialog below in the same breath as it closes.
+    DialogFrame {
+        open: JobsState.quit-confirm;
+        title: @tr("Jobs");
+        primary-text: @tr("Quit");
+        primary-danger: true;
+        Text {
+            text: @tr("Jobs are not finished. Quit and abort them?");
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        accepted => {
+            JobsState.quit-confirmed();
+        }
+        cancelled => {
+            JobsState.quit-dismissed();
+        }
+    }
+}

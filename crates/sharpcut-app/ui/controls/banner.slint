@@ -1,0 +1,146 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonKind } from "button.slint";
+import { IconButton } from "icon-button.slint";
+
+export enum BannerKind { info, warning, danger, success }
+
+component BannerActions inherits Rectangle {
+    in property <string> action-text;
+    in property <string> secondary-text;
+    in property <bool> dismissible;
+    in property <bool> stacked;
+    callback action();
+    callback secondary();
+    callback dismissed();
+
+    preferred-height: buttons.preferred-height;
+    min-width: buttons.min-width;
+    horizontal-stretch: 0;
+
+    buttons := GridLayout {
+        spacing: 6px;
+        if root.secondary-text != "": Button {
+            row: 0;
+            col: 0;
+            text: root.secondary-text;
+            clicked => {
+                root.secondary();
+            }
+        }
+        if root.action-text != "": Button {
+            row: root.stacked ? 1 : 0;
+            col: root.stacked ? 0 : 1;
+            text: root.action-text;
+            clicked => {
+                root.action();
+            }
+        }
+        if root.dismissible: IconButton {
+            row: root.stacked ? 2 : 0;
+            col: root.stacked ? 0 : 2;
+            icon: Icons.close;
+            label: @tr("Dismiss");
+            button-size: 24px;
+            glyph: 14px;
+            clicked => {
+                root.dismissed();
+            }
+        }
+    }
+}
+
+export component Banner inherits Rectangle {
+    in property <BannerKind> kind: BannerKind.info;
+    in property <string> title;
+    in property <string> text;
+    in property <string> action-text;
+    in property <string> secondary-text;
+    in property <bool> dismissible;
+    // For a narrow place: the buttons go under the text.
+    in property <bool> stacked;
+    callback action();
+    callback secondary();
+    callback dismissed();
+
+    out property <color> tone: kind == BannerKind.warning ? Theme.warning
+        : kind == BannerKind.danger ? Theme.danger
+        : kind == BannerKind.success ? Theme.success : Theme.info;
+
+    preferred-height: Math.max(44px, row.preferred-height + 16px);
+    border-radius: Theme.r-md;
+    background: tone.with-alpha(Theme.dark ? 0.12 : 0.1);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.4);
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: title != "" ? title : text;
+
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        background: root.tone;
+        border-top-left-radius: Theme.r-md;
+        border-bottom-left-radius: Theme.r-md;
+    }
+
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
+        Icon {
+            source: root.kind == BannerKind.danger ? Icons.alert : root.kind == BannerKind.warning ? Icons.warning : root.kind == BannerKind.success ? Icons.check : Icons.info;
+            tint: root.tone;
+            size: 18px;
+            y: (root.height - self.height) / 2;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            if root.title != "": Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: Theme.fs-md;
+                font-weight: Theme.fw-semibold;
+                wrap: TextWrap.word-wrap;
+            }
+            Text {
+                text: root.text;
+                color: root.title != "" ? Theme.text-secondary : Theme.text-primary;
+                font-size: Theme.fs-md;
+                wrap: TextWrap.word-wrap;
+            }
+            if root.stacked: BannerActions {
+                secondary-text: root.secondary-text;
+                action-text: root.action-text;
+                dismissible: root.dismissible;
+                stacked: true;
+                action => {
+                    root.action();
+                }
+                secondary => {
+                    root.secondary();
+                }
+                dismissed => {
+                    root.dismissed();
+                }
+            }
+        }
+        if !root.stacked: BannerActions {
+            secondary-text: root.secondary-text;
+            action-text: root.action-text;
+            dismissible: root.dismissible;
+            action => {
+                root.action();
+            }
+            secondary => {
+                root.secondary();
+            }
+            dismissed => {
+                root.dismissed();
+            }
+        }
+    }
+}

@@ -1,0 +1,3 @@
+https://github.com/danielzfranklin/drm-fourcc-rs publishes no licence file.
+
+Declared licence: MIT. Copyright (c) Daniel Franklin. Texts: the standard licences below.

@@ -1,0 +1,255 @@
+import { Icons } from "../icons.slint";
+import { TemplateIssueRow } from "../state.slint";
+import { Theme } from "../theme.slint";
+import { AfterField } from "../controls/after-field.slint";
+import { Button } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TemplateField } from "../controls/template-field.slint";
+import { InputList } from "inputs.slint";
+
+export struct RemuxRow {
+    // Input id.
+    id: int,
+    // -1 is the file's own row.
+    stream: int,
+    name: string,
+    // 0 video, 1 audio, 2 subtitles, 3 data, 4 cover image, 5 attachment.
+    kind: int,
+    codec: string,
+    // Skip the file, or drop the stream.
+    on: bool,
+}
+
+export struct RemuxIssue {
+    text: string,
+    blocks: bool,
+}
+
+export global RemuxState {
+    in property <bool> shown;
+    // MP4, MOV, MKV, WebM, MPEG-TS.
+    in-out property <int> container;
+    // 0 next to source, 1 folder.
+    in-out property <int> location;
+    in property <bool> remote;
+    in property <string> folder;
+    // 0 add a number, 1 overwrite.
+    in-out property <int> on-exists;
+    in-out property <bool> write-log;
+    in-out property <int> after;
+    in-out property <string> template;
+    in property <string> template-default;
+    in property <[TemplateIssueRow]> template-issues;
+    in property <[RemuxRow]> streams;
+    in property <[RemuxIssue]> issues;
+    in property <[string]> outputs;
+    in property <bool> busy;
+    in property <bool> can-start;
+
+    callback open();
+    callback close();
+    callback changed();
+    callback template-edited();
+    callback revert-template();
+    callback toggle(int, int, bool);
+    callback pick-folder();
+    callback set-folder(string);
+    callback start();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+export component RemuxDialog inherits Rectangle {
+    visible: RemuxState.shown;
+
+    pure function drop-label(row: RemuxRow) -> string {
+        return @tr("Drop {} #{} {}",
+            row.kind == 0 ? @tr("Video") : row.kind == 1 ? @tr("Audio") : row.kind == 2 ? @tr("Subtitles") : row.kind == 3 ? @tr("Data") : row.kind == 4 ? @tr("Cover image") : @tr("Attachment"),
+            row.stream,
+            row.codec);
+    }
+
+    DialogFrame {
+        open: RemuxState.shown;
+        title: @tr("Remux");
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: RemuxState.can-start;
+        card-width: 1000px;
+        accepted => {
+            RemuxState.start();
+        }
+        cancelled => {
+            RemuxState.close();
+        }
+
+        HorizontalLayout {
+            height: min(max(360px, max(left.preferred-height, content.preferred-height)), root.height - 170px);
+            spacing: 16px;
+
+            left := VerticalLayout {
+                width: 440px;
+                // Another dialog shares the list: a hidden copy would take its focus.
+                if RemuxState.shown: InputList { }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            ScrollArea {
+                horizontal-stretch: 1;
+                content-height: content.preferred-height;
+
+                content := VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+
+                    Field {
+                        label: @tr("Container");
+                        Dropdown {
+                            label: @tr("Container");
+                            model: [@tr("MP4"), @tr("MOV"), @tr("MKV"), @tr("WebM"), @tr("MPEG-TS")];
+                            current-index <=> RemuxState.container;
+                            selected => {
+                                RemuxState.changed();
+                            }
+                        }
+                    }
+
+                    for row in RemuxState.streams: VerticalLayout {
+                        spacing: 4px;
+                        if row.stream < 0: Note {
+                            text: row.name;
+                            color: Theme.text-primary;
+                            font-weight: Theme.fw-semibold;
+                            wrap: TextWrap.no-wrap;
+                            overflow: TextOverflow.elide;
+                        }
+                        Checkbox {
+                            text: row.stream < 0 ? @tr("Skip file") : root.drop-label(row);
+                            checked: row.on;
+                            toggled(on) => {
+                                RemuxState.toggle(row.id, row.stream, on);
+                            }
+                        }
+                    }
+
+                    TemplateField {
+                        label: @tr("Name template");
+                        text <=> RemuxState.template;
+                        default-text: RemuxState.template-default;
+                        issues: RemuxState.template-issues;
+                        edited => {
+                            RemuxState.template-edited();
+                        }
+                        revert => {
+                            RemuxState.revert-template();
+                        }
+                    }
+
+                    for name in RemuxState.outputs: Note {
+                        text: name;
+                        font-family: Theme.font-mono;
+                        wrap: TextWrap.no-wrap;
+                        overflow: TextOverflow.elide;
+                    }
+
+                    Field {
+                        label: @tr("Save to");
+                        if RemuxState.remote: Note {
+                            text: @tr("Folder");
+                            vertical-alignment: center;
+                        }
+                        if !RemuxState.remote: Dropdown {
+                            label: @tr("Save to");
+                            model: [@tr("Next to source"), @tr("Folder")];
+                            current-index <=> RemuxState.location;
+                            selected => {
+                                RemuxState.changed();
+                            }
+                        }
+                    }
+
+                    if RemuxState.remote || RemuxState.location == 1: HorizontalLayout {
+                        spacing: 8px;
+                        Note {
+                            text: RemuxState.folder;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: TextWrap.no-wrap;
+                            overflow: TextOverflow.elide;
+                        }
+                        Button {
+                            text: @tr("Choose folder…");
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            clicked => {
+                                RemuxState.pick-folder();
+                            }
+                        }
+                    }
+
+                    Field {
+                        label: @tr("Existing files");
+                        Dropdown {
+                            label: @tr("Existing files");
+                            model: [@tr("Add a number"), @tr("Overwrite")];
+                            current-index <=> RemuxState.on-exists;
+                            selected => {
+                                RemuxState.changed();
+                            }
+                        }
+                    }
+
+                    Field {
+                        label: "";
+                        Checkbox {
+                            text: @tr("Write log");
+                            checked: RemuxState.write-log;
+                            toggled(on) => {
+                                RemuxState.write-log = on;
+                                RemuxState.changed();
+                            }
+                        }
+                    }
+
+                    AfterField {
+                        mode <=> RemuxState.after;
+                    }
+
+                    if RemuxState.busy: ProgressStrip {
+                        indeterminate: true;
+                    }
+                    for issue in RemuxState.issues: Note {
+                        text: issue.text;
+                        color: issue.blocks ? Theme.danger : Theme.warning;
+                    }
+                }
+            }
+        }
+    }
+}

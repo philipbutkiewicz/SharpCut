@@ -1,0 +1,278 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use i_slint_backend_testing::ElementHandle;
+use sharpcut_app::app::{AppDirs, AppHandle};
+use sharpcut_app::bind::{bind_all, drop_files, on_event};
+use sharpcut_app::{BatchRow, BatchState, JobsState, MainWindow};
+use sharpcut_engine::audio::NullBackend;
+use sharpcut_engine::batch::{BatchOptions, check};
+use sharpcut_engine::player::{PresentedFrame, VideoSink};
+use sharpcut_engine::project::{
+    EndSpec, FORMAT_VERSION, MediaRef, Project, SegmentData, ViewState,
+};
+use sharpcut_engine::session::{BatchCommand, BatchEvent, SessionEvent, UiCommand};
+use sharpcut_engine::settings::ExportSettings;
+use sharpcut_engine::store::MediaIdentity;
+use sharpcut_engine::{ClipId, MessageKey};
+use sharpcut_media::{Rational, Timestamp};
+use slint::{ComponentHandle, Model, PhysicalSize};
+
+struct NullSink;
+impl VideoSink for NullSink {
+    fn present(&self, _frame: PresentedFrame) {}
+}
+
+struct Bound {
+    win: MainWindow,
+    app: AppHandle,
+    sent: Arc<Mutex<Vec<BatchCommand>>>,
+    dir: tempfile::TempDir,
+}
+
+impl Drop for Bound {
+    fn drop(&mut self) {
+        self.app.shutdown();
+    }
+}
+
+fn bound() -> Bound {
+    thread_local!(static INIT: std::sync::Once = const { std::sync::Once::new() });
+    INIT.with(|o| o.call_once(i_slint_backend_testing::init_no_event_loop));
+    let win = MainWindow::new().unwrap();
+    win.window().set_size(PhysicalSize::new(1180, 700));
+    win.show().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = AppHandle::start(
+        AppDirs {
+            config: dir.path().join("cfg"),
+            data: dir.path().join("data"),
+        },
+        Arc::new(NullSink),
+        Box::new(NullBackend::new()),
+        Box::new(|_| {}),
+    );
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let log = sent.clone();
+    app.set_tap(move |c| {
+        if let UiCommand::Batch(c) = c {
+            log.lock().unwrap().push(c.clone());
+        }
+    });
+    bind_all(&win, &app);
+    Bound {
+        win,
+        app,
+        sent,
+        dir,
+    }
+}
+
+impl Bound {
+    fn state(&self) -> BatchState<'_> {
+        self.win.global::<BatchState>()
+    }
+
+    /// A project whose video is only looked at, never read.
+    fn project(&self, stem: &str) -> PathBuf {
+        let video = self.dir.path().join(format!("{stem}.mp4"));
+        fs::write(&video, "video").unwrap();
+        let id = MediaIdentity::of(&video).unwrap();
+        let second = Rational::new(1, 1);
+        let project = Project {
+            format_version: FORMAT_VERSION,
+            clips: vec![MediaRef {
+                id: ClipId(0),
+                path: id.path,
+                size: id.size,
+                mtime_unix_ms: id.mtime_unix_ms,
+                duration: None,
+            }],
+            segments: vec![SegmentData {
+                clip: ClipId(0),
+                start: Timestamp::new(1, second),
+                end: EndSpec::At(Timestamp::new(2, second)),
+                name: String::new(),
+                color: (0, 0, 0),
+            }],
+            audio_track: None,
+            view: ViewState::default(),
+            markers: Vec::new(),
+            detections: Vec::new(),
+            working_folder: None,
+        };
+        let path = self.dir.path().join(format!("{stem}.sharpcut"));
+        project.write(&path).unwrap();
+        path
+    }
+
+    fn take(&self) -> Vec<BatchCommand> {
+        std::mem::take(&mut self.sent.lock().unwrap())
+    }
+
+    /// Answers the last check sent, as the session would.
+    fn answer(&self) {
+        let Some(BatchCommand::Check {
+            request_id,
+            projects,
+            options,
+        }) = self.take().pop()
+        else {
+            panic!("no check");
+        };
+        let plan = Box::new(check(&projects, &options, &ExportSettings::default()));
+        on_event(
+            &self.win,
+            &SessionEvent::Batch(BatchEvent::Checked { request_id, plan }),
+        );
+    }
+
+    fn rows(&self) -> Vec<BatchRow> {
+        self.state().get_rows().iter().collect()
+    }
+
+    fn open_with(&self, stems: &[&str]) {
+        let paths: Vec<PathBuf> = stems.iter().map(|s| self.project(s)).collect();
+        self.state().invoke_open();
+        drop_files(paths);
+        self.answer();
+    }
+
+    fn start_enabled(&self) -> Option<bool> {
+        // The cut toolbar has a "Start" too; the dialog's comes after it.
+        ElementHandle::find_by_accessible_label(&self.win, "Start")
+            .filter(|e| e.size().width > 0.0)
+            .last()
+            .expect("no Start button")
+            .accessible_enabled()
+    }
+}
+
+#[test]
+fn dropped_projects_are_listed_and_started() {
+    let b = bound();
+    b.state().invoke_open();
+    assert_eq!(b.start_enabled(), Some(false));
+    b.open_with(&["b", "a"]);
+    let rows = b.rows();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].name, "a.sharpcut");
+    assert_eq!(rows[0].output, "a-cut-merged.mp4");
+    assert_eq!(b.state().get_ready(), 2);
+    assert_eq!(b.start_enabled(), Some(true));
+
+    b.state().invoke_start();
+    let sent = b.take();
+    let Some(BatchCommand::Start(plan)) = sent.last() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(plan.ready(), 2);
+    assert!(!b.state().get_shown());
+    assert!(b.win.global::<JobsState>().get_shown());
+}
+
+#[test]
+fn exact_mode_needs_one_consent() {
+    let b = bound();
+    b.open_with(&["a"]);
+    b.state().set_cut_mode(1);
+    b.state().invoke_changed();
+    b.answer();
+    assert!(!b.state().get_can_start());
+    b.state().set_consent(true);
+    b.state().invoke_changed();
+    b.answer();
+    assert!(b.state().get_can_start());
+}
+
+#[test]
+fn an_answer_to_an_older_check_is_ignored() {
+    let b = bound();
+    b.open_with(&["a"]);
+    b.state().invoke_changed();
+    let stale = check(
+        &[],
+        &BatchOptions::from_settings(&ExportSettings::default()),
+        &ExportSettings::default(),
+    );
+    on_event(
+        &b.win,
+        &SessionEvent::Batch(BatchEvent::Checked {
+            request_id: 0,
+            plan: Box::new(stale),
+        }),
+    );
+    assert_eq!(b.rows().len(), 1);
+    assert!(!b.state().get_can_start());
+}
+
+#[test]
+fn rows_are_removed_and_cleared() {
+    let b = bound();
+    b.open_with(&["a", "b"]);
+    b.state().invoke_remove(0);
+    assert_eq!(b.rows()[0].name, "b.sharpcut");
+    b.answer();
+    assert_eq!(b.rows().len(), 1);
+    b.state().invoke_clear();
+    assert!(b.rows().is_empty());
+    assert!(!b.state().get_can_start());
+    assert!(b.take().is_empty());
+}
+
+#[test]
+fn a_blocked_row_says_why() {
+    let b = bound();
+    b.open_with(&["a"]);
+    b.state().set_location(1);
+    b.state().set_folder("".into());
+    b.state().invoke_changed();
+    b.answer();
+    let row = &b.rows()[0];
+    assert_eq!(row.status, 7);
+    assert_eq!(
+        row.problem,
+        sharpcut_app::message_text::message_text(&MessageKey::ExportWorkingFolderUnset)
+    );
+}
+
+#[test]
+fn a_folder_that_could_not_be_read_is_said_until_the_list_is_cleared() {
+    let b = bound();
+    b.state().invoke_open();
+    let project = b.project("a");
+    drop_files(vec![b.dir.path().to_path_buf()]);
+    let Some(BatchCommand::ListFolder { token, .. }) = b.take().pop() else {
+        panic!("no listing");
+    };
+    on_event(
+        &b.win,
+        &SessionEvent::Batch(BatchEvent::Listed {
+            token,
+            projects: vec![project],
+            incomplete: true,
+        }),
+    );
+    b.answer();
+    assert!(b.state().get_unread());
+    assert!(!b.state().get_none_found());
+    b.state().invoke_clear();
+    assert!(!b.state().get_unread());
+}
+
+#[test]
+fn after_finishing_travels_with_the_start_without_a_new_check() {
+    use sharpcut_engine::settings::AfterMode;
+    let b = bound();
+    b.open_with(&["a"]);
+    assert_eq!(b.state().get_after(), 0);
+    b.state().set_after(2);
+    assert!(b.take().is_empty(), "no recheck for this option");
+    b.state().invoke_start();
+    let sent = b.take();
+    let Some(BatchCommand::Start(plan)) = sent.last() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(plan.options.after, AfterMode::Delete);
+}

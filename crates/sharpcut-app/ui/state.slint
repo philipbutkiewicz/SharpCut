@@ -1,0 +1,547 @@
+export struct TemplateIssueRow {
+    text: string,
+    start: int,
+    end: int,
+}
+
+export struct ExportOutputRow {
+    name: string,
+    detail: string,
+    warn: bool,
+}
+
+export struct ExportBlockerRow {
+    kind: int,
+    text: string,
+}
+
+export struct ExportConsentRow {
+    segment: string,
+    detail: string,
+    choice: int,
+    can-reencode: bool,
+}
+
+export struct ExportStreamRow {
+    label: string,
+    codec: string,
+    action: int,
+    compatible: bool,
+}
+
+export struct ExportResultRow {
+    name: string,
+    method: string,
+    offset-text: string,
+    ok: bool,
+}
+
+export struct PromptChoiceRow {
+    kind: int,
+    enabled: bool,
+}
+
+export struct BannerRow {
+    kind: int,
+    name: string,
+}
+
+export struct NoticeRow {
+    kind: int,
+    number: int,
+}
+
+export struct ToastRow {
+    id: int,
+    text: string,
+    error: bool,
+    /// A file the toast offers to show.
+    reveal: string,
+}
+
+export struct SegmentRow {
+    name: string,
+    start-text: string,
+    end-text: string,
+    color: color,
+}
+
+export struct AudioTrackRow {
+    index: int,
+    channels: int,
+    sample-rate-khz: string,
+    language: string,
+    is-default: bool,
+}
+
+export struct ClipMarkRow {
+    x: float,
+    name: string,
+}
+
+export struct SegmentRect {
+    start: float,
+    end: float,
+    open: bool,
+    name: string,
+    number: int,
+    index: int,
+    lane: int,
+    color: color,
+    start-text: string,
+    end-text: string,
+    duration-text: string,
+    selected: bool,
+}
+
+export struct FilmTile {
+    x: float,
+    picture: image,
+}
+
+export struct TimeLabel {
+    x: float,
+    text: string,
+}
+
+export struct ShortcutRow {
+    action: string,
+    keys: string,
+}
+
+export struct SegmentListRow {
+    name: string,
+    number: int,
+    start-text: string,
+    end-text: string,
+    color: color,
+}
+
+// Empty strings are unknown.
+export struct SegmentDetail {
+    duration-text: string,
+    size-text: string,
+}
+
+// Rust (src/bind) writes the `in` properties from Session events and answers the
+// callbacks with Session commands. A callback nobody has bound yet is a no-op.
+export global AppState {
+    in property <image> video-frame;
+    in property <int> video-rotation;
+    in property <bool> playing;
+    in property <string> position-text: "00:00:00.000";
+    in property <string> duration-text: "00:00:00.000";
+    in property <float> position-fraction;
+    // The playhead held by the pointer during playback; negative when there is none.
+    in property <float> held-fraction: -1;
+    in property <float> speed: 1.0;
+    in property <float> volume: 1.0;
+    in property <bool> muted;
+    in property <bool> hardware-decode: true;
+    in property <[SegmentRow]> segments;
+    in property <int> selected-segment: -1;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <[ToastRow]> toasts;
+    callback dismiss-toast(int);
+    callback reveal-toast(int);
+    in property <bool> fullscreen;
+    callback toggle-fullscreen();
+    callback window-resized();
+    in property <string> project-title;
+    in property <bool> project-unsaved;
+
+    callback play-pause();
+    callback step(bool);
+    callback set-speed(float);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback go-to-start();
+    callback go-to-end();
+    callback go-to-segment-start();
+    callback go-to-segment-end();
+    callback prev-cut();
+    callback next-cut();
+    callback insert-cut();
+    callback split-cut();
+    callback remove-cut();
+    callback set-start();
+    callback set-end();
+    callback select-segment(int);
+    callback undo();
+    callback redo();
+    callback open-media();
+    callback quit();
+
+    in property <[AudioTrackRow]> audio-tracks;
+    in property <int> speed-reset-token;
+    in property <int> selected-audio-track;
+
+    callback set-audio-track(int);
+    callback go-to-time(string) -> bool;
+    callback set-custom-speed(string) -> bool;
+
+    in property <[float]> timeline-ticks;
+    in property <[ClipMarkRow]> clip-marks;
+    in property <[SegmentRect]> segment-rects;
+    in property <string> selection-label;
+    in property <string> selection-name;
+    in property <int> selection-number;
+    in property <int> timeline-lanes: 1;
+    in property <[TimeLabel]> timeline-time-labels;
+
+    // Previews: filmstrip and waveform lanes, and the picture at the pointer.
+    in property <bool> thumbnails-on;
+    in property <bool> waveform-on;
+    in property <bool> segments-collapsed;
+    in property <bool> timeline-collapsed;
+    callback toggle-segments();
+    in property <bool> jobs-collapsed: true;
+    callback toggle-jobs();
+    callback toggle-timeline();
+    callback toggle-markers();
+    callback toggle-thumbnails();
+    callback toggle-waveform();
+    callback toggle-boxes();
+    in property <[FilmTile]> film-tiles;
+    /// Width of one tile as a fraction of the timeline.
+    in property <float> film-tile-width;
+    in property <image> waveform-image;
+    callback timeline-hover(float, bool);
+    in property <bool> hover-visible;
+    in property <float> hover-fraction;
+    in property <image> hover-image;
+    in property <bool> hover-has-image;
+    in property <string> hover-time;
+
+    callback scrub(float);
+    callback scrub-end(float);
+    callback select-at(float);
+    callback request-rename(int);
+    callback timeline-resized(length);
+    // Zoomed: positions on the timeline are fractions of the visible window.
+    in property <float> timeline-view-start;
+    in property <float> timeline-view-span: 1;
+    callback timeline-zoom-at(float, float);
+    callback timeline-zoom-in();
+    callback timeline-zoom-out();
+    callback timeline-zoom-fit();
+    callback timeline-pan(float);
+    callback timeline-pan-to(float);
+    callback timeline-drag(bool);
+    // A scroll over the picture or the timeline; the flag asks for small steps.
+    callback wheel-seek(length, bool);
+    // Segment drags: index, DragZone as 0 start, 1 end, 2 body, pointer as a timeline fraction.
+    callback segment-drag-start(int, int, float);
+    callback segment-drag-move(float);
+    callback segment-drag-end();
+    callback segment-drag-cancel();
+    in property <bool> segment-dragging;
+
+    in property <bool> media-open;
+    in property <[string]> recent-projects;
+    in property <[SegmentListRow]> segment-list;
+    in property <[SegmentDetail]> segment-details;
+    in property <string> segments-total-duration;
+    in property <string> segments-total-size;
+    // 0 none, 1 rename, 2 set start, 3 set end, 4 go to
+    in-out property <int> segment-dialog;
+    in property <string> segment-dialog-text;
+    // Position of the segment being renamed, for the placeholder shown when it is unnamed.
+    in property <int> segment-dialog-number;
+    // 0 none, 1 keyboard shortcuts, 2 about, 3 update, 4 licenses
+    in-out property <int> info-dialog;
+    // Paragraphs of what dialogs 3 and 4 show.
+    in property <[string]> text-page;
+    in property <string> update-version;
+    out property <string> update-available-text: @tr("SharpCut {} is available", root.update-version);
+    out property <string> update-current-text: @tr("SharpCut is up to date");
+    out property <string> update-failed-text: @tr("Could not check for updates");
+    in property <bool> has-licenses-folder;
+    callback check-for-updates();
+    callback open-download-page();
+    callback show-licenses();
+    in property <[string]> license-names;
+    in property <int> license-index;
+    callback select-license(int);
+    callback open-project-page();
+    // Set by the toast stack; dialogs keep clear of it.
+    in-out property <length> toast-bottom;
+    in-out property <length> toast-left;
+    // Bumped when a question that sat over a dialog closes: the dialog takes the keys back.
+    in-out property <int> dialog-focus;
+    out property <length> toast-width: 320px;
+    callback open-licenses-folder();
+    in property <[ShortcutRow]> shortcut-rows;
+    in property <string> insert-cut-key;
+    in property <[keys]> menu-keys;
+    callback dispatch-key(string, bool, bool, bool, bool, bool) -> bool;
+    in property <string> app-version;
+
+    callback open-folder();
+    callback open-url();
+    in-out property <bool> url-dialog-open;
+    in-out property <string> url-text;
+    in-out property <string> url-user;
+    in-out property <string> url-password;
+    in property <bool> url-login;
+    in property <bool> url-login-failed;
+    in property <bool> url-invalid;
+    in-out property <bool> url-download-first;
+    callback url-download-toggled(bool);
+    callback url-submit(bool);
+    callback url-cancel();
+    in-out property <bool> connecting-shown;
+    in-out property <bool> buffering;
+    in-out property <int> buffering-percent: -1;
+    callback add-media();
+    callback open-project();
+    callback close-file();
+    callback working-folder();
+    callback save-project();
+    callback save-as();
+    callback export();
+    callback capture-frame();
+    in-out property <bool> export-open;
+    in-out property <bool> export-reencode;
+    in property <bool> export-busy;
+    in-out property <bool> export-progress-open;
+    in property <[ExportOutputRow]> export-outputs;
+    in property <[ExportBlockerRow]> export-blockers;
+    in-out property <[ExportConsentRow]> export-consent;
+    in-out property <[ExportStreamRow]> export-streams;
+    in property <[ExportResultRow]> export-results;
+    in-out property <int> export-mode;
+    in-out property <int> export-cut-mode;
+    in-out property <int> export-snap;
+    in-out property <int> export-container;
+    in-out property <bool> export-chapters;
+    in property <string> export-chapters-note;
+    in-out property <string> export-template;
+    in property <[TemplateIssueRow]> export-template-issues;
+    in property <string> export-preview-first;
+    in property <string> export-preview-last;
+    in-out property <int> export-location;
+    // A URL has no folder next to it.
+    in property <bool> export-remote;
+    in-out property <int> export-on-exists;
+    in-out property <bool> export-write-log;
+    in-out property <int> export-after;
+    // A question or result about source files is up.
+    in property <bool> disposal-open;
+    in property <bool> export-can-start;
+    in property <float> export-progress;
+    in property <string> export-progress-text;
+    callback export-changed();
+    callback export-start();
+    callback export-cancel();
+    callback export-close();
+    callback export-revert-template();
+    callback export-pick-folder();
+    // export dialog
+    in property <bool> export-chapters-supported: true;
+    in property <string> export-template-default;
+    in property <string> export-working-folder;
+    in property <[string]> export-warnings;
+    // progress and result dialog
+    in property <bool> export-done;
+    in property <bool> export-cancelling;
+    in property <bool> export-paused;
+    in property <string> export-summary;
+    callback export-progress-close();
+    in property <bool> export-can-retry;
+    callback export-retry();
+    in property <bool> export-can-reveal;
+    callback export-reveal();
+    // settings tab
+    in-out property <int> settings-export-mode;
+    in-out property <int> settings-export-cut-mode;
+    in-out property <int> settings-export-snap;
+    /// 0 source, then MP4, MOV, MKV, WebM, MPEG-TS
+    in-out property <int> settings-export-container;
+    in-out property <bool> settings-export-chapters-merge;
+    in-out property <bool> settings-export-chapters-separate;
+    in-out property <int> settings-export-location;
+    in-out property <int> settings-export-on-exists;
+    /// 0 PNG, 1 JPEG
+    in-out property <int> settings-export-capture-format;
+    in-out property <bool> settings-export-write-log;
+    in property <string> settings-export-working-folder;
+    in-out property <string> settings-export-template-cut;
+    in property <string> settings-export-template-cut-default;
+    in property <[TemplateIssueRow]> settings-export-template-cut-issues;
+    in property <[int]> settings-export-template-cut-issue-columns;
+    in property <string> settings-export-template-cut-preview-first;
+    in property <string> settings-export-template-cut-preview-last;
+    in-out property <string> settings-export-template-merged;
+    in property <string> settings-export-template-merged-default;
+    in property <[TemplateIssueRow]> settings-export-template-merged-issues;
+    in property <[int]> settings-export-template-merged-issue-columns;
+    in property <string> settings-export-template-merged-preview-first;
+    in property <string> settings-export-template-merged-preview-last;
+    in property <bool> settings-export-invalid;
+    callback settings-export-changed();
+    /// 0 cut, 1 merged
+    callback settings-export-revert-template(int);
+    callback settings-export-pick-folder();
+    callback relink();
+    callback open-recent(int);
+    callback show-settings();
+    callback set-start-at-time();
+    callback set-end-at-time();
+    callback go-to-typed-time();
+    callback delete-segment(int);
+    callback clear-segments();
+    callback move-segment(int, bool);
+    callback submit-segment-dialog(string) -> bool;
+
+    in property <bool> prompt-visible;
+    in property <int> prompt-count;
+    in property <[PromptChoiceRow]> prompt-choices;
+    callback prompt-choose(int);
+    callback prompt-cancel();
+
+    in property <[BannerRow]> banners;
+    callback banner-relink(int);
+    callback banner-continue(int);
+
+    // A file without a seek index is being read; the card shows only if it takes a while.
+    // It does not block input.
+    in-out property <bool> opening;
+    in-out property <bool> opening-shown;
+    in property <int> opening-percent;
+    in-out property <bool> opening-cancellable;
+    callback opening-cancel();
+
+    in property <bool> notices-visible;
+    in property <string> converted-path;
+    in property <[NoticeRow]> notices;
+    callback notices-close();
+
+    in property <bool> save-question;
+    // 0 cancel, 1 save, 2 discard.
+    callback save-answer(int);
+    // Segments a picked file is too short for; 0 hides the question.
+    in property <int> relink-question;
+    callback relink-answer(bool);
+    out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open;
+    // Set when the open dialog holds something typed or picked that closing would lose.
+    in-out property <bool> dialog-edited;
+    in-out property <bool> discard-question;
+    callback settings-edited() -> bool;
+    in-out property <bool> tool-dialog-open;
+    in-out property <bool> training-open;
+    in-out property <int> prompt-selected;
+    callback prompt-move(int);
+    pure public function drop-note(kind: int) -> string {
+        if kind == 1 {
+            return @tr("Project files were ignored because other files were dropped with them");
+        }
+        return @tr("Nothing to open: folders and project files cannot be combined with other drops");
+    }
+    // Rust sends an empty name for blank ones; the stored name is never changed.
+    pure public function segment-label(name: string, number: int) -> string {
+        return name != "" ? name : @tr("Segment {}", number);
+    }
+    pure public function implicit-title(name: string) -> string {
+        return @tr("{0} (auto-saved)", name);
+    }
+
+    in-out property <bool> settings-open;
+    in property <bool> settings-busy;
+    in property <bool> settings-test-busy;
+    in-out property <bool> settings-exclusive;
+    callback settings-exclusive-toggled(bool);
+    in property <bool> settings-can-reload;
+    in property <string> ui-font-family;
+    in property <[string]> settings-language-options;
+    in-out property <int> settings-language-index;
+    in-out property <int> settings-scheme-index;
+    in-out property <int> settings-appearance-index;
+    in-out property <bool> settings-hardware-decode: true;
+    in property <[string]> settings-devices;
+    in property <[string]> settings-rates;
+    in property <[string]> settings-depths;
+    in-out property <int> settings-device-index;
+    in-out property <int> settings-rate-index;
+    in-out property <int> settings-depth-index;
+    out property <string> settings-system-default-text: @tr("System default");
+    out property <string> settings-not-connected-text: @tr("not connected");
+    out property <string> settings-float-depth-text: @tr("32-bit float");
+    out property <string> file-dialog-open-media: @tr("Open media");
+    out property <string> file-dialog-open-folder: @tr("Open folder");
+    out property <string> file-dialog-relink-media: @tr("Relink media");
+    out property <string> file-dialog-open-project: @tr("Open project");
+    out property <string> file-dialog-save-project: @tr("Save project as");
+    out property <string> file-filter-video: @tr("Video files");
+    out property <string> file-filter-projects: @tr("Project files");
+    out property <string> file-filter-project: @tr("SharpCut project");
+    out property <string> file-filter-all: @tr("All files");
+
+    callback settings-device-selected(int);
+    callback settings-rate-selected(int);
+    callback settings-depth-selected(int);
+    callback settings-language-selected(int);
+    callback settings-scheme-selected(int);
+    callback settings-appearance-selected(int);
+    callback settings-hardware-toggled(bool);
+    in-out property <bool> settings-hardware-encode: true;
+    callback settings-hardware-encode-toggled(bool);
+    callback settings-apply();
+    callback settings-ok();
+    callback settings-cancel();
+    // Counts X and Esc on edited settings.
+    in-out property <int> settings-close-asked;
+    callback settings-test();
+    callback settings-reload();
+    in-out property <int> settings-tab;
+    in-out property <bool> settings-autosave: true;
+    in property <[string]> settings-scaling-options;
+    in property <[string]> settings-filter-options;
+    in property <[string]> settings-renderer-options;
+    in-out property <int> settings-scaling-index;
+    in-out property <int> settings-filter-index;
+    in-out property <int> settings-renderer-index;
+    in property <bool> settings-restart-needed;
+    in property <bool> settings-renderer-visible;
+    out property <string> settings-fit-text: @tr("Fit");
+    out property <string> settings-fill-text: @tr("Fill");
+    out property <string> settings-original-text: @tr("Original size");
+    out property <string> settings-stretch-text: @tr("Stretch");
+    out property <string> settings-linear-text: @tr("Linear");
+    out property <string> settings-nearest-text: @tr("Nearest");
+    out property <string> settings-automatic-text: @tr("Automatic");
+    callback settings-autosave-toggled(bool);
+    in-out property <bool> settings-follow-playhead: true;
+    callback settings-follow-toggled(bool);
+    in-out property <bool> settings-check-updates: true;
+    callback settings-check-updates-toggled(bool);
+    in property <[string]> settings-wheel-options;
+    in-out property <int> settings-wheel-index;
+    callback settings-wheel-selected(int);
+    in-out property <bool> settings-wheel-reverse;
+    callback settings-wheel-reverse-toggled(bool);
+    in property <[string]> settings-cache-options;
+    in property <string> settings-cache-used;
+    in-out property <int> settings-cache-index;
+    callback settings-cache-selected(int);
+    callback settings-clear-cache();
+    callback settings-scaling-selected(int);
+    callback settings-filter-selected(int);
+    callback settings-renderer-selected(int);
+    /// 0 fit, 1 fill, 2 original size, 3 stretch
+    in property <int> video-fit;
+    in property <bool> video-smooth: true;
+
+    // True while a text field has keyboard focus; the global Space shortcut stays out of the way.
+    in-out property <bool> text-editing;
+    // Hover tooltip, drawn by the main window: a popup would take the keyboard focus and swallow Space.
+    in-out property <bool> tip-visible;
+    // The tip belongs to a dialog: shown while one is open, never after.
+    in-out property <bool> tip-modal;
+    in-out property <string> tip-text;
+    in-out property <string> tip-shortcut;
+    in-out property <length> tip-x;
+    in-out property <length> tip-y;
+    in-out property <length> tip-above-y;
+}

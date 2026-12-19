@@ -1,0 +1,49 @@
+[package]
+name = "sharpcut-app"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[dependencies]
+sharpcut-engine = { path = "../sharpcut-engine" }
+sharpcut-media = { path = "../sharpcut-media" }
+sharpcut-train = { path = "../sharpcut-train" }
+ffmpeg-next = "9.1"
+dirs = "6"
+slint = { version = "=1.19.1", features = ["unstable-wgpu-30", "unstable-winit-030", "renderer-femtovg-wgpu"] }
+rfd = "0.18.0"
+sys-locale = "0.3"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+i-slint-backend-testing = "=1.19.1"
+tempfile = "3"
+sharpcut-testmedia = { path = "../sharpcut-testmedia" }
+png = "0.18"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
+objc2-metal = { version = "0.3", features = ["objc2-io-surface"] }
+objc2-io-surface = "0.3"
+pollster = "1.0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+pollster = "1.0.3"

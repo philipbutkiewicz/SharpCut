@@ -1,0 +1,6 @@
+{
+  "cutSegments": [
+    {"start": 2.0, "end": 3.0, "name": "開始シーン", "sectionColor": "#336699"}
+  ],
+  "mediaFileName": "動画/テスト.mp4"
+}

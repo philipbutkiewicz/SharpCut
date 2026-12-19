@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/sharpcut-net",
+    "crates/sharpcut-media",
+    "crates/sharpcut-previews",
+    "crates/sharpcut-engine",
+    "crates/sharpcut-ml",
+    "crates/sharpcut-train",
+    "crates/sharpcut-app",
+    "crates/sharpcut-testmedia",
+]
+
+[workspace.package]
+edition = "2024"
+version = "2.0.0"
+publish = false
+authors = ["Conflagrate"]
+repository = "https://github.com/philipbutkiewicz/SharpCut"

@@ -1,0 +1,6 @@
+{
+  "cutSegments": [
+    {"start": 5.0, "end": 0.0, "name": "open", "sectionColor": {"R":1,"G":2,"B":3,"A":255,"IsKnownColor":false,"IsEmpty":false,"IsNamedColor":false,"IsSystemColor":false,"Name":"ff010203"}}
+  ],
+  "mediaFileName": "clip.mp4"
+}

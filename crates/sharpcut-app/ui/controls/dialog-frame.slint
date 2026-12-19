@@ -1,0 +1,168 @@
+import { Theme } from "../theme.slint";
+import { DialogCard } from "dialog-card.slint";
+import { AppState } from "../state.slint";
+
+// Covers its parent: place it last so it draws above everything. While open it
+// owns the keyboard (Esc cancels, Enter accepts) and swallows pointer events,
+// which keeps both focus and clicks from reaching the content behind it.
+// Focus starts on the frame; a dialog that opens on a text field sets `body-focus`
+// and moves it itself on `focus-body`.
+export component DialogFrame inherits Rectangle {
+    in property <bool> open: true;
+    in property <string> title;
+    in property <length> card-width: 440px;
+    in property <length> top: -1px;
+    // False while the dialog cannot be left: no X, Esc does nothing.
+    in property <bool> closable: true;
+    // Enter does what Esc does, unless it is the primary action's.
+    in property <bool> enter-cancels;
+    // False keeps Enter from a destructive primary action.
+    in property <bool> enter-accepts: true;
+    in property <bool> body-focus;
+    // Focus returns to the frame when this changes: the control that had it may be gone.
+    in property <int> refocus-on;
+    in property <string> primary-text;
+    in property <image> primary-icon;
+    in property <bool> primary-enabled: true;
+    in property <bool> primary-danger;
+    in property <string> tertiary-text;
+    in property <image> tertiary-icon;
+    in property <bool> tertiary-boxed;
+    in property <bool> tertiary-enabled: true;
+    in property <string> secondary-text;
+    in property <image> secondary-icon;
+    in property <bool> secondary-enabled: true;
+    in property <bool> cancel-button: primary-text != "";
+    in property <string> cancel-text: @tr("Cancel");
+    in property <bool> cancel-enabled: true;
+    callback accepted();
+    callback secondary();
+    // First look at every key that reaches the frame; true takes it.
+    callback key(KeyEvent) -> bool;
+    callback focus-body();
+    callback cancelled();
+    callback tertiary();
+    callback cancel-clicked();
+    cancel-clicked => {
+        root.cancelled();
+    }
+
+    visible: open;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: title;
+
+    function take-focus() {
+        if (root.body-focus) {
+            root.focus-body();
+        } else {
+            fs.focus();
+        }
+    }
+
+    init => {
+        if (root.open) {
+            root.take-focus();
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            root.take-focus();
+        }
+    }
+
+    changed refocus-on => {
+        if (root.open) {
+            root.take-focus();
+        }
+    }
+
+    property <int> refocus: AppState.dialog-focus;
+    changed refocus => {
+        if (root.open) {
+            root.take-focus();
+        }
+    }
+
+    fs := FocusScope {
+        enabled: root.open;
+        capture-key-pressed(event) => {
+            if (!root.open) {
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                if (root.closable) {
+                    root.cancelled();
+                }
+                return accept;
+            }
+            reject
+        }
+        key-pressed(event) => {
+            if (root.key(event)) {
+                self.focus();
+                return accept;
+            }
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                return reject;
+            }
+            // Not when it bubbles up from a control that ignores Enter.
+            if (event.text == Key.Return && self.has-focus) {
+                if (root.enter-cancels) {
+                    root.cancelled();
+                    return accept;
+                }
+                if (root.enter-accepts && root.primary-enabled && root.primary-text != "") {
+                    root.accepted();
+                    return accept;
+                }
+            }
+            accept
+        }
+        TouchArea {
+            mouse-cursor: MouseCursor.default;
+            scroll-event => {
+                accept
+            }
+        }
+        Rectangle {
+            background: Theme.scrim;
+        }
+        DialogCard {
+            title: root.title;
+            card-width: root.card-width;
+            top: root.top;
+            closable: root.closable;
+            primary-text: root.primary-text;
+            primary-icon: root.primary-icon;
+            primary-enabled: root.primary-enabled;
+            primary-danger: root.primary-danger;
+            tertiary-text: root.tertiary-text;
+            tertiary-icon: root.tertiary-icon;
+            tertiary-boxed: root.tertiary-boxed;
+            tertiary-enabled: root.tertiary-enabled;
+            secondary-text: root.secondary-text;
+            secondary-icon: root.secondary-icon;
+            secondary-enabled: root.secondary-enabled;
+            cancel-button: root.cancel-button;
+            cancel-text: root.cancel-text;
+            cancel-enabled: root.cancel-enabled;
+            secondary => {
+                root.secondary();
+            }
+            accepted => {
+                root.accepted();
+            }
+            tertiary => {
+                root.tertiary();
+            }
+            closed => {
+                root.cancelled();
+            }
+            cancel-clicked => {
+                root.cancel-clicked();
+            }
+            @children
+        }
+    }
+}

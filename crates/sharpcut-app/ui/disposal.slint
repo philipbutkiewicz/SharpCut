@@ -1,0 +1,218 @@
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { ScrollArea } from "controls/scroll-area.slint";
+
+export struct DisposalRow {
+    name: string,
+    // A size, or an error.
+    detail: string,
+    // 0 plain, 1 moved to the trash, 2 deleted for good, 3 failed, 10 and up: kept, 10 plus the reason.
+    status: int,
+}
+
+export global DisposalState {
+    // The question.
+    in property <bool> asking;
+    in property <int> count;
+    in property <string> size;
+    // Files whose drive has no trash.
+    in property <int> permanent;
+    in property <[DisposalRow]> files;
+    in property <[DisposalRow]> kept;
+    // Questions not shown yet.
+    in property <int> waiting;
+    // What happened.
+    in property <bool> reporting;
+    // 0 nothing qualified, 1 list saved, 2 list failed, 3 removed.
+    in property <int> report-kind;
+    in property <int> report-count;
+    in property <string> report-name;
+    in property <[DisposalRow]> rows;
+
+    callback answered(bool);
+    callback result-closed();
+    callback review();
+
+    public pure function summary(kind: int, count: int, name: string) -> string {
+        if kind == 1 {
+            return @tr("Delete list saved: {}", name);
+        }
+        if kind == 2 {
+            return @tr("Delete list not saved: {}", name);
+        }
+        if kind == 3 {
+            return count > 0 ? @tr("{n} source file removed" | "{n} source files removed" % count) : @tr("No source file was removed");
+        }
+        return @tr("No source file qualified");
+    }
+
+    public pure function status-text(status: int, detail: string) -> string {
+        if status == 1 {
+            return @tr("Moved to the trash");
+        }
+        if status == 2 {
+            return @tr("Deleted");
+        }
+        if status == 3 {
+            return @tr("Failed: {}", detail);
+        }
+        if status == 10 {
+            return @tr("Not every job that used it finished");
+        }
+        if status == 11 {
+            return @tr("Output missing or empty");
+        }
+        if status == 12 {
+            return @tr("Is an output");
+        }
+        if status == 13 {
+            return @tr("Open in the editor");
+        }
+        if status == 14 {
+            return @tr("Used by a queued job");
+        }
+        if status == 15 {
+            return @tr("Online file");
+        }
+        if status == 16 {
+            return @tr("Missing");
+        }
+        if status == 17 {
+            return @tr("Not a file");
+        }
+        if status == 18 {
+            return @tr("Name cannot be listed");
+        }
+        if status == 19 {
+            return @tr("Changed since");
+        }
+        return detail;
+    }
+}
+
+component FileRow inherits HorizontalLayout {
+    in property <DisposalRow> entry;
+    spacing: 12px;
+    Text {
+        text: root.entry.name;
+        color: Theme.text-primary;
+        font-size: Theme.fs-md;
+        font-family: Theme.font-mono;
+        wrap: TextWrap.no-wrap;
+        overflow: TextOverflow.elide;
+        horizontal-stretch: 1;
+        min-width: 60px;
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+    }
+
+    Text {
+        text: DisposalState.status-text(root.entry.status, root.entry.detail);
+        color: root.entry.status == 3 ? Theme.danger : root.entry.status >= 10 ? Theme.warning : Theme.text-secondary;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.no-wrap;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+    }
+}
+
+// At most this tall: a batch can list hundreds.
+component FileList inherits Rectangle {
+    in property <[DisposalRow]> rows;
+    height: min(list.preferred-height, 168px);
+    ScrollArea {
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 4px;
+            padding-right: 8px;
+            alignment: start;
+            for row in root.rows: FileRow {
+                entry: row;
+            }
+        }
+    }
+}
+
+// Instantiated while hidden: a frame that vanishes with its question would take the focus down with it.
+export component DisposalDialogs inherits Rectangle {
+    DialogFrame {
+        open: DisposalState.asking;
+        title: @tr("Delete source files?");
+        card-width: 520px;
+        // Enter does not delete.
+        enter-accepts: false;
+        primary-text: @tr("Delete");
+        primary-icon: Icons.trash;
+        primary-danger: true;
+        accepted => {
+            DisposalState.answered(true);
+        }
+        cancelled => {
+            DisposalState.answered(false);
+        }
+        Text {
+            text: @tr("{n} source file, {}" | "{n} source files, {}" % DisposalState.count, DisposalState.size);
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+
+        FileList {
+            rows: DisposalState.files;
+        }
+
+        if DisposalState.permanent > 0: Text {
+            text: @tr("{n} file has no trash on its drive and is deleted permanently." | "{n} files have no trash on their drive and are deleted permanently." % DisposalState.permanent);
+            color: Theme.danger;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        if DisposalState.permanent == 0: Text {
+            text: @tr("They are moved to the trash.");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        if DisposalState.kept.length > 0: Text {
+            text: @tr("Kept");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        if DisposalState.kept.length > 0: FileList {
+            rows: DisposalState.kept;
+        }
+    }
+
+    DialogFrame {
+        open: DisposalState.reporting;
+        title: @tr("Source files");
+        card-width: 520px;
+        enter-cancels: true;
+        cancelled => {
+            DisposalState.result-closed();
+        }
+        Text {
+            text: DisposalState.summary(DisposalState.report-kind, DisposalState.report-count, DisposalState.report-name);
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        if DisposalState.rows.length > 0: FileList {
+            rows: DisposalState.rows;
+        }
+    }
+}

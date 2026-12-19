@@ -1,0 +1,30 @@
+import { Theme } from "../theme.slint";
+import { Dropdown } from "dropdown.slint";
+
+// 0 keep the sources, 1 save a list of them, 2 delete them.
+export component AfterField inherits HorizontalLayout {
+    in-out property <int> mode;
+    in property <length> label-width: 112px;
+    callback changed();
+    spacing: 8px;
+    Text {
+        width: root.label-width;
+        text: @tr("After finishing");
+        color: Theme.text-secondary;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.word-wrap;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.text;
+        accessible-label: self.text;
+    }
+
+    Dropdown {
+        label: @tr("After finishing");
+        model: [@tr("Keep sources"), @tr("Save delete list"), @tr("Delete sources")];
+        current-index <=> root.mode;
+        horizontal-stretch: 1;
+        selected => {
+            root.changed();
+        }
+    }
+}

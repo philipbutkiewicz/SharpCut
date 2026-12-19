@@ -1,0 +1,28 @@
+import { Theme } from "../theme.slint";
+
+export enum BadgeKind { neutral, accent, warning, danger, success }
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <BadgeKind> kind: BadgeKind.neutral;
+    out property <color> tone: kind == BadgeKind.accent ? Theme.accent-text
+        : kind == BadgeKind.warning ? Theme.warning
+        : kind == BadgeKind.danger ? Theme.danger
+        : kind == BadgeKind.success ? Theme.success
+        : Theme.text-secondary;
+    height: 20px;
+    border-radius: 10px;
+    background: tone.with-alpha(0.14);
+    preferred-width: label.preferred-width + 16px;
+    label := Text {
+            accessible-role: AccessibleRole.none;
+        text: root.text;
+        color: root.tone;
+        font-size: Theme.fs-xs;
+        font-weight: Theme.fw-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+}

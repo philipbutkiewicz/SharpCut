@@ -1,0 +1,51 @@
+import { Theme } from "../theme.slint";
+
+// A Flickable whose scrollbar stays visible whenever the content overflows.
+// The gutter is always reserved, so wrapped text cannot oscillate with the bar.
+export component ScrollArea inherits Rectangle {
+    in property <length> content-height;
+    // Off where dragging inside means something else than scrolling.
+    in property <bool> drag-pan: true;
+    property <length> gutter: 12px;
+    property <bool> overflowing: content-height > self.height + 0.5px;
+    property <length> thumb-height: max(24px, self.height * self.height / max(content-height, 1px));
+
+    flick := Flickable {
+        x: 0px;
+        width: root.width - root.gutter;
+        content-width: self.width;
+        content-height: root.content-height;
+        mouse-drag-pan-enabled: root.drag-pan;
+        @children
+    }
+
+    if root.overflowing: Rectangle {
+        x: root.width - self.width;
+        width: 8px;
+        border-radius: 4px;
+        background: Theme.border;
+
+        Rectangle {
+            y: -flick.content-y / (root.content-height - flick.height) * (parent.height - self.height);
+            height: root.thumb-height;
+            border-radius: 4px;
+            background: bar.has-hover || bar.pressed ? Theme.text-secondary : Theme.text-disabled;
+        }
+
+        bar := TouchArea {
+            function seek() {
+                flick.content-y = -Math.clamp((self.mouse-y - root.thumb-height / 2) / (self.height - root.thumb-height), 0, 1) * (root.content-height - flick.height);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.seek();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    self.seek();
+                }
+            }
+        }
+    }
+}

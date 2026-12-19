@@ -1,0 +1,11 @@
+export component Icon inherits Image {
+    in property <color> tint: #ffffff;
+    in property <length> size: 16px;
+    in property <string> label;
+    width: size;
+    height: size;
+    colorize: tint;
+    image-fit: contain;
+    accessible-role: AccessibleRole.image;
+    accessible-label: label;
+}

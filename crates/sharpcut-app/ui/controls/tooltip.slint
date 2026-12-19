@@ -1,0 +1,30 @@
+import { Theme } from "../theme.slint";
+import { Kbd } from "kbd.slint";
+
+export component Tooltip inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+    background: Theme.tooltip-bg;
+    border-radius: Theme.r-sm;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: 2px;
+    preferred-width: row.preferred-width + 16px;
+    preferred-height: 26px;
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: Theme.tooltip-text;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+        }
+        if root.shortcut != "": Kbd {
+            text: root.shortcut;
+            dim: true;
+        }
+    }
+}

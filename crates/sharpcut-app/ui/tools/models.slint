@@ -1,0 +1,625 @@
+import { Icons } from "../icons.slint";
+import { Theme } from "../theme.slint";
+import { Button, ButtonKind } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { ModeSwitch, ViewsState } from "../controls/mode-switch.slint";
+import { TabBar } from "../controls/tab-bar.slint";
+import { Note, Field, Entry } from "objects.slint";
+import { BoxRow } from "boxes.slint";
+import { AppState } from "../state.slint";
+
+export struct ModelRow {
+    id: string,
+    name: string,
+    version: string,
+    // False: the manifest could not be read.
+    readable: bool,
+    classes: int,
+    size: string,
+    // 0 not checked, 1 verified, 2 broken.
+    check: int,
+    // Layout, input size and pixel format.
+    details: string,
+    class-names: string,
+    folder: string,
+}
+
+export struct DownloadRow {
+    name: string,
+    size: string,
+    installed: bool,
+    // 0 everyday objects, 1 nudity, 2 faces.
+    finds: int,
+}
+
+export global ModelsState {
+    in property <bool> shown;
+    // 0 installed, 1 downloads, 2 install or edit.
+    in-out property <int> view;
+    in property <[ModelRow]> rows;
+    in property <[DownloadRow]> downloads;
+    in property <bool> busy;
+    // Of a download; negative for work without a measure.
+    in property <float> progress: -1;
+    // 0 none, 1 manifest, 2 file, 3 does not fit, 4 digest, 5 exists, 6 network,
+    // 7 form, 8 not a detector.
+    in property <int> error;
+    // The row whose removal waits for an answer.
+    in-out property <string> confirm;
+
+    // Empty while installing.
+    in property <string> form-id;
+    in-out property <string> form-name;
+    in-out property <string> form-version;
+    in-out property <string> form-classes;
+    // As `layout-name` lists them.
+    in-out property <int> form-layout;
+    in-out property <string> form-width;
+    in-out property <string> form-height;
+    // Letterbox, stretch.
+    in-out property <int> form-resize;
+    // 0 BGR, 1 RGB.
+    in-out property <int> form-channels;
+    // Pixels as 0 to 255, or as 0 to 1.
+    in-out property <int> form-range;
+    in-out property <string> form-mean;
+    in-out property <string> form-std;
+    in-out property <string> form-pad;
+    // Percent.
+    in-out property <string> form-confidence;
+    in-out property <string> form-overlap;
+    // Probability, sigmoid, softmax.
+    in-out property <int> form-scores;
+    // None, first, last.
+    in-out property <int> form-background;
+    // cx cy w h, x0 y0 x1 y1.
+    in-out property <int> form-boxes;
+    in-out property <bool> form-normalized;
+    in property <bool> need-size;
+    in property <bool> need-classes;
+    in property <bool> need-layout;
+    // What the file declares.
+    in property <string> form-inputs;
+    in property <string> form-outputs;
+
+    in property <bool> can-test;
+    // 0 none, 1 running, 2 found, 3 nothing, 4 failed.
+    in property <int> test-status;
+    // 1 layout does not fit, 2 video, 3 model.
+    in property <int> test-error;
+    in property <string> test-detail;
+    in property <image> test-image;
+    in property <[BoxRow]> test-boxes;
+
+    out property <string> import-title: @tr("Install model");
+    out property <string> filter: @tr("Model files");
+    out property <string> spec-title: @tr("Model spec");
+
+    pure public function layout-name(layout: int) -> string {
+        return layout == 0 ? "YOLOX" : layout == 1 ? @tr("YOLOX decoded / YOLOv5") : layout == 2 ? "YOLOv8 / YOLO11" : layout == 3 ? @tr("Boxes after NMS") : layout == 4 ? "DETR" : layout == 5 ? "SSD" : @tr("Classifier");
+    }
+
+    callback open();
+    callback close();
+    callback back();
+    callback show-downloads();
+    callback import();
+    callback import-path(string);
+    callback edit(string);
+    callback save();
+    callback verify(string);
+    callback remove(string);
+    callback download(int);
+    callback cancel();
+    callback layout-picked(int);
+    callback test();
+    callback import-spec();
+    callback import-spec-path(string);
+    callback export-spec();
+    callback export-spec-path(string);
+}
+
+component Installed inherits VerticalLayout {
+    in property <length> room;
+    spacing: 8px;
+
+    if ModelsState.rows.length == 0: Note {
+        text: @tr("No model is installed.");
+    }
+    if ModelsState.rows.length > 0: ScrollArea {
+        height: min(installed.preferred-height, max(64px, root.room - 300px));
+        content-height: installed.preferred-height;
+        installed := VerticalLayout {
+            alignment: start;
+            spacing: 12px;
+            for row[index] in ModelsState.rows: VerticalLayout {
+                spacing: 12px;
+                if index > 0: Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: row.version == "" ? row.name : row.name + " " + row.version;
+                            color: Theme.text-primary;
+                            font-size: Theme.fs-md;
+                            overflow: TextOverflow.elide;
+                        }
+                        Note {
+                            text: !row.readable ? @tr("Unreadable") : @tr("{n} class" | "{n} classes" % row.classes) + " · " + row.size;
+                        }
+                        if ViewsState.models && row.readable: Note {
+                            text: row.details;
+                        }
+                        if ViewsState.models && row.readable: Note {
+                            text: row.class-names;
+                            wrap: TextWrap.no-wrap;
+                            overflow: TextOverflow.elide;
+                        }
+                        if ViewsState.models: Note {
+                            text: row.folder;
+                            wrap: TextWrap.no-wrap;
+                            overflow: TextOverflow.elide;
+                        }
+                        if row.check != 0: Note {
+                            text: row.check == 1 ? @tr("Verified") : @tr("Verification failed");
+                            color: row.check == 1 ? Theme.success : Theme.danger;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if ViewsState.models && ModelsState.confirm != row.id: Button {
+                                text: @tr("Verify");
+                                has-icon: true;
+                                icon: Icons.check;
+                                enabled: !ModelsState.busy;
+                                clicked => {
+                                    ModelsState.verify(row.id);
+                                }
+                            }
+                            if row.readable && ModelsState.confirm != row.id: Button {
+                                text: @tr("Edit");
+                                has-icon: true;
+                                icon: Icons.pencil;
+                                enabled: !ModelsState.busy;
+                                clicked => {
+                                    ModelsState.edit(row.id);
+                                }
+                            }
+                            if ModelsState.confirm != row.id: Button {
+                                text: @tr("Remove");
+                                has-icon: true;
+                                icon: Icons.trash;
+                                enabled: !ModelsState.busy;
+                                clicked => {
+                                    ModelsState.confirm = row.id;
+                                }
+                            }
+                            if ModelsState.confirm == row.id: Button {
+                                text: @tr("Keep");
+                                clicked => {
+                                    ModelsState.confirm = "";
+                                }
+                            }
+                            if ModelsState.confirm == row.id: Button {
+                                text: @tr("Confirm removal");
+                                kind: ButtonKind.danger;
+                                has-icon: true;
+                                icon: Icons.trash;
+                                clicked => {
+                                    ModelsState.remove(row.id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Downloads inherits VerticalLayout {
+    in property <length> room;
+    spacing: 8px;
+
+    ScrollArea {
+        height: min(catalog.preferred-height, max(96px, root.room - 290px));
+        content-height: catalog.preferred-height;
+        catalog := VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+            for row[index] in ModelsState.downloads: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: row.name;
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-md;
+                        overflow: TextOverflow.elide;
+                    }
+                    Note {
+                        text: (row.finds == 1 ? @tr("Finds nudity so it can be removed") : row.finds == 2 ? @tr("Finds faces") : @tr("Finds people, vehicles, animals and everyday things")) + " · " + row.size;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: row.installed ? @tr("Installed") : @tr("action" => "Download");
+                        has-icon: true;
+                        icon: row.installed ? Icons.check : Icons.download;
+                        enabled: !row.installed && !ModelsState.busy;
+                        clicked => {
+                            ModelsState.download(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Note {
+        text: @tr("Larger YOLOX models are slower and more accurate.");
+    }
+}
+
+component Choice inherits Field {
+    in property <[string]> model;
+    in-out property <int> current;
+    callback picked(int);
+    label-width: 130px;
+    Dropdown {
+        horizontal-stretch: 1;
+        label: root.label;
+        model: root.model;
+        current-index <=> root.current;
+        selected(i) => {
+            AppState.dialog-edited = true;
+            root.picked(i);
+        }
+    }
+}
+
+component Line inherits Entry {
+    label-width: 130px;
+    edited => {
+        AppState.dialog-edited = true;
+    }
+}
+
+component Fields inherits VerticalLayout {
+    alignment: start;
+    spacing: 8px;
+    property <bool> pairs: ModelsState.form-layout == 4 || ModelsState.form-layout == 5;
+    property <bool> scored: pairs || ModelsState.form-layout == 6;
+
+    Line {
+        label: @tr("Name");
+        text <=> ModelsState.form-name;
+    }
+    Line {
+        label: @tr("Version");
+        text <=> ModelsState.form-version;
+    }
+    Line {
+        label: @tr("Classes");
+        text <=> ModelsState.form-classes;
+    }
+    Note {
+        text: ModelsState.need-classes && ModelsState.form-id == "" ? @tr("The file does not name what it finds. Enter the names in the model's order, separated by commas.") : @tr("In the model's order, separated by commas.");
+    }
+    if ModelsState.need-layout && ModelsState.form-id == "": Note {
+        text: @tr("The layout could not be read from the file. Choose it and test.");
+        color: Theme.warning;
+    }
+    Choice {
+        label: @tr("Output layout");
+        model: [ModelsState.layout-name(0), ModelsState.layout-name(1), ModelsState.layout-name(2), ModelsState.layout-name(3), ModelsState.layout-name(4), ModelsState.layout-name(5), ModelsState.layout-name(6)];
+        current <=> ModelsState.form-layout;
+        picked(i) => {
+            ModelsState.layout-picked(i);
+        }
+    }
+    if ModelsState.need-size && ModelsState.form-id == "": Note {
+        text: @tr("The file does not say what picture size it expects. 640 is usual.");
+    }
+    Line {
+        label: @tr("Input width");
+        text <=> ModelsState.form-width;
+    }
+    Line {
+        label: @tr("Input height");
+        text <=> ModelsState.form-height;
+    }
+    Choice {
+        label: @tr("Resize");
+        model: [@tr("Keep aspect ratio"), @tr("Stretch")];
+        current <=> ModelsState.form-resize;
+    }
+    if ModelsState.form-resize == 0: Line {
+        label: @tr("Padding value");
+        text <=> ModelsState.form-pad;
+    }
+    Choice {
+        label: @tr("Channel order");
+        model: ["BGR", "RGB"];
+        current <=> ModelsState.form-channels;
+    }
+    Choice {
+        label: @tr("Value range");
+        model: ["0 – 255", "0 – 1"];
+        current <=> ModelsState.form-range;
+    }
+    Line {
+        label: @tr("Mean");
+        text <=> ModelsState.form-mean;
+    }
+    Line {
+        label: @tr("Standard deviation");
+        text <=> ModelsState.form-std;
+    }
+    if root.scored: Choice {
+        label: @tr("Scores");
+        model: [@tr("Probability"), "Sigmoid", "Softmax"];
+        current <=> ModelsState.form-scores;
+    }
+    if root.pairs: Choice {
+        label: @tr("Background class");
+        model: [@tr("None"), @tr("First"), @tr("Last")];
+        current <=> ModelsState.form-background;
+    }
+    if root.pairs: Choice {
+        label: @tr("Box format");
+        model: [@tr("Centre and size"), @tr("Two corners")];
+        current <=> ModelsState.form-boxes;
+    }
+    if root.pairs: Checkbox {
+        text: @tr("Boxes are fractions of the input");
+        checked <=> ModelsState.form-normalized;
+    }
+    Line {
+        label: @tr("Confidence (%)");
+        text <=> ModelsState.form-confidence;
+    }
+    if ModelsState.form-layout != 6: Line {
+        label: @tr("NMS overlap (%)");
+        text <=> ModelsState.form-overlap;
+    }
+}
+
+component Preview inherits Rectangle {
+    property <float> aspect: ModelsState.test-image.width > 0 ? ModelsState.test-image.width / ModelsState.test-image.height : 16 / 9;
+    preferred-height: 250px;
+    min-height: 120px;
+    background: Theme.video-bg;
+    border-radius: Theme.r-md;
+    clip: true;
+
+    picture := Rectangle {
+        width: min(parent.width, parent.height * root.aspect);
+        height: self.width / root.aspect;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: ModelsState.test-image;
+        }
+        for box in ModelsState.test-boxes: Rectangle {
+            x: box.x * picture.width;
+            y: box.y * picture.height;
+            width: box.w * picture.width;
+            height: box.h * picture.height;
+            border-width: 2px;
+            border-color: Theme.playhead;
+            accessible-role: AccessibleRole.text;
+            accessible-label: box.label + " " + box.score + "%";
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: tag.preferred-width + 8px;
+                height: tag.preferred-height + 2px;
+                background: #000000b3;
+                tag := Text {
+                    x: 4px;
+                    y: 1px;
+                    text: box.label + " " + box.score + "%";
+                    color: #ffffff;
+                    font-size: Theme.fs-xs;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+        }
+    }
+}
+
+component Editor inherits HorizontalLayout {
+    in property <length> room;
+    property <length> tall: Math.clamp(root.room - 220px, 200px, 660px);
+    spacing: 16px;
+
+    ScrollArea {
+        width: 440px;
+        height: min(fields.preferred-height, root.tall);
+        content-height: fields.preferred-height;
+        fields := Fields {
+            y: 0px;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Test on current frame");
+                has-icon: true;
+                icon: Icons.play;
+                enabled: ModelsState.can-test && !ModelsState.busy;
+                clicked => {
+                    ModelsState.test();
+                }
+            }
+        }
+        if !ModelsState.can-test: Note {
+            text: @tr("Open a video to test.");
+        }
+        if ModelsState.test-status >= 2 && ModelsState.test-status != 4: Preview { }
+        if ModelsState.test-status == 2: Note {
+            text: @tr("{n} detection" | "{n} detections" % ModelsState.test-boxes.length);
+            color: Theme.success;
+        }
+        if ModelsState.test-status == 3: Note {
+            text: @tr("Nothing found. Lower the confidence, or check the layout, colour order and value range.");
+            color: Theme.warning;
+        }
+        if ModelsState.test-status == 4: Note {
+            text: ModelsState.test-error == 1 ? @tr("The model's output does not fit this layout.") : ModelsState.test-error == 2 ? @tr("The video could not be read.") : @tr("The model could not be run with these settings.");
+            color: Theme.danger;
+        }
+        if ModelsState.test-status == 4 && ModelsState.test-detail != "": Note {
+            text: ModelsState.test-detail;
+        }
+        if ModelsState.form-inputs != "": Note {
+            text: @tr("Inputs") + "\n" + ModelsState.form-inputs;
+        }
+        if ModelsState.form-outputs != "": Note {
+            text: @tr("Outputs") + "\n" + ModelsState.form-outputs;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Import spec…");
+                has-icon: true;
+                icon: Icons.upload;
+                enabled: !ModelsState.busy;
+                clicked => {
+                    ModelsState.import-spec();
+                }
+            }
+            Button {
+                text: @tr("Export spec…");
+                has-icon: true;
+                icon: Icons.save;
+                clicked => {
+                    ModelsState.export-spec();
+                }
+            }
+        }
+    }
+}
+
+export component ModelsDialog inherits Rectangle {
+    visible: ModelsState.shown;
+
+    DialogFrame {
+        open: ModelsState.shown;
+        title: ModelsState.view == 2 ? (ModelsState.form-id == "" ? @tr("Install model") : @tr("Edit model"))
+            : @tr("Models");
+        primary-text: ModelsState.view != 2 ? "" : ModelsState.form-id == "" ? @tr("action" => "Install") : @tr("Save");
+        primary-icon: ModelsState.form-id == "" ? Icons.download : Icons.save;
+        primary-enabled: !ModelsState.busy;
+        tertiary-text: ModelsState.view == 2 ? "" : @tr("Install .onnx…");
+        tertiary-icon: Icons.upload;
+        tertiary-boxed: true;
+        tertiary-enabled: !ModelsState.busy;
+        tertiary => {
+            ModelsState.import();
+        }
+        cancel-clicked => {
+            ModelsState.back();
+        }
+        card-width: ModelsState.view == 2 ? 900px : 640px;
+        accepted => {
+            ModelsState.save();
+        }
+        cancelled => {
+            ModelsState.close();
+        }
+
+        if ModelsState.view != 2: HorizontalLayout {
+            spacing: 16px;
+            TabBar {
+                horizontal-stretch: 1;
+                model: [@tr("Installed"), @tr("action" => "Download")];
+                current <=> ModelsState.view;
+                selected(i) => {
+                    if (i == 1) {
+                        ModelsState.show-downloads();
+                    } else {
+                        ModelsState.back();
+                    }
+                }
+            }
+            if ModelsState.view == 0: VerticalLayout {
+                alignment: center;
+                ModeSwitch {
+                    advanced <=> ViewsState.models;
+                    toggled => {
+                        ViewsState.changed();
+                    }
+                }
+            }
+        }
+        if ModelsState.shown && ModelsState.view == 0: Installed {
+            room: root.height;
+        }
+        if ModelsState.shown && ModelsState.view == 1: Downloads {
+            room: root.height;
+        }
+        if ModelsState.shown && ModelsState.view == 2: Editor {
+            room: root.height;
+        }
+
+        if ModelsState.busy && ModelsState.test-status != 1: HorizontalLayout {
+            spacing: 8px;
+            if ModelsState.progress >= 0: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                ProgressStrip {
+                    value: ModelsState.progress;
+                }
+            }
+            if ModelsState.progress >= 0: Button {
+                text: @tr("Cancel");
+                has-icon: true;
+                icon: Icons.close;
+                clicked => {
+                    ModelsState.cancel();
+                }
+            }
+            if ModelsState.progress < 0: Note {
+                text: @tr("Working…");
+            }
+        }
+        if ModelsState.test-status == 1: Note {
+            text: @tr("Testing…");
+        }
+        if ModelsState.error != 0: Note {
+            color: Theme.danger;
+            text: ModelsState.error == 1 ? @tr("The manifest is missing or not valid.")
+                : ModelsState.error == 2 ? @tr("The model files could not be read or written.")
+                : ModelsState.error == 3 ? @tr("The model could not be run with these settings.")
+                : ModelsState.error == 4 ? @tr("The model file does not match its checksum.")
+                : ModelsState.error == 5 ? @tr("This model is already installed.")
+                : ModelsState.error == 6 ? @tr("The download failed.")
+                : ModelsState.error == 7 ? @tr("Check the name, class names and numbers.")
+                : @tr("This file is not a supported detection model.");
+        }
+    }
+}

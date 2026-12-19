@@ -1,0 +1,130 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+import { FocusRing } from "focus-ring.slint";
+import { AppState } from "../state.slint";
+
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> tooltip;
+    in property <string> shortcut;
+    in property <bool> toggle;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> accent;
+    in property <bool> primary;
+    in property <length> glyph: 16px;
+    in property <length> button-size: Theme.control-h;
+    in property <bool> show-hover;
+    in property <bool> show-pressed;
+    in property <bool> show-focus;
+    callback clicked();
+    public function grab-focus() {
+        fs.focus();
+    }
+
+    property <bool> hovered: enabled && (ta.has-hover || show-hover);
+    property <bool> pressed: enabled && (ta.pressed || show-pressed);
+    property <bool> kb-focus;
+    property <bool> tip-armed;
+
+    width: button-size;
+    height: button-size;
+    border-radius: primary ? button-size / 2 : Theme.r-md;
+    background: primary ? (!enabled ? Theme.bg-3 : pressed ? Theme.accent-pressed : hovered ? Theme.accent-hover : Theme.accent)
+        : pressed ? Theme.surface-pressed
+        : checked ? Theme.selection-strong
+        : hovered ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.dur-fast; }
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: label != "" ? label : tooltip;
+    accessible-checkable: toggle;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        root.activate();
+    }
+
+    function show-tip() {
+        AppState.tip-text = root.tooltip;
+        AppState.tip-shortcut = root.shortcut;
+        AppState.tip-x = root.absolute-position.x + root.width / 2;
+        AppState.tip-y = root.absolute-position.y + root.height + 6px;
+        AppState.tip-above-y = root.absolute-position.y - 6px;
+        AppState.tip-modal = false;
+        AppState.tip-visible = true;
+    }
+
+    function close-tip() {
+        AppState.tip-visible = false;
+    }
+
+    function activate() {
+        if (root.enabled) {
+            if (root.toggle) {
+                root.checked = !root.checked;
+            }
+            root.clicked();
+        }
+    }
+
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            root.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.activate();
+                return accept;
+            }
+            reject
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                fs.focus();
+                root.close-tip();
+                root.activate();
+            }
+        }
+    }
+
+    Icon {
+        source: root.icon;
+        size: root.glyph;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        tint: !root.enabled ? Theme.text-disabled
+            : root.primary ? Theme.on-accent
+            : root.checked || root.accent ? Theme.accent-text
+            : root.hovered || root.pressed ? Theme.text-primary : Theme.text-secondary;
+        animate tint { duration: Theme.dur-fast; }
+    }
+
+    FocusRing {
+        active: root.enabled && (root.kb-focus || root.show-focus);
+        radius: root.primary ? root.button-size / 2 : Theme.r-md;
+    }
+
+    tip-timer := Timer {
+        interval: 550ms;
+        running: root.hovered && !root.pressed && root.tooltip != "" && !root.show-hover;
+        triggered => {
+            root.show-tip();
+            self.running = false;
+        }
+    }
+
+    changed hovered => {
+        if (!root.hovered) {
+            root.close-tip();
+        }
+    }
+}

@@ -1,0 +1,129 @@
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ButtonKind } from "controls/button.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { Divider } from "controls/divider.slint";
+
+export component CutToolbar inherits Rectangle {
+    callback restore-focus();
+    background: Theme.bg-1;
+    preferred-width: 420px;
+    min-height: 42px;
+    Divider {
+        y: 0px;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 4px;
+        Button {
+            text: @tr("Cut");
+            kind: ButtonKind.primary;
+            has-icon: true;
+            icon: Icons.scissors;
+            enabled: AppState.media-open;
+            clicked => {
+                AppState.insert-cut();
+                root.restore-focus();
+            }
+        }
+        Button {
+            text: @tr("Remove");
+            kind: ButtonKind.ghost;
+            has-icon: true;
+            icon: Icons.trash;
+            enabled: AppState.media-open;
+            clicked => {
+                AppState.remove-cut();
+                root.restore-focus();
+            }
+        }
+        Button {
+            text: @tr("Start");
+            kind: ButtonKind.ghost;
+            has-icon: true;
+            icon: Icons.flag-start;
+            enabled: AppState.media-open;
+            clicked => {
+                AppState.set-start();
+                root.restore-focus();
+            }
+        }
+        Button {
+            text: @tr("End");
+            kind: ButtonKind.ghost;
+            has-icon: true;
+            icon: Icons.flag-end;
+            enabled: AppState.media-open;
+            clicked => {
+                AppState.set-end();
+                root.restore-focus();
+            }
+        }
+        Rectangle {
+            width: 12px;
+            Rectangle {
+                width: 1px;
+                height: 18px;
+                background: Theme.border-strong;
+            }
+        }
+        IconButton {
+            icon: Icons.undo;
+            label: @tr("Undo");
+            tooltip: @tr("Undo");
+            enabled: AppState.can-undo;
+            clicked => {
+                AppState.undo();
+                root.restore-focus();
+            }
+        }
+        IconButton {
+            icon: Icons.redo;
+            label: @tr("Redo");
+            tooltip: @tr("Redo");
+            enabled: AppState.can-redo;
+            clicked => {
+                AppState.redo();
+                root.restore-focus();
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 12px;
+        }
+        if AppState.selection-label != "": Text {
+            text: AppState.segment-label(AppState.selection-name, AppState.selection-number) + "   " + AppState.selection-label;
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: TextOverflow.elide;
+            horizontal-stretch: 0;
+            min-width: 0px;
+            max-width: 420px;
+        }
+        Button {
+            text: @tr("Export");
+            kind: ButtonKind.primary;
+            has-icon: true;
+            icon: Icons.download;
+            enabled: AppState.media-open;
+            clicked => {
+                AppState.export();
+            }
+        }
+        IconButton {
+            icon: AppState.timeline-collapsed ? Icons.chevron-up : Icons.chevron-down;
+            label: AppState.timeline-collapsed ? @tr("Show timeline") : @tr("Hide timeline");
+            tooltip: AppState.timeline-collapsed ? @tr("Show timeline") : @tr("Hide timeline");
+            clicked => {
+                AppState.toggle-timeline();
+                root.restore-focus();
+            }
+        }
+    }
+}

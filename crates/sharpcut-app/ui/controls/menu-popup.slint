@@ -1,0 +1,20 @@
+import { Theme } from "../theme.slint";
+
+// Items go in as children; wrap in a PopupWindow at the call site.
+export component MenuPopup inherits Rectangle {
+    in property <length> menu-width: 220px;
+    width: menu-width;
+    background: Theme.bg-3;
+    border-radius: Theme.r-lg;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: 4px;
+    preferred-height: items.preferred-height;
+    items := VerticalLayout {
+        padding: 4px;
+        spacing: 1px;
+        @children
+    }
+}

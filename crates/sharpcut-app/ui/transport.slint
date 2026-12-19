@@ -1,0 +1,443 @@
+import { AppState, AudioTrackRow } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "controls/icon.slint";
+import { Button } from "controls/button.slint";
+import { IconButton } from "controls/icon-button.slint";
+import { Slider } from "controls/slider.slint";
+import { TextField } from "controls/text-field.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { DropdownBase, DropdownItem } from "controls/dropdown-base.slint";
+import { Divider } from "controls/divider.slint";
+
+component VC inherits VerticalLayout {
+    alignment: center;
+    @children
+}
+
+export component TransportBar inherits Rectangle {
+    callback restore-focus();
+    property <bool> time-error;
+    property <bool> editing-time;
+    property <bool> custom-shown;
+    property <bool> focus-custom;
+    property <string> time-text;
+    property <string> custom-text;
+    property <bool> speed-error;
+    property <float> shown-speed: AppState.speed;
+    property <int> reset-token: AppState.speed-reset-token;
+    property <[string]> presets: ["0.25x", "0.5x", "1x", "1.5x", "2x", "4x", @tr("Custom")];
+    property <[float]> preset-values: [0.25, 0.5, 1.0, 1.5, 2.0, 4.0];
+    property <float> shown-volume: AppState.volume;
+
+    pure function preset-index(speed: float) -> int {
+        abs(speed - 0.25) < 0.001 ? 0 : abs(speed - 0.5) < 0.001 ? 1 : abs(speed - 1.0) < 0.001 ? 2 : abs(speed - 1.5) < 0.001 ? 3 : abs(speed - 2.0) < 0.001 ? 4 : abs(speed - 4.0) < 0.001 ? 5 : 6
+    }
+
+    pure function channel-text(channels: int) -> string {
+        channels == 1 ? @tr("mono") : channels == 2 ? @tr("stereo") : channels == 6 ? "5.1" : channels == 8 ? "7.1" : @tr("{} ch", channels)
+    }
+
+    pure function track-label(row: AudioTrackRow) -> string {
+        @tr("Track {} ({})", row.index + 1, channel-text(row.channels) + (row.sample-rate-khz == "" ? "" : ", " + @tr("{} kHz", row.sample-rate-khz)) + (row.language == "" ? "" : ", " + row.language) + (row.is-default ? ", " + @tr("default") : ""))
+    }
+
+    function sync-speed() {
+        speed-box.current-index = preset-index(AppState.speed);
+        custom-shown = preset-index(AppState.speed) == 6;
+        custom-text = custom-shown ? AppState.speed : "";
+        speed-error = false;
+    }
+
+    function submit-time() {
+        if (AppState.go-to-time(time-text)) {
+            root.stop-edit();
+        } else {
+            time-error = true;
+        }
+    }
+
+    // The rate may not change (1 entered at 1x), so nothing else would resync.
+    function submit-speed() {
+        if (!AppState.set-custom-speed(custom-text)) {
+            speed-error = true;
+            return;
+        }
+        sync-speed();
+        root.restore-focus();
+    }
+
+    function start-edit() {
+        if (AppState.media-open && !editing-time) {
+            editing-time = true;
+            time-error = false;
+        }
+    }
+
+    function cancel-edit() {
+        editing-time = false;
+        time-error = false;
+        time-text = "";
+        AppState.text-editing = false;
+    }
+
+    function stop-edit() {
+        cancel-edit();
+        root.restore-focus();
+    }
+
+    background: Theme.bg-1;
+    height: 54px;
+
+    init => {
+        sync-speed();
+    }
+
+    changed shown-speed => {
+        sync-speed();
+    }
+
+    changed reset-token => {
+        sync-speed();
+    }
+
+    changed shown-volume => {
+        volume-slider.value = shown-volume;
+    }
+
+    Divider {
+        y: 0px;
+    }
+
+    left := HorizontalLayout {
+        x: 12px;
+        y: 0px;
+        height: parent.height;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        width: self.preferred-width;
+        spacing: 4px;
+        if !root.editing-time: Rectangle {
+            preferred-width: time-row.preferred-width;
+            min-width: time-row.preferred-width;
+            height: 38px;
+            border-radius: Theme.r-md;
+            background: time-ta.pressed ? Theme.surface-pressed : time-ta.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.dur-fast; }
+            accessible-role: AccessibleRole.button;
+            accessible-label: @tr("Position and duration");
+            accessible-value: AppState.position-text + " / " + AppState.duration-text;
+            accessible-action-default => {
+                root.start-edit();
+            }
+            time-row := HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: AppState.position-text;
+                    color: Theme.text-primary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.fs-lg;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                Text {
+                    text: "/ " + AppState.duration-text;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.fs-md;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+
+            time-ta := TouchArea {
+                enabled: AppState.media-open;
+                mouse-cursor: MouseCursor.text;
+                clicked => {
+                    root.start-edit();
+                }
+            }
+        }
+
+        if root.editing-time: FocusScope {
+            width: time-edit.preferred-width;
+            height: 38px;
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.stop-edit();
+                    return accept;
+                }
+                reject
+            }
+            time-edit := HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                VC {
+                    time-entry := TextField {
+                        text <=> root.time-text;
+                        init => {
+                            self.grab-focus();
+                        }
+                        placeholder: "00:00:00.000";
+                        field-name: @tr("Go to time");
+                        mono: true;
+                        force-invalid: root.time-error;
+                        changed editing => {
+                            if (!self.editing) {
+                                root.cancel-edit();
+                            }
+                        }
+                        preferred-width: 132px;
+                        edited(t) => {
+                            root.time-error = false;
+                        }
+                        accepted(t) => {
+                            root.submit-time();
+                        }
+                    }
+                }
+
+                if root.time-error: Text {
+                    text: @tr("Use HH:MM:SS.mmm or seconds");
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                    color: Theme.danger;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                    overflow: TextOverflow.elide;
+                }
+            }
+        }
+
+    }
+
+        mid := HorizontalLayout {
+            spacing: 4px;
+            y: 0px;
+            height: parent.height;
+        padding-top: 8px;
+        padding-bottom: 8px;
+            width: self.preferred-width;
+            x: Math.clamp((parent.width - self.width) / 2, left.x + left.width + 16px, Math.max(left.x + left.width + 16px, right.x - self.width - 16px));
+        VC {
+            IconButton {
+                icon: Icons.skip-previous-cut;
+                label: @tr("Go to file start");
+                tooltip: @tr("Go to file start");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.go-to-start();
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: Icons.segment-start;
+                label: @tr("Go to segment start");
+                tooltip: @tr("Go to segment start");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.go-to-segment-start();
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: Icons.step-back;
+                label: @tr("Step one frame back");
+                tooltip: @tr("Step one frame back");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.step(false);
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: AppState.playing ? Icons.pause : Icons.play;
+                label: AppState.playing ? @tr("Pause") : @tr("Play");
+                tooltip: AppState.playing ? @tr("Pause") : @tr("Play");
+                primary: true;
+                glyph: 18px;
+                button-size: 38px;
+                clicked => {
+                    AppState.play-pause();
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: Icons.step-forward;
+                label: @tr("Step one frame forward");
+                tooltip: @tr("Step one frame forward");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.step(true);
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: Icons.segment-end;
+                label: @tr("Go to segment end");
+                tooltip: @tr("Go to segment end");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.go-to-segment-end();
+                }
+            }
+        }
+        VC {
+            IconButton {
+                icon: Icons.skip-next-cut;
+                label: @tr("Go to file end");
+                tooltip: @tr("Go to file end");
+                enabled: AppState.media-open;
+                clicked => {
+                    AppState.go-to-end();
+                }
+            }
+        }
+        }
+
+    right := HorizontalLayout {
+        y: 0px;
+        height: parent.height;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 4px;
+        // The audio track box gives way before the buttons are overlapped.
+        width: min(self.preferred-width, parent.width - left.width - mid.width - 56px);
+        x: parent.width - self.width - 12px;
+        VC {
+            Icon {
+                source: Icons.gauge;
+                tint: Theme.text-secondary;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+
+        VC {
+            speed-box := Dropdown {
+                model: root.presets;
+                label: @tr("Playback speed");
+                width: 88px;
+                // Custom leaves the focus to its field.
+                closed => {
+                    if (self.current-index < 6) {
+                        root.restore-focus();
+                    }
+                }
+                selected(i) => {
+                    if (i < 6) {
+                        AppState.set-speed(root.preset-values[i]);
+                        root.sync-speed();
+                    } else {
+                        root.focus-custom = true;
+                        root.custom-shown = true;
+                    }
+                }
+            }
+        }
+
+        if root.custom-shown: HorizontalLayout {
+            spacing: 4px;
+            VC {
+                custom-speed := TextField {
+                    text <=> root.custom-text;
+                    init => {
+                        if (root.focus-custom) {
+                            root.focus-custom = false;
+                            self.grab-focus();
+                        }
+                    }
+                    placeholder: @tr("0.25 to 4");
+                    field-name: @tr("Custom speed");
+                    mono: true;
+                    force-invalid: root.speed-error;
+                    width: 88px;
+                    edited(t) => {
+                        root.speed-error = false;
+                    }
+                    accepted(t) => {
+                        root.submit-speed();
+                    }
+                }
+            }
+
+            if root.speed-error: Text {
+                text: @tr("Speed must be 0.25 to 4");
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
+                color: Theme.danger;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 8px;
+        }
+
+        VC {
+            IconButton {
+                icon: AppState.muted ? Icons.volume-muted : Icons.volume;
+                label: AppState.muted ? @tr("Unmute") : @tr("Mute");
+                tooltip: AppState.muted ? @tr("Unmute") : @tr("Mute");
+                clicked => {
+                    AppState.toggle-mute();
+                }
+            }
+        }
+
+        VC {
+            volume-slider := Slider {
+                minimum: 0;
+                maximum: 1;
+                value: AppState.volume;
+                min-width: root.custom-shown ? 56px : 84px;
+                max-width: 110px;
+                label: @tr("Volume");
+                changed(v) => {
+                    AppState.set-volume(v);
+                }
+                released => {
+                    root.restore-focus();
+                }
+            }
+        }
+
+        if AppState.audio-tracks.length >= 2: Rectangle {
+            width: 8px;
+        }
+
+        if AppState.audio-tracks.length >= 2: VC {
+            audio := DropdownBase {
+                label: @tr("Audio track");
+                preferred-width: 280px;
+                min-width: root.custom-shown ? 72px : 110px;
+                max-width: 280px;
+                count: AppState.audio-tracks.length;
+                current-index: AppState.selected-audio-track;
+                current-text: AppState.selected-audio-track >= 0 && AppState.selected-audio-track < AppState.audio-tracks.length ? root.track-label(AppState.audio-tracks[AppState.selected-audio-track]) : "";
+                picked(i) => {
+                    AppState.set-audio-track(i);
+                }
+                closed => {
+                    root.restore-focus();
+                }
+                for row[i] in AppState.audio-tracks: DropdownItem {
+                    text: root.track-label(row);
+                    current: i == AppState.selected-audio-track;
+                    clicked => {
+                        audio.choose(i);
+                    }
+                }
+            }
+        }
+    }
+}

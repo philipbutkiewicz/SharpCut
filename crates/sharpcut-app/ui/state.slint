@@ -512,7 +512,7 @@ export global AppState {
     out property <string> settings-nearest-text: @tr("Nearest");
     out property <string> settings-automatic-text: @tr("Automatic");
     callback settings-autosave-toggled(bool);
-    in-out property <bool> settings-follow-playhead: true;
+    in-out property <bool> settings-follow-playhead;
     callback settings-follow-toggled(bool);
     in-out property <bool> settings-check-updates: true;
     callback settings-check-updates-toggled(bool);

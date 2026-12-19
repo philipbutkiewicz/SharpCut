@@ -33,7 +33,7 @@ fn sample() -> Settings {
         appearance: Appearance::Dark,
         autosave_project: false,
         download_first: true,
-        select_cut_under_playhead: false,
+        select_cut_under_playhead: true,
         check_for_updates: false,
         wheel_step_ms: 250,
         wheel_reverse: true,
@@ -63,10 +63,10 @@ fn sample() -> Settings {
 #[test]
 fn defaults() {
     let s = Settings::default();
-    assert!(s.select_cut_under_playhead);
+    assert!(!s.select_cut_under_playhead);
     assert!(s.jobs_collapsed);
     let old: Settings = ron::from_str("(volume: 0.5)").unwrap();
-    assert!(old.select_cut_under_playhead);
+    assert!(!old.select_cut_under_playhead);
     assert!(s.check_for_updates && old.check_for_updates);
     assert!(s.hardware_decode);
     assert_eq!((s.cache_limit_percent, old.cache_limit_percent), (5, 5));

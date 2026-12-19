@@ -256,7 +256,6 @@ pub enum RejectReason {
     StartAtOrAfterDuration,
     EndNotAfterStart,
     EndPastDuration,
-    DuplicateStart,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -414,7 +413,7 @@ impl Project {
         let mut rejected = Vec::new();
         let mut accepted: Vec<(ClipId, Timestamp, Option<Timestamp>, String, Rgb)> = Vec::new();
         for (index, s) in self.segments.iter().enumerate() {
-            match validate(editor, s, &accepted) {
+            match validate(editor, s) {
                 Ok(end) => accepted.push((
                     s.clip,
                     s.start,
@@ -468,11 +467,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
         )
 }
 
-fn validate(
-    editor: &Editor,
-    s: &SegmentData,
-    accepted: &[(ClipId, Timestamp, Option<Timestamp>, String, Rgb)],
-) -> Result<Option<Timestamp>, RejectReason> {
+fn validate(editor: &Editor, s: &SegmentData) -> Result<Option<Timestamp>, RejectReason> {
     let clip = editor
         .clips()
         .iter()
@@ -497,8 +492,5 @@ fn validate(
             Some(e)
         }
     };
-    if accepted.iter().any(|a| a.0 == s.clip && a.1 == s.start) {
-        return Err(RejectReason::DuplicateStart);
-    }
     Ok(end)
 }

@@ -1107,8 +1107,8 @@ mod tests {
         assert_eq!(a.get_settings_scaling_options().row_count(), 4);
         assert_eq!(a.get_settings_filter_options().row_count(), 2);
         a.invoke_settings_autosave_toggled(false);
-        assert!(a.get_settings_follow_playhead());
-        a.invoke_settings_follow_toggled(false);
+        assert!(!a.get_settings_follow_playhead());
+        a.invoke_settings_follow_toggled(true);
         assert!(a.get_settings_check_updates());
         a.invoke_settings_check_updates_toggled(false);
         a.invoke_settings_scaling_selected(1);
@@ -1120,7 +1120,7 @@ mod tests {
         a.invoke_settings_ok();
         let got = f.rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(!got.autosave_project);
-        assert!(!got.select_cut_under_playhead);
+        assert!(got.select_cut_under_playhead);
         assert!(!got.check_for_updates);
         assert_eq!(got.video_scaling, VideoScaling::Fill);
         assert_eq!(got.video_filtering, VideoFiltering::Nearest);

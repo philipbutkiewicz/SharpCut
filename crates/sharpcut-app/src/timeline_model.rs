@@ -226,27 +226,22 @@ pub fn display_name(name: &str, position: usize) -> (String, i32) {
     (shown.to_string(), position as i32 + 1)
 }
 
-/// Greedy interval packing: each rect `(start, end)` goes to the first lane whose last end
-/// is at or before its start. Rects are visited by start, then list order, so the result
-/// (one lane per input rect) is deterministic and equal starts keep list order.
+/// Each rect `(start, end)`, in list order, takes the first lane it overlaps nothing in. Not by
+/// start time: moving one cut past another must not swap their rows.
 pub fn pack_lanes(rects: &[(f32, f32)]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..rects.len()).collect();
-    order.sort_by(|&a, &b| rects[a].0.total_cmp(&rects[b].0).then(a.cmp(&b)));
-    let mut lane_ends: Vec<f32> = Vec::new();
-    let mut lanes = vec![0; rects.len()];
-    for i in order {
-        let (start, end) = rects[i];
-        let lane = match lane_ends.iter().position(|&e| e <= start) {
-            Some(l) => l,
-            None => {
-                lane_ends.push(end);
-                lane_ends.len() - 1
-            }
-        };
-        lane_ends[lane] = end.max(start);
-        lanes[i] = lane;
-    }
-    lanes
+    let mut taken: Vec<Vec<(f32, f32)>> = Vec::new();
+    rects
+        .iter()
+        .map(|&(start, end)| {
+            let free = |lane: &Vec<(f32, f32)>| lane.iter().all(|&(s, e)| start >= e || end <= s);
+            let lane = taken.iter().position(free).unwrap_or_else(|| {
+                taken.push(Vec::new());
+                taken.len() - 1
+            });
+            taken[lane].push((start, end));
+            lane
+        })
+        .collect()
 }
 
 const MIN_TICK_SPACING_PX: f64 = 8.0;
@@ -1360,6 +1355,12 @@ mod view_tests {
     fn equal_starts_keep_list_order_and_unsorted_input_works() {
         assert_eq!(lanes_of(&[(0.1, 0.5), (0.1, 0.5), (0.1, 0.2)]), [0, 1, 2]);
         assert_eq!(lanes_of(&[(0.6, 0.9), (0.0, 0.5), (0.4, 0.7)]), [0, 0, 1]);
+    }
+
+    #[test]
+    fn a_cut_moved_past_another_keeps_its_row() {
+        assert_eq!(lanes_of(&[(0.3, 0.6), (0.4, 0.7)]), [0, 1]);
+        assert_eq!(lanes_of(&[(0.5, 0.8), (0.4, 0.7)]), [0, 1]);
     }
 
     #[test]

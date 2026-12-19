@@ -44,7 +44,6 @@ pub enum MessageKey {
     CaptureSaved {
         name: String,
     },
-    EditDuplicateStart,
     EditLastSegmentOpen,
     EditNothingSelected,
     EditEndNotAfterStart,
@@ -387,7 +386,6 @@ impl MessageKey {
             MessageKey::CaptureFailed => "The frame could not be read",
             MessageKey::CaptureNotWritten => "The picture could not be saved",
             MessageKey::CaptureSaved { .. } => "Saved {name}",
-            MessageKey::EditDuplicateStart => "A segment already starts at this frame",
             MessageKey::EditLastSegmentOpen => "The last segment has no end yet, set its end first",
             MessageKey::EditNothingSelected => "No segment is selected",
             MessageKey::EditEndNotAfterStart => "The end must be after the start of the segment",
@@ -677,7 +675,6 @@ impl MessageKey {
             | MessageKey::CaptureFailed
             | MessageKey::CaptureNotWritten
             | MessageKey::CaptureSaved { .. }
-            | MessageKey::EditDuplicateStart
             | MessageKey::EditLastSegmentOpen
             | MessageKey::EditNothingSelected
             | MessageKey::EditEndNotAfterStart
@@ -862,7 +859,6 @@ impl MessageKey {
             | MessageKey::CaptureFailed
             | MessageKey::CaptureNotWritten
             | MessageKey::CaptureSaved { .. }
-            | MessageKey::EditDuplicateStart
             | MessageKey::EditLastSegmentOpen
             | MessageKey::EditNothingSelected
             | MessageKey::EditEndNotAfterStart
@@ -1026,7 +1022,6 @@ impl MessageKey {
             | MessageKey::EditNoVideo
             | MessageKey::CaptureFailed
             | MessageKey::CaptureNotWritten
-            | MessageKey::EditDuplicateStart
             | MessageKey::EditLastSegmentOpen
             | MessageKey::EditNothingSelected
             | MessageKey::EditEndNotAfterStart
@@ -1291,7 +1286,6 @@ impl From<EditRejected> for MessageKey {
     fn from(e: EditRejected) -> Self {
         match e {
             EditRejected::NoVideo => MessageKey::EditNoVideo,
-            EditRejected::DuplicateStart => MessageKey::EditDuplicateStart,
             EditRejected::LastSegmentOpen => MessageKey::EditLastSegmentOpen,
             EditRejected::NothingSelected => MessageKey::EditNothingSelected,
             EditRejected::EndNotAfterStart => MessageKey::EditEndNotAfterStart,

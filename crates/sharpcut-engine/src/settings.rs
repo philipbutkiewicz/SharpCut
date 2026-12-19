@@ -134,7 +134,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             autosave_project: true,
             download_first: false,
-            select_cut_under_playhead: true,
+            select_cut_under_playhead: false,
             check_for_updates: true,
             show_thumbnails: true,
             show_waveform: true,

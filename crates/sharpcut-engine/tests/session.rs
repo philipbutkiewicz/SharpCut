@@ -1839,7 +1839,7 @@ fn all_baks(r: &Rig) -> Vec<PathBuf> {
 }
 
 #[test]
-fn a_cut_on_an_earlier_segment_start_is_rejected_and_the_file_reloads_intact() {
+fn a_cut_on_an_earlier_segment_start_is_kept_on_reload() {
     let a = generate(Sample::AvH264);
     let d = dirs();
     let r = rig_in(&d.cfg, &d.data);
@@ -1851,17 +1851,14 @@ fn a_cut_on_an_earlier_segment_start_is_rejected_and_the_file_reloads_intact() {
         r.edit_ok(UiCommand::SetEnd);
     }
     r.at(5000);
-    let m = r.log.mark();
-    r.send(UiCommand::InsertCut);
-    assert!(r.log.wait_after(m, 1, |e| rejected(e)
-        == Some(MessageKey::EditDuplicateStart)));
-    wait_project(&r.implicit(&a.path), |p| p.segments.len() == 2);
+    r.edit_ok(UiCommand::InsertCut);
+    wait_project(&r.implicit(&a.path), |p| p.segments.len() == 3);
     r.send(UiCommand::Close);
     let m = r.log.mark();
     r.send(UiCommand::OpenMedia(vec![a.path.clone()]));
     assert!(
         r.log
-            .wait_after(m, 1, |e| segments_of(e).is_some_and(|s| s.len() == 2))
+            .wait_after(m, 1, |e| segments_of(e).is_some_and(|s| s.len() == 3))
     );
 }
 
@@ -2354,6 +2351,7 @@ fn two_cuts(r: &Rig) -> (SegmentId, SegmentId) {
     r.at(2200);
     r.send(UiCommand::UpdateSettings(Settings {
         autosave_project: false,
+        select_cut_under_playhead: true,
         ..Settings::default()
     }));
     (segs[0].id, segs[1].id)

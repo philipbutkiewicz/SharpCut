@@ -201,8 +201,11 @@ export component Timeline inherits Rectangle {
                         AppState.scrub(self.mouse-x / self.width);
                     }
                 }
+                // The ruler only moves the playhead.
                 clicked => {
-                    AppState.select-at(self.mouse-x / self.width);
+                    if (self.mouse-y + self.y >= root.lane-y) {
+                        AppState.select-at(self.mouse-x / self.width);
+                    }
                 }
             }
 

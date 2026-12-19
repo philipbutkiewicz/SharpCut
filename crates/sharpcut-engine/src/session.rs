@@ -1437,7 +1437,7 @@ impl Controller {
         }
     }
 
-    /// Selects the cut the playhead has moved over. A current selection that is under it stays. Without `seeked`, only entering or leaving a cut counts, so a selection made in the list holds during playback.
+    /// Selects the cut the playhead has moved over. A current selection stays while the playhead is under it or under a cut overlapping it. Without `seeked`, only entering or leaving a cut counts, so a selection made in the list holds during playback.
     fn follow_playhead(&mut self, at: Timestamp, seeked: bool) {
         if !self.settings.select_cut_under_playhead {
             return;
@@ -1449,10 +1449,11 @@ impl Controller {
         if !seeked && under == self.under {
             return;
         }
-        let pick = under
-            .first()
-            .copied()
-            .filter(|_| !e.selected().is_some_and(|s| under.contains(&s)));
+        // Stacked cuts are the user's to choose between.
+        let pick = under.first().copied().filter(|&next| {
+            !e.selected()
+                .is_some_and(|s| under.len() > 1 || under.contains(&s) || e.overlap(s, next))
+        });
         self.under = under;
         // No `UndoState`: a command's own answer stays recognisable by it.
         if pick.is_some_and(|id| e.select_segment(id)) {

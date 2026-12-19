@@ -196,7 +196,7 @@ fn apply_rejects_bad_segments_and_applies_the_rest() {
         seg(9, secs(0), EndSpec::Open, "unknown clip"),
         seg(2, secs(6), EndSpec::Open, "start at duration"),
         seg(2, secs(3), EndSpec::At(secs(3)), "empty"),
-        seg(1, secs(0), EndSpec::At(secs(5)), "dup start"),
+        seg(1, secs(0), EndSpec::At(secs(5)), "same start"),
     ];
     let mut e = editor();
     let rejected = p.apply_to(&mut e);
@@ -208,11 +208,10 @@ fn apply_rejects_bad_segments_and_applies_the_rest() {
             (2, RejectReason::UnknownClip),
             (3, RejectReason::StartAtOrAfterDuration),
             (4, RejectReason::EndNotAfterStart),
-            (5, RejectReason::DuplicateStart),
         ]
     );
-    assert_eq!(e.segments().len(), 1);
-    assert_eq!(e.segments()[0].name, "ok");
+    let names: Vec<_> = e.segments().iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["ok", "same start"]);
 }
 
 #[test]

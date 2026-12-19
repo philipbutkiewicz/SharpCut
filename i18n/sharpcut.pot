@@ -82,10 +82,6 @@ msgstr ""
 msgid "A model with this name and version is already installed, so this one was not added. It is in {}."
 msgstr ""
 
-#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
-msgid "A segment already starts at this frame"
-msgstr ""
-
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr ""

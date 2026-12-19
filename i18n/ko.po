@@ -89,10 +89,6 @@ msgstr ""
 "이름과 버전이 같은 모델이 이미 설치되어 있어 추가하지 않았습니다. 모델은 {}"
 "에 있습니다."
 
-#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
-msgid "A segment already starts at this frame"
-msgstr "이 프레임에서 이미 구간이 시작됩니다"
-
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "구간은 영상 끝이나 그 이후에서 시작할 수 없습니다"
@@ -3886,6 +3882,9 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}, 원본 크기"
+
+#~ msgid "A segment already starts at this frame"
+#~ msgstr "이 프레임에서 이미 구간이 시작됩니다"
 
 #~ msgid "Show in Folder"
 #~ msgstr "폴더에서 보기"

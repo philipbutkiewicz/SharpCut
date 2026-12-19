@@ -93,10 +93,6 @@ msgstr ""
 "Ya hay instalado un modelo con este nombre y versión, así que este no se ha "
 "añadido. Está en {}."
 
-#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
-msgid "A segment already starts at this frame"
-msgstr "Ya hay un segmento que empieza en este fotograma"
-
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "Un segmento no puede empezar en el final del vídeo ni después"
@@ -3955,6 +3951,9 @@ msgstr "{} %"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}, tamaño original"
+
+#~ msgid "A segment already starts at this frame"
+#~ msgstr "Ya hay un segmento que empieza en este fotograma"
 
 #~ msgid "Show in Folder"
 #~ msgstr "Mostrar en carpeta"

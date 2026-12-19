@@ -29,15 +29,6 @@ fn insert_cut_runs_to_end() {
 }
 
 #[test]
-fn insert_cut_rejected_when_last_starts_at_playhead() {
-    let mut e = editor();
-    e.set_start(secs(2)).unwrap();
-    e.set_end(secs(4)).unwrap();
-    assert_eq!(e.insert_cut(secs(2)), Err(EditRejected::DuplicateStart));
-    assert_eq!(e.segments().len(), 1);
-}
-
-#[test]
 fn insert_cut_rejected_when_last_is_open() {
     let mut e = editor();
     e.set_start(secs(2)).unwrap();
@@ -233,7 +224,8 @@ fn select_at_picks_last_containing_inclusive() {
     assert_eq!(e.select_at(secs(5)), Some(b));
     assert_eq!(e.select_at(secs(3)), Some(a));
     assert_eq!(e.select_at(secs(2)), Some(a));
-    assert_eq!(e.select_at(secs(6)), Some(b));
+    // The selected one wins where both hold the time.
+    assert_eq!(e.select_at(secs(6)), Some(a));
     assert_eq!(e.select_at(secs(10)), Some(b));
     assert_eq!(e.select_at(secs(1)), None);
     assert_eq!(e.selected(), None);
@@ -276,7 +268,7 @@ fn undo_redo_each_operation() {
 fn rejected_and_selection_changes_leave_no_undo_step() {
     let mut e = editor();
     e.insert_cut(secs(2)).unwrap();
-    assert!(e.insert_cut(secs(2)).is_err());
+    assert!(e.split_cut(secs(1)).is_err());
     assert!(e.set_end(secs(1)).is_err());
     e.select_at(secs(100));
     assert!(e.undo());
@@ -546,37 +538,6 @@ fn select_and_remove_segment_by_id() {
     assert_eq!(e.segments().len(), 2);
 }
 
-#[test]
-fn insert_cut_on_any_existing_start_is_rejected_not_only_the_last() {
-    let mut e = editor();
-    e.insert_cut(secs(5)).unwrap();
-    e.set_end(secs(6)).unwrap();
-    e.insert_cut(secs(8)).unwrap();
-    e.set_end(secs(9)).unwrap();
-    assert_eq!(e.insert_cut(secs(5)), Err(EditRejected::DuplicateStart));
-    assert_eq!(e.segments().len(), 2);
-}
-
-#[test]
-fn set_start_onto_another_segments_start_is_rejected() {
-    let mut e = editor();
-    e.insert_cut(secs(2)).unwrap();
-    e.set_end(secs(3)).unwrap();
-    e.insert_cut(secs(5)).unwrap();
-    e.set_end(secs(6)).unwrap();
-    assert_eq!(e.set_start(secs(2)), Err(EditRejected::DuplicateStart));
-    assert_eq!(e.segments()[1].start, secs(5));
-}
-
-#[test]
-fn moving_a_start_to_its_own_current_start_is_not_a_duplicate() {
-    let mut e = editor();
-    e.insert_cut(secs(2)).unwrap();
-    e.set_end(secs(4)).unwrap();
-    assert_eq!(e.set_start(secs(2)), Ok(()));
-    assert_eq!(e.segments()[0].start, secs(2));
-}
-
 fn seg(e: &mut Editor, a: i64, b: i64) {
     e.insert_cut(secs(a)).unwrap();
     e.set_end(secs(b)).unwrap();
@@ -778,17 +739,6 @@ fn split_skips_a_selected_segment_that_does_not_contain_the_playhead() {
 }
 
 #[test]
-fn split_rejected_when_another_segment_starts_at_the_playhead() {
-    let mut e = editor();
-    let outer = add(&mut e, 1, 9);
-    add(&mut e, 5, 8);
-    e.select_segment(outer);
-    let before = e.segments().to_vec();
-    assert_eq!(e.split_cut(secs(5)), Err(EditRejected::DuplicateStart));
-    assert_eq!(e.segments(), before);
-}
-
-#[test]
 fn split_is_one_undo_step() {
     let mut e = editor();
     add(&mut e, 2, 8);
@@ -859,16 +809,13 @@ fn set_bounds_without_a_change_records_nothing() {
 }
 
 #[test]
-fn set_bounds_rejects_unknown_ids_and_a_shared_start_but_allows_overlap() {
+fn set_bounds_rejects_unknown_ids_but_allows_a_shared_start() {
     let (mut e, a, _) = two();
     assert_eq!(
         e.set_bounds(SegmentId(99), secs(0), None),
         Err(EditRejected::NothingSelected)
     );
-    assert_eq!(
-        e.set_bounds(a, secs(5), Some(secs(8))),
-        Err(EditRejected::DuplicateStart)
-    );
+    assert_eq!(e.set_bounds(a, secs(5), Some(secs(8))), Ok(true));
     assert_eq!(e.set_bounds(a, secs(4), Some(secs(9))), Ok(true));
 }
 
@@ -902,4 +849,29 @@ fn the_start_button_moves_the_selected_start_or_inserts() {
     e.start_here(secs(6)).unwrap();
     assert_eq!(e.segments().len(), 2);
     assert_eq!(e.segments()[1].end, Some(secs(10)));
+}
+
+#[test]
+fn where_cuts_overlap_a_click_keeps_the_selected_one() {
+    let mut e = editor();
+    e.insert_cut(secs(2)).unwrap();
+    e.set_end(secs(6)).unwrap();
+    let first = e.selected().unwrap();
+    e.insert_cut(secs(4)).unwrap();
+    let upper = e.selected().unwrap();
+    assert!(e.overlap(first, upper));
+    assert!(e.select_segment(first));
+    assert_eq!(e.select_at(secs(5)), Some(first));
+    assert_eq!(e.select_at(secs(8)), Some(upper));
+    assert_eq!(e.select_at(secs(5)), Some(upper));
+}
+
+#[test]
+fn segments_may_start_at_the_same_frame() {
+    let mut e = editor();
+    e.insert_cut(secs(5)).unwrap();
+    e.set_end(secs(6)).unwrap();
+    e.insert_cut(secs(5)).unwrap();
+    assert_eq!(e.segments().len(), 2);
+    assert_eq!(e.segments()[1].start, secs(5));
 }

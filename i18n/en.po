@@ -88,10 +88,6 @@ msgid ""
 "added. It is in {}."
 msgstr ""
 
-#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
-msgid "A segment already starts at this frame"
-msgstr "A segment already starts at this frame"
-
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "A segment cannot start at or after the end of the video"
@@ -3919,3 +3915,6 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr ""
+
+#~ msgid "A segment already starts at this frame"
+#~ msgstr "A segment already starts at this frame"

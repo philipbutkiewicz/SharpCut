@@ -41,7 +41,6 @@ pub struct Segment {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditRejected {
     NoVideo,
-    DuplicateStart,
     LastSegmentOpen,
     NothingSelected,
     EndNotAfterStart,
@@ -532,14 +531,6 @@ impl Editor {
             if start >= duration {
                 return Err(EditRejected::StartAtOrAfterDuration);
             }
-            // The same exact comparison as `Project::apply_to`, or a segment accepted here would be dropped on reload.
-            if st
-                .segments
-                .iter()
-                .any(|s| s.clip == clip && s.start == start)
-            {
-                return Err(EditRejected::DuplicateStart);
-            }
             if let Some(last) = st.segments.iter().rev().find(|s| s.clip == clip)
                 && last.end.is_none()
             {
@@ -569,9 +560,6 @@ impl Editor {
                         .max_by_key(|&n| st.segments[n].start)
                 })
                 .ok_or(EditRejected::NotInsideSegment)?;
-            if st.segments.iter().any(|s| s.clip == clip && s.start == at) {
-                return Err(EditRejected::DuplicateStart);
-            }
             let second = e.new_segment(clip, at, st.segments[index].end);
             let first = &mut st.segments[index];
             first.end = Some(at);
@@ -723,13 +711,6 @@ impl Editor {
             let selected_id = st
                 .selected
                 .filter(|id| st.segments.iter().any(|s| s.id == *id && s.clip == clip));
-            if st
-                .segments
-                .iter()
-                .any(|s| s.clip == clip && s.start == start && Some(s.id) != selected_id)
-            {
-                return Err(EditRejected::DuplicateStart);
-            }
             if let Some(seg) =
                 selected_id.and_then(|id| st.segments.iter_mut().find(|s| s.id == id))
             {
@@ -836,14 +817,6 @@ impl Editor {
             self.state.selected = Some(id);
             return Ok(false);
         }
-        if self
-            .state
-            .segments
-            .iter()
-            .any(|s| s.id != id && s.clip == clip && s.start == new_start)
-        {
-            return Err(EditRejected::DuplicateStart);
-        }
         self.edit(|_, st| {
             let seg = st
                 .segments
@@ -859,10 +832,19 @@ impl Editor {
     /// Selection is view state, not an undo step.
     pub fn select_at(&mut self, time: Timestamp) -> Option<SegmentId> {
         let t = time.rescale(TIMELINE_BASE);
+        let selected = self.state.selected;
+        // The selected one wins where cuts overlap.
         let found = self
             .state
             .segments
             .iter()
+            .filter(|s| Some(s.id) != selected)
+            .chain(
+                self.state
+                    .segments
+                    .iter()
+                    .filter(|s| Some(s.id) == selected),
+            )
             .rev()
             .find(|s| {
                 let Some(i) = self.index_of(s.clip) else {
@@ -878,6 +860,12 @@ impl Editor {
             .map(|s| s.id);
         self.state.selected = found;
         found
+    }
+
+    pub fn overlap(&self, a: SegmentId, b: SegmentId) -> bool {
+        let bounds = self.segment_bounds();
+        let of = |id| bounds.iter().find(|s| s.0 == id);
+        matches!((of(a), of(b)), (Some(a), Some(b)) if a.1 < b.2 && b.1 < a.2)
     }
 
     /// Segments containing the frame at `playhead`, ends included, latest start first.

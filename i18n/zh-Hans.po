@@ -87,10 +87,6 @@ msgid ""
 "added. It is in {}."
 msgstr "已安装同名同版本的模型，因此未添加此模型。它位于 {}。"
 
-#: crates/sharpcut-engine/src/messages.rs (EditDuplicateStart)
-msgid "A segment already starts at this frame"
-msgstr "已有片段从此帧开始"
-
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "片段不能从视频结尾或其之后开始"
@@ -3864,6 +3860,9 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}，原始尺寸"
+
+#~ msgid "A segment already starts at this frame"
+#~ msgstr "已有片段从此帧开始"
 
 #~ msgid "Show in Folder"
 #~ msgstr "在文件夹中显示"

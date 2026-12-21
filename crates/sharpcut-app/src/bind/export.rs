@@ -120,6 +120,34 @@ fn default_template(mode: usize) -> &'static str {
     [DEFAULT_CUT_TEMPLATE, DEFAULT_CUT_MERGED_TEMPLATE][mode]
 }
 
+/// The export the dialog would start unchanged, for a run without one. `source` is the first
+/// segment's file; `folder` overrides where the settings save to.
+pub fn saved_request(e: &ExportSettings, source: &Path, folder: Option<PathBuf>) -> ExportRequest {
+    let merge = e.mode == ExportMode::Merge;
+    let chapters = if merge {
+        e.chapters_merge
+    } else {
+        e.chapters_separate
+    };
+    let mut request = default_request(e, source, PathBuf::new());
+    request.mode = e.mode;
+    request.cut_mode = e.cut_mode;
+    request.same_as_source = e.container.is_none();
+    request.chapters = chapters && request.container.supports_chapters();
+    request.template = if merge {
+        e.template_cut_merged.clone()
+    } else {
+        e.template_cut.clone()
+    };
+    request.location = if folder.is_some() {
+        OutputLocation::WorkingFolder
+    } else {
+        e.location
+    };
+    request.working_folder = folder;
+    request
+}
+
 /// The dialog's request for a default Separate keyframe export into `folder`.
 pub fn default_request(e: &ExportSettings, source: &Path, folder: PathBuf) -> ExportRequest {
     let container = e.container.unwrap_or_else(|| source_container(source));

@@ -30,6 +30,9 @@ pub enum MessageKey {
     EditNothingLeft,
     RemoteConfirm,
     MediaOpen,
+    MediaNotFound,
+    MediaNoPermission,
+    MediaUnrecognized,
     MediaNoStreams,
     MediaSeek,
     MediaDecode,
@@ -111,7 +114,6 @@ pub enum MessageKey {
     PlayerAudioDeviceLost,
     PlayerOpenFailed,
     PlayerNoVideo,
-    PlayerEnded,
     PlayerBadPlaylist,
     PlayerDecodeFailed,
     PlayerBadSpeed,
@@ -372,6 +374,9 @@ impl MessageKey {
     pub fn msgid(&self) -> &'static str {
         match self {
             MessageKey::MediaOpen => "The media file could not be opened",
+            MessageKey::MediaNotFound => "The media file was not found",
+            MessageKey::MediaNoPermission => "There is no permission to read the media file",
+            MessageKey::MediaUnrecognized => "The file is not a supported media file or is damaged",
             MessageKey::MediaNoStreams => "The media file contains no audio or video streams",
             MessageKey::MediaSeek => "Seeking in the media file failed",
             MessageKey::MediaDecode => "A frame could not be decoded",
@@ -469,7 +474,6 @@ impl MessageKey {
             }
             MessageKey::PlayerOpenFailed => "The video could not be opened",
             MessageKey::PlayerNoVideo => "The file has no video stream",
-            MessageKey::PlayerEnded => "Playback reached the end",
             MessageKey::PlayerBadPlaylist => "The playlist change was rejected",
             MessageKey::PlayerDecodeFailed => "The video could not be decoded to the end",
             MessageKey::PlayerBadSpeed => "The playback speed must be between 0.25 and 4",
@@ -663,6 +667,9 @@ impl MessageKey {
     pub fn plural_msgid(&self) -> Option<&'static str> {
         match self {
             MessageKey::MediaOpen
+            | MessageKey::MediaNotFound
+            | MessageKey::MediaNoPermission
+            | MessageKey::MediaUnrecognized
             | MessageKey::MediaNoStreams
             | MessageKey::MediaSeek
             | MessageKey::MediaDecode
@@ -729,7 +736,6 @@ impl MessageKey {
             | MessageKey::RemoteConfirm
             | MessageKey::PlayerOpenFailed
             | MessageKey::PlayerNoVideo
-            | MessageKey::PlayerEnded
             | MessageKey::PlayerBadPlaylist
             | MessageKey::PlayerDecodeFailed
             | MessageKey::PlayerBadSpeed
@@ -847,6 +853,9 @@ impl MessageKey {
             MessageKey::MarkersFound { count } => Some(*count as u64),
             MessageKey::ExportDone { count } => Some(*count as u64),
             MessageKey::MediaOpen
+            | MessageKey::MediaNotFound
+            | MessageKey::MediaNoPermission
+            | MessageKey::MediaUnrecognized
             | MessageKey::MediaNoStreams
             | MessageKey::MediaSeek
             | MessageKey::MediaDecode
@@ -906,7 +915,6 @@ impl MessageKey {
             | MessageKey::RemoteConfirm
             | MessageKey::PlayerOpenFailed
             | MessageKey::PlayerNoVideo
-            | MessageKey::PlayerEnded
             | MessageKey::PlayerBadPlaylist
             | MessageKey::PlayerDecodeFailed
             | MessageKey::PlayerBadSpeed
@@ -1011,6 +1019,9 @@ impl MessageKey {
         let n = |v: usize| v.to_string();
         match self {
             MessageKey::MediaOpen
+            | MessageKey::MediaNotFound
+            | MessageKey::MediaNoPermission
+            | MessageKey::MediaUnrecognized
             | MessageKey::MediaNoStreams
             | MessageKey::MediaSeek
             | MessageKey::MediaDecode
@@ -1058,7 +1069,6 @@ impl MessageKey {
             | MessageKey::RemoteConfirm
             | MessageKey::PlayerOpenFailed
             | MessageKey::PlayerNoVideo
-            | MessageKey::PlayerEnded
             | MessageKey::PlayerBadPlaylist
             | MessageKey::PlayerDecodeFailed
             | MessageKey::PlayerBadSpeed
@@ -1262,6 +1272,9 @@ impl From<MediaError> for MessageKey {
     fn from(e: MediaError) -> Self {
         match e {
             MediaError::Open => MessageKey::MediaOpen,
+            MediaError::NotFound => MessageKey::MediaNotFound,
+            MediaError::Denied => MessageKey::MediaNoPermission,
+            MediaError::Unrecognized => MessageKey::MediaUnrecognized,
             MediaError::NoStreams | MediaError::NoVideo => MessageKey::MediaNoStreams,
             MediaError::Seek => MessageKey::MediaSeek,
             MediaError::Decode => MessageKey::MediaDecode,

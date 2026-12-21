@@ -3,9 +3,21 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "controls/icon.slint";
 
+// Shared by the drawn block and its grip, so what is seen is what takes the pointer.
+global LaneRow {
+    // Below 20px the normal tab is under the 14px its label needs.
+    public pure function dense(row-h: length) -> bool {
+        row-h < 20px
+    }
+    public pure function inset(row-h: length) -> length {
+        row-h < 20px ? 1px : 2px
+    }
+}
+
 // One segment block in a timeline lane. A block at least `full-min-h` tall shows start,
 // end and duration on separate lines; shorter blocks (several lanes) put the times on the
-// tab row, and the text is dropped when the block is too narrow for it.
+// tab row, and the text is dropped when the block is too narrow for it. In rows too short
+// for a tab label only the number is left (or the label, where it fits).
 export component SegmentBlock inherits Rectangle {
     in property <SegmentRect> seg;
     in property <length> total-width;
@@ -19,7 +31,9 @@ export component SegmentBlock inherits Rectangle {
     property <length> lead: max(0px, -root.x);
     property <length> shown-w: max(2px, min(block-w, total-width - root.x) - root.lead);
     property <length> tab-w: min(shown-w, 132px);
-    property <length> tab-h: min(19px, root.height - 2px);
+    // Short rows keep a smaller gap and give the tab the whole height, so the number fits.
+    property <bool> dense: LaneRow.dense(root.row-h);
+    property <length> tab-h: root.dense ? root.height : min(19px, root.height - 2px);
     property <bool> full: root.height >= 62px;
     property <string> label: AppState.segment-label(seg.name, seg.number);
     property <string> times: seg.open ? seg.start-text : seg.start-text + " - " + seg.end-text;
@@ -27,12 +41,13 @@ export component SegmentBlock inherits Rectangle {
     visible: root.shown && seg.end >= 0 && seg.start <= 1;
     x: seg.start * total-width;
     width: root.block-w;
-    y: seg.lane * row-h + 2px;
-    height: row-h - 4px;
+    y: seg.lane * row-h + LaneRow.inset(row-h);
+    height: row-h - 2 * LaneRow.inset(row-h);
     border-radius: 4px;
     background: seg.color.with-alpha(seg.selected ? 0.5 : (root.hovered ? 0.36 : 0.26));
-    border-width: seg.selected ? 2px : 1px;
-    border-color: seg.selected ? Theme.accent : seg.color.with-alpha(0.7);
+    // A border insets the clip of the children, so the selected block draws its own on top.
+    border-width: seg.selected ? 0px : 1px;
+    border-color: seg.color.with-alpha(0.7);
     clip: true;
     animate background { duration: Theme.dur-fast; }
     accessible-role: AccessibleRole.list-item;
@@ -78,7 +93,7 @@ export component SegmentBlock inherits Rectangle {
         accessible-role: AccessibleRole.none;
     }
 
-    if !root.full && root.tab-h >= 14px && root.shown-w >= root.tab-w + (seg.open ? 110px : 200px): Text {
+    if !root.full && !root.dense && root.tab-h >= 14px && root.shown-w >= root.tab-w + (seg.open ? 110px : 200px): Text {
         x: root.lead + root.tab-w + 8px;
         y: 0px;
         height: root.tab-h;
@@ -118,7 +133,22 @@ export component SegmentBlock inherits Rectangle {
         accessible-action-default => {
             root.rename();
         }
-        if root.tab-w >= 28px && root.tab-h >= 14px: Text {
+        if root.dense && root.height >= 6px && root.tab-w >= 16px: number-label := Text {
+            property <bool> roomy: root.height >= 10px && root.tab-w >= 60px;
+            x: 7px;
+            // Taller than a short block on purpose: the block clips only the empty line space.
+            y: (parent.height - self.height) / 2;
+            width: parent.width - 8px;
+            height: 14px;
+            text: self.roomy ? root.label : seg.number;
+            color: Theme.on-segment;
+            font-size: max(8px, min(Theme.fs-xs, root.height - 1px));
+            font-weight: Theme.fw-semibold;
+            overflow: self.roomy ? TextOverflow.elide : TextOverflow.clip;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        if !root.dense && root.tab-w >= 28px && root.tab-h >= 14px: Text {
             x: 7px;
             width: parent.width - 11px;
             text: root.label;
@@ -135,13 +165,20 @@ export component SegmentBlock inherits Rectangle {
         x: 0px;
         y: 0px;
         width: 4px;
-        background: Theme.accent;
+        background: Theme.segment-selected;
     }
 
     if seg.selected: Rectangle {
         x: parent.width - 4px;
         width: 4px;
-        background: Theme.accent;
+        background: Theme.segment-selected;
+    }
+
+    // Last, so the tab does not cover the top edge.
+    if seg.selected: Rectangle {
+        border-radius: 4px;
+        border-width: root.height >= 10px ? 2px : 1px;
+        border-color: Theme.segment-selected;
     }
 }
 
@@ -171,8 +208,8 @@ export component SegmentGrip inherits Rectangle {
     // A hairline block gets a wider target.
     x: seg.start * total-width - (root.width - root.block-w) / 2;
     width: max(12px, root.block-w);
-    y: seg.lane * row-h + 2px;
-    height: row-h - 4px;
+    y: seg.lane * row-h + LaneRow.inset(row-h);
+    height: row-h - 2 * LaneRow.inset(row-h);
 
     area := TouchArea {
         mouse-cursor: (self.pressed ? root.zone : root.under) != 2 ? MouseCursor.col-resize

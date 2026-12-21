@@ -118,6 +118,8 @@ impl LazyFrames {
         let stop = Timestamp::new(t.rescale(MICROS).pts.saturating_add(MARGIN_US), MICROS);
         let mut pts = Vec::new();
         let mut after: Option<i64> = None;
+        let mut first_dts: Option<i64> = None;
+        let mut delay = 0;
         let mut at_end = false;
         let mut failed = false;
         loop {
@@ -142,10 +144,17 @@ impl LazyFrames {
             }
             // Later packets decode later than this one, so nothing up to it is missing.
             let dts = packet.dts.map_or(p, |d| d.rescale(self.tb).pts - start);
+            first_dts.get_or_insert(dts);
+            delay = delay.max(p.saturating_sub(dts));
             if self.at(dts) > stop && after.is_some_and(|a| dts >= a) {
                 pts.retain(|&p| p <= dts);
                 break;
             }
+        }
+        // A seek can land mid-group (MPEG-TS): frames decoded before the landing
+        // but shown after it are missing, all of them below this.
+        if let Some(first) = first_dts.filter(|_| from_us > 0) {
+            pts.retain(|&p| p >= first.saturating_add(delay));
         }
         Ok(Window {
             from_us,
@@ -153,5 +162,42 @@ impl LazyFrames {
             at_end,
             failed,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_read_again_and_again_backwards_through_mpeg_ts_lacks_no_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.ts");
+        let status = std::process::Command::new(sharpcut_testmedia::ffmpeg_bin())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi"])
+            .args(["-i", "testsrc2=size=320x240:rate=25:duration=8"])
+            .args([
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "30", "-bf", "3",
+            ])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let mut demuxer = Demuxer::open(&path, None).unwrap();
+        let start = demuxer.info().start;
+        let tb = demuxer.info().video.as_ref().unwrap().time_base;
+        let mut all = Vec::new();
+        while let Some(packet) = demuxer.read().unwrap() {
+            if packet.kind == StreamKind::Video {
+                all.push(packet.pts.unwrap().rescale(tb).pts - start.rescale(tb).pts);
+            }
+        }
+        all.sort();
+        let lazy = LazyFrames::new(&path, start, tb);
+        for i in (1..all.len()).rev() {
+            let near = lazy.around(Timestamp::new(all[i], tb));
+            let before = near.into_iter().filter(|&p| p < all[i]).max();
+            assert_eq!(before, Some(all[i - 1]), "the frame before frame {i}");
+        }
     }
 }

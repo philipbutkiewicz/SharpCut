@@ -144,17 +144,30 @@ pub(crate) fn read_packet(packet: &mut ff::Packet, ctx: &mut Input) -> Result<()
     result
 }
 
+fn open_error(e: ff::Error) -> MediaError {
+    use ff::util::error::{EACCES, ENOENT, EPERM};
+    match e {
+        ff::Error::Other { errno: ENOENT } => MediaError::NotFound,
+        // macOS privacy protection answers EPERM.
+        ff::Error::Other {
+            errno: EACCES | EPERM,
+        } => MediaError::Denied,
+        ff::Error::InvalidData | ff::Error::Eof => MediaError::Unrecognized,
+        _ => MediaError::Open,
+    }
+}
+
 pub(crate) fn open(path: &Path) -> Result<Input, MediaError> {
     init();
     match remote::classify(path) {
         Ok(remote::Reference::Local) => Ok(Input {
-            ctx: ff::format::input(path).map_err(|_| MediaError::Open)?,
+            ctx: ff::format::input(path).map_err(open_error)?,
             _io: None,
         }),
         Ok(remote::Reference::Remote) if remote::local_copy(path).is_some() => {
             let local = remote::local_copy(path).ok_or(MediaError::Open)?;
             Ok(Input {
-                ctx: ff::format::input(&local).map_err(|_| MediaError::Open)?,
+                ctx: ff::format::input(&local).map_err(open_error)?,
                 _io: None,
             })
         }

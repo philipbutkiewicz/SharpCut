@@ -75,6 +75,8 @@ enum Pixels {
 #[derive(Debug, PartialEq, Eq)]
 pub enum PresentError {
     Dropped,
+    /// The import can work if tried again.
+    Busy,
     Import(String),
     EventLoopGone,
 }
@@ -124,15 +126,20 @@ impl FramePresenter {
     /// Imports on the calling thread, then queues the image for the UI thread.
     /// Blocks up to two seconds while `MAX_HELD` frames are held; after that the
     /// frame is dropped (and its decoder surface released) rather than exceeding the cap.
-    pub fn present(&self, picture: VideoPicture, rotation: u16) -> Result<(), PresentError> {
+    pub fn present(&self, picture: &VideoPicture, rotation: u16) -> Result<(), PresentError> {
         let Some(slot) = self.in_flight.acquire(MAX_HELD, STALL_LIMIT) else {
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return Err(PresentError::Dropped);
         };
-        let pixels = self.import(picture).inspect_err(|_| {
+        let pixels = self.import(picture).map_err(|e| {
             self.counters
                 .import_failures
                 .fetch_add(1, Ordering::Relaxed);
+            if self.importer.busy() {
+                PresentError::Busy
+            } else {
+                e
+            }
         })?;
         let ui = self.ui.clone();
         let shown = self.shown.clone();
@@ -152,25 +159,26 @@ impl FramePresenter {
             let state = win.global::<AppState>();
             state.set_video_rotation(i32::from(rotation));
             state.set_video_frame(image);
+            crate::modal_paint::frame_shown(win.window());
             *shown.lock().unwrap() = Some(slot);
         })
         .map_err(|_| PresentError::EventLoopGone)
     }
 
-    fn import(&self, picture: VideoPicture) -> Result<Pixels, PresentError> {
+    fn import(&self, picture: &VideoPicture) -> Result<Pixels, PresentError> {
         match picture {
             VideoPicture::Rgba {
                 width,
                 height,
                 data,
             } => {
-                if data.len() != width as usize * height as usize * 4 {
+                if data.len() != *width as usize * *height as usize * 4 {
                     return Err(PresentError::Import(
                         "RGBA buffer does not match its size".into(),
                     ));
                 }
                 Ok(Pixels::Cpu(SharedPixelBuffer::clone_from_slice(
-                    &data, width, height,
+                    data, *width, *height,
                 )))
             }
             VideoPicture::Hardware(frame) => self

@@ -11,14 +11,13 @@ Open items and unverified behaviour.
 
 ## Player and audio
 
-- `MessageKey::PlayerEnded` is never emitted.
-- `SetHardwareDecode` applies at the next open.
 - Output latency: only what cpal reports is compensated, not a Bluetooth device's own delay.
 
 ## Seek and stepping
 
-- Step before the frame list is ready can be off by one; back steps re-decode from the keyframe every time.
-
+- A back step past the last 16 frames (fewer above 1080p) still decodes from the keyframe: about 0.2 s in software and 0.6 s in hardware deep in a 250-frame 1080p GOP.
+- MPEG-TS at about 1 fps, or across a large timestamp gap, can still give the wrong previous frame before the frame list is ready.
+- Before the frame list is ready `leaves_clip` uses the average frame period (`seek.rs`, `Pipeline::leaves_clip`), so on variable frame rate files a forward step a few frames before a clip end can skip frames.
 
 ## Multi-clip
 
@@ -29,24 +28,20 @@ Open items and unverified behaviour.
 
 ## UI
 
-- Drop handling does `is_dir` on the UI thread; a drop while Settings is open discards the reload flow.
-- `ModalQueue` drops modals beyond 8 waiting plus the active one.
-
-- Windows: an open native menu blocks the event loop (video freezes, `present()` blocks up to 2 s per frame, `--quit-after` fires late). Cause undiagnosed.
-- Five or more timeline lanes show bars without text.
+- `ModalQueue` drops modals beyond 8 waiting plus the active one. Intended cap, kept: drops and file actions are refused while a dialog is open, so it is hardly reachable.
 
 ## GPU and Windows
 
-- `hw_win` polls with `Wait` and no timeout under the ring mutex; `hw_mac` chroma plane wrong for odd dimensions; `set_shared_d3d11_device` returns one `Decode` error for every cause.
 - A 4K RGBA texture (about 33 MB) is allocated per software frame, no pooling.
-
-- GPU pass assumes limited range; full-range is rejected on the Windows hardware path.
+- Windows: releasing the title bar within about 1 s of a paint stall can leave the picture still for about 4 s (Windows refuses frames). Audio continues.
+- Windows: a paused first frame that the GPU refuses for 5 s is given up: the open ends with no picture until the next seek.
+- Windows: odd-sized hardware video shows a 1 px padding edge (`gpu/hw_win.rs`, `gpu/yuv.rs`).
+- A hardware decoder change applies only at the next open while the project has unsaved changes, files are still arriving, a server is being asked or a file is opening (`bind/settings.rs`).
 
 ## i18n
 
-- All non-English catalogs are machine drafts, unreviewed by native speakers (pl and ja: inconsistent 0.25 and 0,25; mixed 動画, 映像, ビデオ).
-- Status text rendered before a language switch stays in the old language; native menu and window title refresh unverified.
-- `message_text` .po parser: `trim_end_matches` strips every trailing quote, `msgctxt` unparsed.
+- All non-English catalogs are machine drafts, unreviewed by native speakers.
+- A toast on screen during a language switch stays in the old language until it expires (10 s at most). Native menu refresh on a switch unverified.
 
 - `scripts/i18n.sh` has no Windows equivalent.
 
@@ -54,6 +49,7 @@ Open items and unverified behaviour.
 
 - About 155 `sleep` calls in player tests make them timing dependent.
 - Weak: boundary tests under load.
+- Windows (one machine): `download::nothing_is_listening_means_offline` (sharpcut-train) fails with a timeout.
 - No UI test drives a real window on macOS or Windows.
 
 ## Export
@@ -70,7 +66,6 @@ Parked:
 - A HEVC part copied from a CRA after a copied part in an export merge is not blocked (only H.264 is).
 - Open-GOP merge joins: blocked (`MergeIncompatible`).
 - Disk-full: untested.
-- `check_path_len` and `check_file_size` are not called from name generation.
 - NFS and ZFS detection gaps.
 - `next_cut_location` can return the automatic duration end; v1 parity unverified.
 
@@ -92,10 +87,6 @@ Later:
 - Tab does nothing in the Remux and Export dialogs: not reproduced headless (tests walk both), unchecked in a real window.
 - Quit with a live queue: exercised on macOS only.
 
-## Engine leftovers
-
-- `open()` maps every failure to `MediaError::Open`.
-
 ## Not built
 
 - Floating panels.
@@ -105,10 +96,7 @@ Later:
 
 ## Parked
 
-- Relicense to BSD-3: needs an LGPL-only FFmpeg build (no software x264/x265), Slint Royalty-Free licence with AboutSlint in the About dialog, and third-party notices in release binaries.
 - Renderer setting: both choices resolve to the same backend per platform, so the row is hidden.
-- Selected orange segment has a low-contrast red border in the red scheme.
-- Native speaker review of the de, es, fr, it, ko, zh-Hans catalogs.
 - Frame number next to the time (the clock event has no frame index).
 
 ## Unverified
@@ -116,13 +104,7 @@ Later:
 Verified on one Windows machine (AMD integrated GPU, 150 percent scaling): clean start and shutdown, 1080p H.264, 4K H.264 and 4K HEVC 10-bit with correct colours and no dropped frames, clock tracks real time, Japanese and Polish glyphs, keyboard shortcuts.
 
 - Windows: audible audio, D3D11VA on a second GPU, 125 percent scaling.
-- Colour-scheme detection via `Palette.color-scheme` on both platforms.
-- macOS native menu bar in a real window (shortcut glyphs, role placement, language switch); native file dialogs on both platforms.
-- Real drag and drop on either platform.
 - Audio device switching, Test button with a second device, Bluetooth latency.
-- Japanese IME on Windows.
 - Tab focus rings, dropdown keyboard handling, tooltip flip on macOS.
 - macOS: About icon at small sizes, window size restore, dock icon.
 - Windows taskbar icon.
-- Software versus GPU colour agreement was checked numerically, not by eye.
-- Update check against the real GitHub releases, on Windows (system `curl.exe`), and opening the download page.

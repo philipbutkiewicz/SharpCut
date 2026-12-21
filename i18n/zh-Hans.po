@@ -438,9 +438,17 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "缓存已清除"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cache limit reached: the oldest previews were removed"
+msgstr "已达缓存上限：最旧的预览已删除"
+
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Cache size limit"
 msgstr "缓存大小上限"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cached {} of {} videos"
+msgstr "已缓存 {}/{} 个视频"
 
 #: crates/sharpcut-app/ui/controls/dialog-card.slint
 msgid "Cancel"
@@ -1059,6 +1067,10 @@ msgstr "文件"
 msgid "Files"
 msgstr "文件"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Files at once"
+msgstr "同时处理的文件数"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "填充"
@@ -1284,7 +1296,7 @@ msgstr "导入规格…"
 msgid "In the model's order, separated by commas."
 msgstr "按模型顺序，用逗号分隔。"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgid "Include subfolders"
 msgstr "包括子文件夹"
 
@@ -1475,6 +1487,10 @@ msgstr "查找对象"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Looking for audio devices…"
 msgstr "正在查找音频设备…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Looking for videos…"
+msgstr "正在查找视频…"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1768,6 +1784,10 @@ msgstr "未删除任何源文件"
 msgid "No video"
 msgstr "无视频"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "No videos found"
+msgstr "未找到视频"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
 msgid "No videos in this folder"
 msgstr "此文件夹中没有视频"
@@ -1926,9 +1946,17 @@ msgstr[0] "将 {n} 个文件作为后续片段打开"
 msgid "Opening file… {}%"
 msgstr "正在打开文件… {}%"
 
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening media…"
+msgstr "正在打开媒体…"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "原始大小"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Other"
+msgstr "其他"
 
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Other apps get no sound on this device."
@@ -2018,10 +2046,6 @@ msgstr "播放或暂停"
 msgid "Playback"
 msgstr "播放"
 
-#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
-msgid "Playback reached the end"
-msgstr "播放已到结尾"
-
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Playback speed"
 msgstr "播放速度"
@@ -2029,6 +2053,14 @@ msgstr "播放速度"
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Position and duration"
 msgstr "位置和时长"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Pre-cache Media Previews…"
+msgstr "预缓存媒体预览…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Pre-cache media previews"
+msgstr "预缓存媒体预览"
 
 #: crates/sharpcut-app/ui/export_dialog.slint
 msgid "Preparing…"
@@ -2712,7 +2744,7 @@ msgstr "标准差"
 msgid "Start"
 msgstr "开始"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgctxt "action"
 msgid "Start"
 msgstr "开始"
@@ -2949,6 +2981,10 @@ msgstr "文件中没有这条音轨"
 msgid "The file has no video stream"
 msgstr "文件中没有视频流"
 
+#: crates/sharpcut-engine/src/messages.rs (MediaUnrecognized)
+msgid "The file is not a supported media file or is damaged"
+msgstr "该文件不是受支持的媒体文件或已损坏"
+
 #: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
 msgid "The file name template gives several files the same name"
 msgstr "文件名模板使多个文件重名"
@@ -3019,7 +3055,7 @@ msgstr "媒体文件已损坏或被截断"
 msgid "The media file is damaged or cut short, only part of it could be read"
 msgstr "媒体文件已损坏或被截断，只能读取一部分"
 
-#: crates/sharpcut-app/ui/dialogs_project.slint
+#: crates/sharpcut-engine/src/messages.rs (MediaNotFound)
 msgid "The media file was not found"
 msgstr "找不到媒体文件"
 
@@ -3201,6 +3237,10 @@ msgstr "视频仍在打开中"
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
 msgstr "没有可导出的片段"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaNoPermission)
+msgid "There is no permission to read the media file"
+msgstr "没有读取媒体文件的权限"
 
 #: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
 msgid "There is no video to edit"
@@ -3853,6 +3893,10 @@ msgstr "已选 {}/{}"
 msgid "{} of {} to export"
 msgstr "将导出 {}/{} 个"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "{} of {}: {}"
+msgstr "{}/{}：{}"
+
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "{}%"
 msgstr "{}%"
@@ -3860,6 +3904,9 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}，原始尺寸"
+
+#~ msgid "Playback reached the end"
+#~ msgstr "播放已到结尾"
 
 #~ msgid "A segment already starts at this frame"
 #~ msgstr "已有片段从此帧开始"

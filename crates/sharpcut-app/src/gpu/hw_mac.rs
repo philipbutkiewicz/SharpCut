@@ -68,25 +68,37 @@ unsafe extern "C" {
 
 const FMT_NV12_VIDEO: u32 = u32::from_be_bytes(*b"420v");
 const FMT_P010_VIDEO: u32 = u32::from_be_bytes(*b"x420");
+const FMT_NV12_FULL: u32 = u32::from_be_bytes(*b"420f");
+const FMT_P010_FULL: u32 = u32::from_be_bytes(*b"xf20");
 
 type PlaneFormat = (MTLPixelFormat, wgpu::TextureFormat);
 
-fn plane_formats(pix: u32) -> Result<(PlaneFormat, PlaneFormat, usize), String> {
-    match pix {
-        FMT_NV12_VIDEO => Ok((
-            (MTLPixelFormat::R8Unorm, wgpu::TextureFormat::R8Unorm),
-            (MTLPixelFormat::RG8Unorm, wgpu::TextureFormat::Rg8Unorm),
-            0,
-        )),
-        FMT_P010_VIDEO => Ok((
+/// Luma and chroma formats, whether the samples are 10-bit, and whether they are full range.
+fn plane_formats(pix: u32) -> Result<(PlaneFormat, PlaneFormat, bool, bool), String> {
+    let (ten_bit, full) = match pix {
+        FMT_NV12_VIDEO => (false, false),
+        FMT_P010_VIDEO => (true, false),
+        FMT_NV12_FULL => (false, true),
+        FMT_P010_FULL => (true, true),
+        other => return Err(format!("unsupported pixel format {other:#x}")),
+    };
+    let (y, c) = if ten_bit {
+        (
             (MTLPixelFormat::R16Unorm, wgpu::TextureFormat::R16Unorm),
             (MTLPixelFormat::RG16Unorm, wgpu::TextureFormat::Rg16Unorm),
-            1,
-        )),
-        other => Err(format!(
-            "unsupported pixel format {other:#x} (full-range NV12 is rejected: the shader only has video-range offsets)"
-        )),
-    }
+        )
+    } else {
+        (
+            (MTLPixelFormat::R8Unorm, wgpu::TextureFormat::R8Unorm),
+            (MTLPixelFormat::RG8Unorm, wgpu::TextureFormat::Rg8Unorm),
+        )
+    };
+    Ok((y, c, ten_bit, full))
+}
+
+/// 4:2:0 chroma plane size; odd luma sizes round up.
+fn chroma_size((w, h): (u32, u32)) -> (u32, u32) {
+    (w.div_ceil(2), h.div_ceil(2))
 }
 
 pub fn open_gpu() -> Result<Gpu, String> {
@@ -213,7 +225,7 @@ impl Importer for MetalImporter {
         if surface.is_null() {
             return Err("CVPixelBuffer is not IOSurface backed".into());
         }
-        let (y, c, ubuf) = plane_formats(pix)?;
+        let (y, c, ten_bit, full) = plane_formats(pix)?;
         let (w, h) = held.size();
         // SAFETY: the surface pointer was just checked and lives as long as the held frame.
         let surface = unsafe { &*surface };
@@ -225,13 +237,20 @@ impl Importer for MetalImporter {
             .plane(mtl, surface, &held, 0, y, (w, h))
             .ok_or("IOSurface plane 0 import failed")?;
         let ctex = self
-            .plane(mtl, surface, &held, 1, c, (w / 2, h / 2))
+            .plane(mtl, surface, &held, 1, c, chroma_size((w, h)))
             .ok_or("IOSurface plane 1 import failed")?;
         let yv = ytex.create_view(&Default::default());
         let cv = ctex.create_view(&Default::default());
         Ok(self
             .pass
-            .convert(&yv, &cv, ubuf == 1, sharpcut_media::uses_bt709(h), (w, h))
+            .convert(
+                &yv,
+                &cv,
+                ten_bit,
+                full,
+                sharpcut_media::uses_bt709(h),
+                (w, h),
+            )
             .0)
     }
 }
@@ -287,8 +306,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn full_range_nv12_is_rejected() {
-        assert!(plane_formats(u32::from_be_bytes(*b"420f")).is_err());
-        assert!(plane_formats(FMT_NV12_VIDEO).is_ok());
+    fn odd_sizes_round_the_chroma_plane_up() {
+        assert_eq!(chroma_size((320, 240)), (160, 120));
+        assert_eq!(chroma_size((321, 241)), (161, 121));
+    }
+
+    #[test]
+    fn unknown_pixel_formats_are_rejected() {
+        assert!(plane_formats(u32::from_be_bytes(*b"BGRA")).is_err());
+        assert!(plane_formats(FMT_NV12_FULL).is_ok());
     }
 }

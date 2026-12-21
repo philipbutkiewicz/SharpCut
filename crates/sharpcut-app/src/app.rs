@@ -5,12 +5,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sharpcut_engine::audio::{AudioBackend, NullBackend};
+use sharpcut_engine::disposal::{Keep, Removal};
 use sharpcut_engine::export::types::{ExportReport, PartResult};
 use sharpcut_engine::player::{Event, PresentedFrame, VideoSink};
-use sharpcut_engine::session::{Session, SessionDeps, SessionEvent, UiCommand};
-use sharpcut_engine::settings::{Settings, config_dir};
+use sharpcut_engine::session::{
+    DisposalCommand, DisposalEvent, Session, SessionDeps, SessionEvent, UiCommand,
+};
+use sharpcut_engine::settings::{AfterMode, Settings, config_dir};
 
-use crate::bind::export::default_request;
+use crate::bind::export::{default_request, saved_request};
+use crate::cli::{Options, Place};
 use crate::message_text::message_text;
 
 pub struct AppDirs {
@@ -208,6 +212,192 @@ fn wait<T>(
     }
 }
 
+/// What `--export` wrote.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Exported {
+    pub result: SmokeResult,
+    pub outputs: Vec<PathBuf>,
+    /// What happened to the sources, when asked to do something with them.
+    pub after: Option<String>,
+}
+
+/// `--export`: opens `project` without a window and exports its segments with the saved
+/// export settings, changed by `options`.
+pub fn run_export(dirs: AppDirs, project: &Path, options: &Options) -> Result<Exported, String> {
+    let folder = match &options.place {
+        Place::Folder(folder) => Some(folder.as_path()),
+        _ => None,
+    };
+    let config = dirs.config.clone();
+    let project = std::path::absolute(project).map_err(|e| e.to_string())?;
+    let folder = folder
+        .map(std::path::absolute)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    if let Some(folder) = &folder {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let app = AppHandle::start(
+        dirs,
+        Arc::new(NoVideo),
+        Box::new(NullBackend::new()),
+        Box::new(move |e| {
+            let _ = tx.lock().unwrap().send(e);
+        }),
+    );
+    let result = export_project(&app, &events, project, folder, options, &config);
+    app.shutdown();
+    result
+}
+
+fn export_project(
+    app: &AppHandle,
+    events: &Receiver<SessionEvent>,
+    project: PathBuf,
+    folder: Option<PathBuf>,
+    options: &Options,
+    config: &Path,
+) -> Result<Exported, String> {
+    app.send(UiCommand::OpenProject(project));
+    let (mut settings, mut started, mut opened) = (Settings::default(), false, false);
+    let mut clips = Vec::new();
+    let segments = wait(events, |e| match e {
+        SessionEvent::SettingsChanged(s) => {
+            settings = s;
+            None
+        }
+        SessionEvent::ProjectState(info) if info.needs_relink => {
+            Some(Err("a video of the project is missing".into()))
+        }
+        SessionEvent::ProjectState(info) => {
+            clips = info.clips;
+            None
+        }
+        SessionEvent::Player(Event::OpenStarted) => {
+            started = true;
+            None
+        }
+        SessionEvent::Player(Event::Opened(_)) => {
+            opened = true;
+            None
+        }
+        SessionEvent::Player(Event::Error(k)) => Some(Err(message_text(&k).into())),
+        SessionEvent::Rejected(k) if !started => Some(Err(message_text(&k).into())),
+        SessionEvent::SegmentsChanged(s, _) if opened => Some(Ok(s)),
+        _ => None,
+    })?;
+    let Some(first) = segments.first() else {
+        return Err("the project has no segments".into());
+    };
+    let source = clips
+        .iter()
+        .find(|c| c.id == first.clip)
+        .ok_or("the project has no video")?;
+    let mut export = settings.export.clone();
+    export.mode = options.mode.unwrap_or(export.mode);
+    let mut request = saved_request(&export, &source.path, folder);
+    let ids: Vec<_> = segments.iter().map(|s| s.id).collect();
+    let clip_ids: Vec<_> = clips.iter().map(|c| c.id).collect();
+    options.apply(&mut request, &export, &ids, &clip_ids, config)?;
+    app.send(UiCommand::ExportStart(request));
+    // An open source is never deleted, and there is no editor here to keep it open in.
+    let exported = finished(events, || {
+        if options.after != AfterMode::Keep {
+            app.send(UiCommand::Close);
+        }
+    });
+    let exported = exported.and_then(|mut e| {
+        if options.after != AfterMode::Keep && e.result.success() {
+            e.after = Some(dispose(app, events)?);
+        }
+        Ok(e)
+    });
+    // Starting an export remembers its choices; a run from the command line must not.
+    app.send(UiCommand::UpdateSettings(settings));
+    exported
+}
+
+/// What happened to the sources.
+fn dispose(app: &AppHandle, events: &Receiver<SessionEvent>) -> Result<String, String> {
+    let kept = |kept: Vec<(PathBuf, Keep)>| -> Vec<String> {
+        kept.iter()
+            .map(|(path, why)| format!("kept {} ({why:?})", path.display()))
+            .collect()
+    };
+    wait(events, |e| match e {
+        SessionEvent::Disposal(DisposalEvent::Confirm(c)) => {
+            // `--yes` was required to get here.
+            app.send(UiCommand::Disposal(DisposalCommand::Answer {
+                run: c.run,
+                delete: true,
+            }));
+            None
+        }
+        SessionEvent::Disposal(DisposalEvent::Listed { list, .. }) => {
+            Some(Ok(format!("delete list {}", list.display())))
+        }
+        SessionEvent::Disposal(DisposalEvent::ListFailed { error, .. }) => Some(Err(format!(
+            "the delete list could not be written: {error}"
+        ))),
+        SessionEvent::Disposal(DisposalEvent::NoneLeft { kept: k, .. }) => {
+            Some(Ok(kept(k).join("\n")))
+        }
+        SessionEvent::Disposal(DisposalEvent::Removed {
+            results, kept: k, ..
+        }) => {
+            let mut lines = kept(k);
+            let mut failed = false;
+            for r in results {
+                failed |= matches!(r.result, Removal::Failed(_));
+                lines.push(format!("{:?} {}", r.result, r.path.display()));
+            }
+            let text = lines.join("\n");
+            Some(if failed { Err(text) } else { Ok(text) })
+        }
+        _ => None,
+    })
+}
+
+fn finished(events: &Receiver<SessionEvent>, mut queued: impl FnMut()) -> Result<Exported, String> {
+    let mut blockers = Vec::new();
+    let mut undecided = false;
+    let mut job = None;
+    wait(events, |e| match e {
+        SessionEvent::ExportQueued(id) => {
+            job = Some(id);
+            queued();
+            None
+        }
+        SessionEvent::ExportPlan(plan) => {
+            blockers = plan
+                .blockers
+                .iter()
+                .map(|b| message_text(&b.message).to_string())
+                .collect();
+            undecided = !plan.consent_needed.is_empty();
+            None
+        }
+        SessionEvent::ExportDone(id, report) if id.is_none() || id == job => {
+            let mut result = SmokeResult::of(&report);
+            if !blockers.is_empty() {
+                result.error = Some(blockers.join("; "));
+            }
+            if undecided && job.is_none() {
+                result.error = Some("an exact cut needs --boundary reencode or keyframe".into());
+            }
+            let outputs = report.outputs.iter().map(|o| o.path.clone()).collect();
+            Some(Ok(Exported {
+                result,
+                outputs,
+                after: None,
+            }))
+        }
+        _ => None,
+    })
+}
+
 /// `--export-smoke`: opens `media` without a window and exports its segments, or the
 /// whole clip when it has none, as separate keyframe cuts into `folder`.
 pub fn run_smoke(dirs: AppDirs, media: &Path, folder: &Path) -> Result<SmokeResult, String> {
@@ -266,28 +456,5 @@ fn smoke(
     }
     let request = default_request(&settings.export, &media, folder);
     app.send(UiCommand::ExportStart(request));
-    let mut blockers = Vec::new();
-    let mut job = None;
-    wait(events, |e| match e {
-        SessionEvent::ExportQueued(id) => {
-            job = Some(id);
-            None
-        }
-        SessionEvent::ExportPlan(plan) => {
-            blockers = plan
-                .blockers
-                .iter()
-                .map(|b| message_text(&b.message).to_string())
-                .collect();
-            None
-        }
-        SessionEvent::ExportDone(id, report) if id.is_none() || id == job => {
-            let mut result = SmokeResult::of(&report);
-            if !blockers.is_empty() {
-                result.error = Some(blockers.join("; "));
-            }
-            Some(Ok(result))
-        }
-        _ => None,
-    })
+    finished(events, || {}).map(|e| e.result)
 }

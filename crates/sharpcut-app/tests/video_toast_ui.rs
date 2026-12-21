@@ -170,7 +170,7 @@ fn notices_go_sooner_than_errors() {
     let r = rig();
     on_event(
         &r.win,
-        &SessionEvent::Player(Event::Notice(MessageKey::PlayerEnded)),
+        &SessionEvent::Player(Event::Notice(MessageKey::PlayerHwFallback)),
     );
     reject(&r, MessageKey::EditNoVideo);
     wait(3900);

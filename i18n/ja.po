@@ -440,9 +440,17 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "キャッシュを消去しました"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cache limit reached: the oldest previews were removed"
+msgstr "キャッシュの上限に達したため、古いプレビューを削除しました"
+
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Cache size limit"
 msgstr "キャッシュの上限サイズ"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cached {} of {} videos"
+msgstr "{}/{} 本の動画をキャッシュしました"
 
 #: crates/sharpcut-app/ui/controls/dialog-card.slint
 msgid "Cancel"
@@ -747,7 +755,7 @@ msgstr "カット方式"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "DVD video (MPEG-2)"
-msgstr "DVDビデオ (MPEG-2)"
+msgstr "DVD ビデオ (MPEG-2)"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "DVD-size MP4"
@@ -1064,6 +1072,10 @@ msgstr "ファイル"
 msgid "Files"
 msgstr "ファイル"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Files at once"
+msgstr "同時処理ファイル数"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "全体に拡大"
@@ -1242,7 +1254,7 @@ msgstr "ハードウェアエンコード"
 
 #: crates/sharpcut-engine/src/messages.rs (MediaHwFailed)
 msgid "Hardware video decoding failed"
-msgstr "ハードウェアによる動画のデコードに失敗しました"
+msgstr "ハードウェアによる映像のデコードに失敗しました"
 
 #: crates/sharpcut-engine/src/messages.rs (PlayerHwFallback)
 msgid "Hardware video decoding is not available, using software decoding"
@@ -1291,7 +1303,7 @@ msgstr "仕様を読み込む…"
 msgid "In the model's order, separated by commas."
 msgstr "モデルの順に、コンマで区切ります。"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgid "Include subfolders"
 msgstr "サブフォルダーを含める"
 
@@ -1482,6 +1494,10 @@ msgstr "検出対象"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Looking for audio devices…"
 msgstr "オーディオデバイスを検索しています…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Looking for videos…"
+msgstr "動画を検索しています…"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1777,6 +1793,10 @@ msgstr "削除された元ファイルはありません"
 msgid "No video"
 msgstr "動画なし"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "No videos found"
+msgstr "動画が見つかりません"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
 msgid "No videos in this folder"
 msgstr "このフォルダーに動画はありません"
@@ -1939,9 +1959,17 @@ msgstr[0] "{n} 個のファイルを後続のセグメントとして開く"
 msgid "Opening file… {}%"
 msgstr "ファイルを開いています… {}%"
 
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening media…"
+msgstr "メディアを開いています…"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "元のサイズ"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Other"
+msgstr "その他"
 
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Other apps get no sound on this device."
@@ -2031,10 +2059,6 @@ msgstr "再生/一時停止"
 msgid "Playback"
 msgstr "再生"
 
-#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
-msgid "Playback reached the end"
-msgstr "再生が終端に達しました"
-
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Playback speed"
 msgstr "再生速度"
@@ -2042,6 +2066,14 @@ msgstr "再生速度"
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Position and duration"
 msgstr "位置と長さ"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Pre-cache Media Previews…"
+msgstr "メディアプレビューを事前作成…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Pre-cache media previews"
+msgstr "メディアプレビューを事前作成"
 
 #: crates/sharpcut-app/ui/export_dialog.slint
 msgid "Preparing…"
@@ -2732,7 +2764,7 @@ msgstr "標準偏差"
 msgid "Start"
 msgstr "始点"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgctxt "action"
 msgid "Start"
 msgstr "開始"
@@ -2971,6 +3003,10 @@ msgstr "このファイルに該当する音声トラックはありません"
 msgid "The file has no video stream"
 msgstr "このファイルには映像ストリームがありません"
 
+#: crates/sharpcut-engine/src/messages.rs (MediaUnrecognized)
+msgid "The file is not a supported media file or is damaged"
+msgstr "対応しているメディアファイルではないか、ファイルが破損しています"
+
 #: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
 msgid "The file name template gives several files the same name"
 msgstr "ファイル名テンプレートでは、複数のファイルに同じ名前が付いてしまいます"
@@ -3046,7 +3082,7 @@ msgstr ""
 "メディアファイルが破損しているか途中で切れているため、一部しか読み込めません"
 "でした"
 
-#: crates/sharpcut-app/ui/dialogs_project.slint
+#: crates/sharpcut-engine/src/messages.rs (MediaNotFound)
 msgid "The media file was not found"
 msgstr "メディアファイルが見つかりません"
 
@@ -3218,7 +3254,7 @@ msgstr "映像を最後までデコードできませんでした"
 
 #: crates/sharpcut-engine/src/messages.rs (PlayerOpenFailed)
 msgid "The video could not be opened"
-msgstr "映像を開けませんでした"
+msgstr "動画を開けませんでした"
 
 #: crates/sharpcut-engine/src/messages.rs (ObjectsMedia)
 msgid "The video could not be read."
@@ -3232,9 +3268,13 @@ msgstr "動画をまだ開いています"
 msgid "There are no segments to export"
 msgstr "書き出すセグメントがありません"
 
+#: crates/sharpcut-engine/src/messages.rs (MediaNoPermission)
+msgid "There is no permission to read the media file"
+msgstr "メディアファイルを読み取る権限がありません"
+
 #: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
 msgid "There is no video to edit"
-msgstr "編集する映像がありません"
+msgstr "編集する動画がありません"
 
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "They are moved to the trash."
@@ -3444,7 +3484,7 @@ msgstr "ほとんど動きがない"
 
 #: crates/sharpcut-app/ui/export_dialog.slint
 msgid "Video"
-msgstr "ビデオ"
+msgstr "映像"
 
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Video changed"
@@ -3894,6 +3934,10 @@ msgstr "{} / {} 件を選択"
 msgid "{} of {} to export"
 msgstr "{} / {} 件を書き出し"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "{} of {}: {}"
+msgstr "{}/{}: {}"
+
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "{}%"
 msgstr "{}%"
@@ -3901,6 +3945,9 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}、元のサイズ"
+
+#~ msgid "Playback reached the end"
+#~ msgstr "再生が終端に達しました"
 
 #~ msgid "A segment already starts at this frame"
 #~ msgstr "このフレームから始まるセグメントがすでにあります"

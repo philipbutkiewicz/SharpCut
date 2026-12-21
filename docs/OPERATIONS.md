@@ -5,6 +5,7 @@
 ```
 cargo run -p sharpcut-app -- [--no-audio] [--quit-after SECONDS] [FILE]
 cargo run -p sharpcut-app -- --export-smoke DIR FILE
+cargo run -p sharpcut-app -- --export PROJECT.sharpcut [DIR]
 cargo test --workspace
 cargo test -p sharpcut-engine --test session
 cargo fmt --all
@@ -18,6 +19,8 @@ SHARPCUT_TRAIN_E2E=<folder> SHARPCUT_TRAIN_E2E_WEIGHTS=1 cargo test -p sharpcut-
 ```
 
 Without `_WEIGHTS` it trains from scratch; `SHARPCUT_TRAIN_E2E_EPOCHS` (default 20) sets the length.
+
+`--export` exports a project's segments without a window. Every choice of the Export dialog is a flag (`--help` lists them); what is not given stays as saved, and nothing is saved. It prints the files written and `EXPORT_RESULT ok=… failed=…`; exit 1 on failure, 2 on a wrong option. `--after delete` needs `--yes`. Packaged: `SharpCut.app/Contents/MacOS/sharpcut-app`; on Windows redirect the output, `SharpCut.exe` has no console.
 
 `--quit-after` exits after the given time and prints presenter statistics and shutdown time (smoke test). Player and session tests use real threads and timing: rerun a failure alone before suspecting a bug.
 
@@ -213,7 +216,7 @@ cargo run -p sharpcut-app --example snapshot -- real <scenario> <dark|light> <1|
 cargo run -p sharpcut-app --example gallery -- [dark|light|mock]
 ```
 
-Scenarios: `main`, `empty`, `long`, `many`, `unnamed`, `overlap`, `chain`, `narrow`, and dialogs `rename`, `renameunnamed`, `typed`, `prompt`, `notices`, `settings`, `shortcuts`, `about`, `update`, `licenses`, `detect` (object detection), `models`, `boxes`, `train-label`, `train-setup`, `train-run`, `disposal-one`, `disposal-many`, `disposal-permanent`, `disposal-report`, `disposal-waiting`, `toasts`, `export-delete`, `batch-delete`, `transcode-list`, `remux-delete`, `merge-delete`, `working-folder`, `working-folder-default`, `working-folder-error`, `export-working-folder`. Sample data: `crates/sharpcut-app/examples/support/real.rs`. `SNAPSHOT_KEYS="Tab Tab Return"` presses keys first (`real` only); `SNAPSHOT_POINTER="move 400 295"` moves or clicks (`click x y`); `SNAPSHOT_SMALL=1` shrinks files; `SNAPSHOT_SCHEME=blue_green` renders the other color scheme.
+Scenarios: `main`, `empty`, `long`, `many`, `unnamed`, `overlap`, `chain`, `narrow`, `stacked`, `stacked8` (5 and 8 lanes), and dialogs `rename`, `renameunnamed`, `typed`, `prompt`, `notices`, `settings`, `shortcuts`, `about`, `update`, `licenses`, `detect` (object detection), `models`, `boxes`, `train-label`, `train-setup`, `train-run`, `disposal-one`, `disposal-many`, `disposal-permanent`, `disposal-report`, `disposal-waiting`, `toasts`, `export-delete`, `batch-delete`, `transcode-list`, `remux-delete`, `merge-delete`, `working-folder`, `working-folder-default`, `working-folder-error`, `export-working-folder`. Sample data: `crates/sharpcut-app/examples/support/real.rs`. `SNAPSHOT_KEYS="Tab Tab Return"` presses keys first (`real` only); `SNAPSHOT_POINTER="move 400 295"` moves or clicks (`click x y`); `SNAPSHOT_SMALL=1` shrinks files; `SNAPSHOT_SCHEME=blue_green` renders the other color scheme.
 
 ## Translations
 

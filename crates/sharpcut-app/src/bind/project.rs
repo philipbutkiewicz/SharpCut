@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -166,7 +167,7 @@ pub fn claims_autosave(implicit: bool, autosave_on: bool, name: &str) -> bool {
     implicit && autosave_on && !name.is_empty()
 }
 
-fn refresh_title(win: &MainWindow) {
+pub(super) fn refresh_title(win: &MainWindow) {
     let (name, implicit, autosave_off) =
         FLOW.with_borrow(|f| (f.name.clone(), f.implicit, f.autosave_off));
     let s = state(win);
@@ -310,6 +311,9 @@ thread_local! {
     static FLOW: RefCell<Flow> = RefCell::new(Flow::default());
     static BURST: RefCell<Option<(DropBurst, Instant)>> = const { RefCell::new(None) };
     static BURST_TIMER: slint::Timer = slint::Timer::default();
+    /// Files from outside that could not be taken when they arrived.
+    static DEFERRED: RefCell<VecDeque<Vec<PathBuf>>> = const { RefCell::new(VecDeque::new()) };
+    static DEFERRED_TIMER: slint::Timer = slint::Timer::default();
 }
 
 /// Open commands replace the project, so its stale banners go; AddMedia keeps them.
@@ -329,6 +333,15 @@ fn send(cmd: UiCommand) {
     // Held for the answer about unsaved changes: nothing of the open project goes yet.
     if let Some(app) = app().filter(|a| a.would_hold(&cmd)) {
         return app.send(cmd);
+    }
+    if matches!(
+        cmd,
+        UiCommand::OpenMedia(_)
+            | UiCommand::AddMedia(_)
+            | UiCommand::OpenFolder { .. }
+            | UiCommand::OpenProject(_)
+    ) {
+        set_waiting(true);
     }
     match &cmd {
         UiCommand::OpenFolder { add: false, .. } => opening::set_folder_opening(true),
@@ -361,6 +374,7 @@ pub fn may_quit(win: &MainWindow) -> bool {
         return true;
     };
     app.take_held();
+    super::settings::reload_dropped();
     FLOW.with_borrow_mut(|f| {
         f.asking_to_quit = true;
         f.quit_after_save = false;
@@ -391,6 +405,7 @@ fn answer_save(answer: i32) {
         return;
     };
     if answer == 0 {
+        super::settings::reload_dropped();
         return;
     }
     if clears_stale(&cmd) {
@@ -516,8 +531,19 @@ fn open_files(files: Vec<PathBuf>) {
     }
 }
 
-fn open_folder(dir: PathBuf) {
-    let FolderListing { videos, skipped } = list_videos(&dir).unwrap_or_default();
+fn read_folder(dir: PathBuf) {
+    set_waiting(true);
+    off_ui_thread(
+        move || list_videos(&dir).unwrap_or_default(),
+        |listing| {
+            set_waiting(false);
+            open_folder(listing);
+        },
+    );
+}
+
+fn open_folder(listing: FolderListing) {
+    let FolderListing { videos, skipped } = listing;
     let has_project = FLOW.with_borrow(|f| f.has_project);
     // An empty folder goes straight through: the session says so.
     if videos.is_empty() || (!has_project && videos.len() <= FOLDER_CONFIRM) {
@@ -595,20 +621,98 @@ pub fn drop_files(files: Vec<PathBuf>) {
     if drop_on_tool(&files) || drop_on_batch(&files) {
         return;
     }
+    // Finder can hand over more while the last ones are still being looked at.
+    if opening_waits() {
+        return defer(files);
+    }
     if modal_blocks() {
         return;
     }
-    let plan = plan_drop(files, |p| p.is_dir());
+    set_waiting(true);
+    off_ui_thread(
+        move || {
+            let plan = plan_drop(files.clone(), |p| p.is_dir());
+            let listing = plan.folder.as_deref().map(list_videos);
+            (files, plan, listing)
+        },
+        |(files, plan, listing)| {
+            set_waiting(false);
+            drop_checked(files, plan, listing);
+        },
+    );
+}
+
+fn drop_checked(
+    files: Vec<PathBuf>,
+    plan: DropPlan,
+    listing: Option<std::io::Result<FolderListing>>,
+) {
+    // A dialog opened while the disk was answering.
+    if modal_blocks() {
+        return defer(files);
+    }
     if let Some(n) = plan.note {
         set_note(n);
     }
-    if let Some(dir) = plan.folder {
-        open_folder(dir);
+    if let Some(listing) = listing {
+        open_folder(listing.unwrap_or_default());
     } else if let Some(p) = plan.project {
         send(UiCommand::OpenProject(p));
     } else if !plan.media.is_empty() {
         open_files(plan.media);
     }
+}
+
+fn opening_waits() -> bool {
+    FLOW.with_borrow(|f| {
+        f.win
+            .as_ref()
+            .and_then(|w| w.upgrade())
+            .is_some_and(|w| state(&w).get_opening_waiting())
+    })
+}
+
+fn defer(files: Vec<PathBuf>) {
+    DEFERRED.with_borrow_mut(|d| d.push_back(files));
+    DEFERRED_TIMER.with(|t| {
+        t.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(100),
+            || {
+                if !modal_blocks()
+                    && let Some(files) = DEFERRED.with_borrow_mut(VecDeque::pop_front)
+                {
+                    drop_files(files);
+                }
+                if DEFERRED.with_borrow(VecDeque::is_empty) {
+                    DEFERRED_TIMER.with(|t| t.stop());
+                }
+            },
+        );
+    });
+}
+
+fn set_waiting(on: bool) {
+    if let Some(w) = FLOW.with_borrow(|f| f.win.as_ref().and_then(|w| w.upgrade())) {
+        opening::set_waiting(&w, on);
+    }
+}
+
+/// Looking at a file waits while its disk spins up.
+#[cfg(not(test))]
+fn off_ui_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce(T) + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let out = work();
+        let _ = slint::invoke_from_event_loop(move || then(out));
+    });
+}
+
+#[cfg(test)]
+fn off_ui_thread<T>(work: impl FnOnce() -> T, then: impl FnOnce(T)) {
+    then(work());
 }
 
 fn finish_prompt() -> Option<(Vec<PathBuf>, PromptSpec, Option<usize>)> {
@@ -766,7 +870,7 @@ fn pick_folder() {
             .pick_folder()
             .await;
         if let Some(dir) = picked {
-            open_folder(dir.path().to_path_buf());
+            read_folder(dir.path().to_path_buf());
         }
     });
 }
@@ -1049,6 +1153,7 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             }
         }
         SessionEvent::Rejected(MessageKey::SessionSaveFailed) => {
+            super::settings::reload_dropped();
             FLOW.with_borrow_mut(|f| {
                 f.quit_after_save = false;
                 let (stale, dismissed) = std::mem::take(&mut f.unsaved_banners);
@@ -1477,6 +1582,40 @@ mod tests {
     }
 
     #[test]
+    fn files_opened_during_the_drop_check_are_handled_after_it() {
+        i_slint_backend_testing::init_no_event_loop();
+        let win = MainWindow::new().unwrap();
+        reset(false);
+        FLOW.with_borrow_mut(|f| f.win = Some(win.as_weak()));
+        let s = state(&win);
+        s.set_opening_waiting(true);
+        drop_files(files(1));
+        assert!(sent().is_empty());
+        s.set_opening_waiting(false);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(200));
+        assert!(matches!(sent().as_slice(), [UiCommand::OpenMedia(_)]));
+    }
+
+    #[test]
+    fn a_drop_check_does_not_replace_the_project_under_a_dialog() {
+        i_slint_backend_testing::init_no_event_loop();
+        let win = MainWindow::new().unwrap();
+        reset(false);
+        FLOW.with_borrow_mut(|f| f.win = Some(win.as_weak()));
+        let s = state(&win);
+        // The dialog was opened while the disk was still answering.
+        s.set_settings_open(true);
+        let plan = plan_drop(files(1), |_| false);
+        drop_checked(files(1), plan, None);
+        assert!(sent().is_empty());
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(200));
+        assert!(sent().is_empty());
+        s.set_settings_open(false);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(200));
+        assert!(matches!(sent().as_slice(), [UiCommand::OpenMedia(_)]));
+    }
+
+    #[test]
     fn modal_open_stays_true_while_the_queue_advances() {
         i_slint_backend_testing::init_no_event_loop();
         let win = MainWindow::new().unwrap();
@@ -1593,7 +1732,7 @@ mod tests {
     fn a_very_large_folder_is_confirmed_first() {
         let dir = folder_of(FOLDER_CONFIRM + 1);
         reset(false);
-        open_folder(dir.path().to_path_buf());
+        read_folder(dir.path().to_path_buf());
         assert!(sent().is_empty() && active_is_prompt());
         choose(0);
         assert!(matches!(
@@ -1602,7 +1741,7 @@ mod tests {
         ));
         let dir = folder_of(FOLDER_CONFIRM);
         reset(false);
-        open_folder(dir.path().to_path_buf());
+        read_folder(dir.path().to_path_buf());
         assert_eq!(sent().len(), 1);
     }
 

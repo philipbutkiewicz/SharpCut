@@ -3447,3 +3447,32 @@ fn a_converted_llc_wins_when_its_video_is_opened() {
     r.open(&video);
     assert_eq!(latest_segments(&r).len(), 3);
 }
+
+#[test]
+fn clips_still_to_be_appended_are_announced() {
+    let d = dirs();
+    let (dir, _) = video_folder(&d);
+    let r = rig_in(&d.cfg, &d.data);
+    let m = r.open_folder(&dir, false);
+    let appending =
+        |on: bool| move |e: &SessionEvent| matches!(e, SessionEvent::Appending(o) if *o == on);
+    assert!(r.log.wait_after(m, 1, appending(true)));
+    assert!(r.log.wait_after(m, 1, appending(false)));
+    assert_eq!(
+        clips_of(&r, m),
+        Some(3),
+        "reported before the last clip was in"
+    );
+}
+
+#[test]
+fn opening_a_missing_file_says_it_was_not_found() {
+    let d = dirs();
+    let r = rig_in(&d.cfg, &d.data);
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec!["/nonexistent/x.mp4".into()]));
+    assert!(
+        r.log
+            .wait_after(m, 1, |e| rejected(e) == Some(MessageKey::MediaNotFound))
+    );
+}

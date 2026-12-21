@@ -2,6 +2,7 @@
 //! aside for the user. Every call returns at once; cancelling never waits.
 
 mod order;
+mod precache;
 #[cfg(test)]
 mod tests;
 mod thumbs;
@@ -10,7 +11,7 @@ mod wave;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,8 @@ use sharpcut_previews::{Peak, PreviewCache, Waveform, cache_key};
 use crate::job::CancelToken;
 use crate::priority;
 use crate::store::MediaIdentity;
+
+pub use precache::{precache, trim};
 
 pub const THUMB_HEIGHT: u32 = 144;
 const THUMBS_PER_MINUTE: u32 = 12;
@@ -64,6 +67,31 @@ struct FileData {
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Every file any service or worker of the process has in hand.
+static IN_USE: Mutex<Vec<Weak<FileData>>> = Mutex::new(Vec::new());
+
+impl FileData {
+    fn new(path: &Path) -> Arc<FileData> {
+        let data = Arc::new(FileData {
+            path: path.into(),
+            key: Mutex::default(),
+            thumbs: Mutex::default(),
+            wave: Mutex::default(),
+        });
+        let mut all = lock(&IN_USE);
+        all.retain(|f| f.strong_count() > 0);
+        all.push(Arc::downgrade(&data));
+        data
+    }
+}
+
+/// Evicting must spare what another worker is writing and what the open project shows.
+fn evict_unused(cache: &PreviewCache, limit: u64) {
+    let files: Vec<_> = lock(&IN_USE).iter().filter_map(Weak::upgrade).collect();
+    let keep: Vec<String> = files.iter().map(|f| lock(&f.key).clone()).collect();
+    cache.evict(limit, &keep);
 }
 
 #[derive(Default)]
@@ -148,9 +176,7 @@ impl Ctx {
     }
 
     fn evict(&self) {
-        let keep: Vec<String> = self.files.iter().map(|f| lock(&f.key).clone()).collect();
-        self.cache
-            .evict(self.shared.limit.load(Ordering::Relaxed), &keep);
+        evict_unused(&self.cache, self.shared.limit.load(Ordering::Relaxed));
     }
 }
 
@@ -271,14 +297,7 @@ impl PreviewService {
                     .iter()
                     .find(|f| &f.path == p)
                     .cloned()
-                    .unwrap_or_else(|| {
-                        Arc::new(FileData {
-                            path: p.clone(),
-                            key: Mutex::default(),
-                            thumbs: Mutex::default(),
-                            wave: Mutex::default(),
-                        })
-                    })
+                    .unwrap_or_else(|| FileData::new(p))
             })
             .collect();
         self.restart();
@@ -309,11 +328,8 @@ impl PreviewService {
     }
 
     fn evict(&self) {
-        let (cache, shared, files) = (self.cache.clone(), self.shared.clone(), self.files.clone());
-        thread::spawn(move || {
-            let keep: Vec<String> = files.iter().map(|f| lock(&f.key).clone()).collect();
-            cache.evict(shared.limit.load(Ordering::Relaxed), &keep);
-        });
+        let (cache, shared) = (self.cache.clone(), self.shared.clone());
+        thread::spawn(move || evict_unused(&cache, shared.limit.load(Ordering::Relaxed)));
     }
 
     fn restart(&mut self) {

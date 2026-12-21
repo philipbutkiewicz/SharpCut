@@ -24,7 +24,9 @@ const ZH_HANS: &str = include_str!("../../../i18n/zh-Hans.po");
 type Catalog = HashMap<String, Vec<String>>;
 
 fn unquote(s: &str) -> String {
-    let inner = s.trim().trim_start_matches('"').trim_end_matches('"');
+    let s = s.trim();
+    let inner = s.strip_prefix('"').unwrap_or(s);
+    let inner = inner.strip_suffix('"').unwrap_or(inner);
     let mut out = String::new();
     let mut chars = inner.chars();
     while let Some(c) = chars.next() {
@@ -42,11 +44,13 @@ fn unquote(s: &str) -> String {
     out
 }
 
-/// Maps each msgid to its msgstr forms. Fuzzy and empty entries are skipped.
+/// Maps each msgid to its msgstr forms. Fuzzy and empty entries are skipped, and so are
+/// those with a msgctxt: they belong to `@tr`, and engine messages have no context.
 fn parse(po: &str) -> Catalog {
     enum Field {
         Id,
         Plural,
+        Context,
         Str(usize),
     }
     let mut map = Catalog::new();
@@ -54,27 +58,41 @@ fn parse(po: &str) -> Catalog {
     let mut forms: Vec<String> = Vec::new();
     let mut field = Field::Id;
     let mut fuzzy = false;
-    let mut flush = |id: &mut String, forms: &mut Vec<String>, fuzzy: &mut bool| {
-        if !id.is_empty() && !*fuzzy && forms.iter().all(|f| !f.is_empty()) && !forms.is_empty() {
-            map.insert(std::mem::take(id), std::mem::take(forms));
-        }
-        id.clear();
-        forms.clear();
-        *fuzzy = false;
-    };
+    let mut context = false;
+    let mut flush =
+        |id: &mut String, forms: &mut Vec<String>, fuzzy: &mut bool, context: &mut bool| {
+            if !id.is_empty()
+                && !*fuzzy
+                && !*context
+                && forms.iter().all(|f| !f.is_empty())
+                && !forms.is_empty()
+            {
+                map.insert(std::mem::take(id), std::mem::take(forms));
+            }
+            id.clear();
+            forms.clear();
+            *fuzzy = false;
+            *context = false;
+        };
     for line in po.lines() {
         let line = line.trim_end();
         if line.is_empty() {
-            flush(&mut id, &mut forms, &mut fuzzy);
+            flush(&mut id, &mut forms, &mut fuzzy, &mut context);
         } else if let Some(c) = line.strip_prefix('#') {
             if c.starts_with(',') && c.contains("fuzzy") {
                 fuzzy = true;
             }
+        } else if line.starts_with("msgctxt ") {
+            if !forms.is_empty() {
+                flush(&mut id, &mut forms, &mut fuzzy, &mut context);
+            }
+            context = true;
+            field = Field::Context;
         } else if line.starts_with("msgid_plural ") {
             field = Field::Plural;
         } else if let Some(r) = line.strip_prefix("msgid ") {
             if !forms.is_empty() {
-                flush(&mut id, &mut forms, &mut fuzzy);
+                flush(&mut id, &mut forms, &mut fuzzy, &mut context);
             }
             id = unquote(r);
             field = Field::Id;
@@ -91,12 +109,12 @@ fn parse(po: &str) -> Catalog {
             let piece = unquote(line);
             match field {
                 Field::Id => id.push_str(&piece),
-                Field::Plural => {}
+                Field::Plural | Field::Context => {}
                 Field::Str(n) => forms[n].push_str(&piece),
             }
         }
     }
-    flush(&mut id, &mut forms, &mut fuzzy);
+    flush(&mut id, &mut forms, &mut fuzzy, &mut context);
     map
 }
 
@@ -190,6 +208,9 @@ mod tests {
         let s = |t: &str| t.to_string();
         vec![
             MediaOpen,
+            MediaNotFound,
+            MediaNoPermission,
+            MediaUnrecognized,
             MediaNoStreams,
             MediaSeek,
             MediaDecode,
@@ -249,7 +270,6 @@ mod tests {
             PlayerAudioDeviceLost,
             PlayerOpenFailed,
             PlayerNoVideo,
-            PlayerEnded,
             PlayerBadPlaylist,
             PlayerDecodeFailed,
             SessionBusyOpening,
@@ -477,7 +497,9 @@ mod tests {
             PlayerAudioDeviceLost => 39,
             PlayerOpenFailed => 40,
             PlayerNoVideo => 41,
-            PlayerEnded => 42,
+            MediaNotFound => 42,
+            MediaNoPermission => 166,
+            MediaUnrecognized => 167,
             PlayerBadPlaylist => 43,
             PlayerDecodeFailed => 44,
             SessionBusyOpening => 45,
@@ -605,7 +627,7 @@ mod tests {
     fn the_key_list_covers_every_variant_once() {
         let mut slots: Vec<usize> = all_keys().iter().map(variant_slot).collect();
         slots.sort_unstable();
-        assert_eq!(slots, (0..166).collect::<Vec<_>>());
+        assert_eq!(slots, (0..168).collect::<Vec<_>>());
     }
 
     #[test]
@@ -646,10 +668,26 @@ mod tests {
     }
 
     #[test]
+    fn a_string_keeps_the_quotes_it_ends_with() {
+        let map = parse("msgid \"a \\\"b\\\"\"\nmsgstr \"\"\n\"c \\\"d\\\"\"\n");
+        assert_eq!(map["a \"b\""], ["c \"d\""]);
+    }
+
+    #[test]
+    fn a_context_entry_does_not_replace_the_plain_one() {
+        let map = parse(
+            "msgid \"a\"\nmsgstr \"plain\"\n\nmsgctxt \"x\"\nmsgid \"a\"\nmsgstr \"other\"\n\n\
+             msgid \"b\"\nmsgstr \"after\"\nmsgctxt \"y\"\nmsgid \"a\"\nmsgstr \"other\"\n",
+        );
+        assert_eq!(map["a"], ["plain"]);
+        assert_eq!(map["b"], ["after"]);
+    }
+
+    #[test]
     fn an_unknown_language_falls_back_to_english() {
         assert_eq!(
-            message_text_in("xx", &MessageKey::PlayerEnded),
-            "Playback reached the end"
+            message_text_in("xx", &MessageKey::PlayerNoVideo),
+            "The file has no video stream"
         );
     }
 

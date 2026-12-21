@@ -121,6 +121,15 @@ fn ycc_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
         .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+/// Full-range 8-bit Y, Cb, Cr to RGB.
+fn full_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
+    let [rv, gu, gv, bu] = matrix(bt709);
+    let yy = y as f32 / 255.0;
+    let (cb, cr) = ((cb as f32 - 128.0) / 255.0, (cr as f32 - 128.0) / 255.0);
+    [yy + rv * cr, yy - gu * cb - gv * cr, yy + bu * cb]
+        .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
 /// Edge pixels differ because the shader filters chroma bilinearly and the reference does not.
 const P99_LIMIT: u8 = 48;
 
@@ -163,6 +172,7 @@ fn encode_raw(
     name: &str,
     (w, h): (usize, usize),
     ten_bit: bool,
+    full: bool,
     enc: &[&str],
     raw_bytes: Vec<u8>,
 ) -> std::path::PathBuf {
@@ -170,15 +180,14 @@ fn encode_raw(
     std::fs::write(&raw, raw_bytes).unwrap();
     let out = dir.join(format!("{name}.mp4"));
     let raw = raw.to_string_lossy().into_owned();
+    let range: &[&str] = if full { &["-color_range", "pc"] } else { &[] };
     let pix = if ten_bit { "p010le" } else { "nv12" };
     let size = format!("{w}x{h}");
-    run_ffmpeg(
-        &[
-            "-f", "rawvideo", "-pix_fmt", pix, "-s", &size, "-r", "30", "-i", &raw,
-        ],
-        enc,
-        &out,
-    );
+    let mut input = range.to_vec();
+    input.extend([
+        "-f", "rawvideo", "-pix_fmt", pix, "-s", &size, "-r", "30", "-i", &raw,
+    ]);
+    run_ffmpeg(&input, &[enc, range].concat(), &out);
     out
 }
 
@@ -186,6 +195,7 @@ pub fn patch_clip(
     dir: &std::path::Path,
     size: (usize, usize),
     ten_bit: bool,
+    full: bool,
     enc: &[&str],
 ) -> std::path::PathBuf {
     let (w, h) = size;
@@ -203,14 +213,22 @@ pub fn patch_clip(
             frame.extend(sample_bytes(ten_bit, c[2]));
         }
     }
-    encode_raw(dir, "patches", size, ten_bit, enc, frame.repeat(10))
+    encode_raw(dir, "patches", size, ten_bit, full, enc, frame.repeat(10))
 }
 
 /// Checks the centre of each band against the colour the given matrix produces.
-pub fn check_patches_with(got: &[u8], (w, h): (usize, usize), bt709: bool) -> Result<(), String> {
+pub fn check_patches_with(got: &[u8], size: (usize, usize), bt709: bool) -> Result<(), String> {
+    check(got, size, |ycc| ycc_to_rgb(ycc, bt709))
+}
+
+fn check(
+    got: &[u8],
+    (w, h): (usize, usize),
+    rgb: impl Fn([u8; 3]) -> [u8; 3],
+) -> Result<(), String> {
     let band = h / PATCHES.len();
     for (i, ycc) in PATCHES.iter().enumerate() {
-        let want = ycc_to_rgb(*ycc, bt709);
+        let want = rgb(*ycc);
         let at = ((i * band + band / 2) * w + w / 2) * 4;
         for c in 0..3 {
             if got[at + c].abs_diff(want[c]) > 5 {
@@ -222,6 +240,11 @@ pub fn check_patches_with(got: &[u8], (w, h): (usize, usize), bt709: bool) -> Re
         }
     }
     Ok(())
+}
+
+pub fn assert_full_range_patches(got: &[u8], size: (usize, usize)) {
+    let bt709 = sharpcut_media::uses_bt709(size.1 as u32);
+    check(got, size, |ycc| full_to_rgb(ycc, bt709)).unwrap();
 }
 
 pub fn assert_patches(got: &[u8], size: (usize, usize)) {
@@ -246,7 +269,7 @@ pub fn sequence_clip(
             raw_bytes.extend(sample_bytes(ten_bit, cr));
         }
     }
-    encode_raw(dir, "sequence", (W, H), ten_bit, enc, raw_bytes)
+    encode_raw(dir, "sequence", (W, H), ten_bit, false, enc, raw_bytes)
 }
 
 pub fn assert_solid_frame(got: &[u8], i: usize) {

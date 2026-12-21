@@ -440,9 +440,17 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "캐시를 비웠습니다"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cache limit reached: the oldest previews were removed"
+msgstr "캐시 한도에 도달하여 가장 오래된 미리보기를 삭제했습니다"
+
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Cache size limit"
 msgstr "캐시 크기 제한"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cached {} of {} videos"
+msgstr "동영상 {}/{}개를 캐시했습니다"
 
 #: crates/sharpcut-app/ui/controls/dialog-card.slint
 msgid "Cancel"
@@ -1063,6 +1071,10 @@ msgstr "파일"
 msgid "Files"
 msgstr "파일"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Files at once"
+msgstr "동시에 처리할 파일"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "채우기"
@@ -1288,7 +1300,7 @@ msgstr "사양 가져오기…"
 msgid "In the model's order, separated by commas."
 msgstr "모델의 순서대로, 쉼표로 구분합니다."
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgid "Include subfolders"
 msgstr "하위 폴더 포함"
 
@@ -1479,6 +1491,10 @@ msgstr "찾을 대상"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Looking for audio devices…"
 msgstr "오디오 장치를 찾는 중…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Looking for videos…"
+msgstr "동영상 찾는 중…"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1774,6 +1790,10 @@ msgstr "제거된 원본 파일이 없습니다"
 msgid "No video"
 msgstr "동영상 없음"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "No videos found"
+msgstr "동영상을 찾지 못했습니다"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
 msgid "No videos in this folder"
 msgstr "이 폴더에 동영상이 없습니다"
@@ -1936,9 +1956,17 @@ msgstr[0] "파일 {n}개를 다음 구간으로 열기"
 msgid "Opening file… {}%"
 msgstr "파일 여는 중… {}%"
 
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening media…"
+msgstr "미디어 여는 중…"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "원본 크기"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Other"
+msgstr "기타"
 
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Other apps get no sound on this device."
@@ -2028,10 +2056,6 @@ msgstr "재생 또는 일시정지"
 msgid "Playback"
 msgstr "재생"
 
-#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
-msgid "Playback reached the end"
-msgstr "재생이 끝에 도달했습니다"
-
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Playback speed"
 msgstr "재생 속도"
@@ -2039,6 +2063,14 @@ msgstr "재생 속도"
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Position and duration"
 msgstr "위치와 길이"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Pre-cache Media Previews…"
+msgstr "미디어 미리보기 미리 만들기…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Pre-cache media previews"
+msgstr "미디어 미리보기 미리 만들기"
 
 #: crates/sharpcut-app/ui/export_dialog.slint
 msgid "Preparing…"
@@ -2722,7 +2754,7 @@ msgstr "표준 편차"
 msgid "Start"
 msgstr "시작"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgctxt "action"
 msgid "Start"
 msgstr "시작"
@@ -2960,6 +2992,10 @@ msgstr "파일에 해당 오디오 트랙이 없습니다"
 msgid "The file has no video stream"
 msgstr "파일에 영상 스트림이 없습니다"
 
+#: crates/sharpcut-engine/src/messages.rs (MediaUnrecognized)
+msgid "The file is not a supported media file or is damaged"
+msgstr "지원되는 미디어 파일이 아니거나 손상되었습니다"
+
 #: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
 msgid "The file name template gives several files the same name"
 msgstr "파일 이름 템플릿이 여러 파일에 같은 이름을 지정합니다"
@@ -3032,7 +3068,7 @@ msgstr "미디어 파일이 손상되었거나 끝이 잘렸습니다"
 msgid "The media file is damaged or cut short, only part of it could be read"
 msgstr "미디어 파일이 손상되었거나 끝이 잘려 일부만 읽을 수 있었습니다"
 
-#: crates/sharpcut-app/ui/dialogs_project.slint
+#: crates/sharpcut-engine/src/messages.rs (MediaNotFound)
 msgid "The media file was not found"
 msgstr "미디어 파일을 찾을 수 없습니다"
 
@@ -3214,6 +3250,10 @@ msgstr "영상을 아직 여는 중입니다"
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
 msgstr "내보낼 구간이 없습니다"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaNoPermission)
+msgid "There is no permission to read the media file"
+msgstr "미디어 파일을 읽을 권한이 없습니다"
 
 #: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
 msgid "There is no video to edit"
@@ -3875,6 +3915,10 @@ msgstr "{}/{}개 선택"
 msgid "{} of {} to export"
 msgstr "{}/{}개 내보낼 예정"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "{} of {}: {}"
+msgstr "{}/{}: {}"
+
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "{}%"
 msgstr "{}%"
@@ -3882,6 +3926,9 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}, 원본 크기"
+
+#~ msgid "Playback reached the end"
+#~ msgstr "재생이 끝에 도달했습니다"
 
 #~ msgid "A segment already starts at this frame"
 #~ msgstr "이 프레임에서 이미 구간이 시작됩니다"

@@ -139,3 +139,37 @@ fn red_scheme_keeps_danger_and_accent_distinct() {
         );
     }
 }
+
+#[test]
+fn selected_segment_outline_stands_out_on_every_segment_colour() {
+    let t = parse_theme();
+    let src =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/theme.slint")).unwrap();
+    let (_, list) = src.split_once("return [").unwrap();
+    let colors: Vec<[u8; 3]> = list
+        .split_once(']')
+        .unwrap()
+        .0
+        .split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(hex)
+        .collect();
+    assert_eq!(colors.len(), 8);
+    for si in [0, 1] {
+        for idx in [0, 1] {
+            let pick = |n: &str| {
+                let c = &t[n][si];
+                if idx == 0 { c.0 } else { c.1 }
+            };
+            let (edge, lane) = (pick("segment-selected"), pick("lane-segments"));
+            assert!(ratio(edge, lane) >= 3.0, "scheme {si} mode {idx}: lane");
+            for c in &colors {
+                // The selected block's fill: the segment colour at half strength on the lane.
+                let fill = std::array::from_fn(|i| ((c[i] as u16 + lane[i] as u16) / 2) as u8);
+                let r = ratio(edge, fill);
+                assert!(r >= 3.0, "scheme {si} mode {idx}: {c:?} fill = {r:.2}");
+            }
+        }
+    }
+}

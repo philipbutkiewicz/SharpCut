@@ -150,6 +150,7 @@ impl Controller {
                     // The command line can carry a login in the address.
                     let Ok((url, inline)) = remote::parse_url(&path.to_string_lossy()) else {
                         self.reject(MessageKey::UrlUnsupported);
+                        self.emit(SessionEvent::Opening(false));
                         return None;
                     };
                     remote::approve(&url);

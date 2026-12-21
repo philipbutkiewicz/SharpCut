@@ -7,9 +7,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sharpcut_app::app::{AppDirs, AppHandle, run_smoke};
+use sharpcut_app::app::{AppDirs, AppHandle, run_export, run_smoke};
 use sharpcut_app::appearance;
 use sharpcut_app::bind;
+use sharpcut_app::cli;
 use sharpcut_app::events::forwarder;
 use sharpcut_app::gpu::{self, FramePresenter};
 use sharpcut_app::sink::SlintSink;
@@ -54,6 +55,8 @@ struct Args {
     no_audio: bool,
     quit_after: Option<Duration>,
     export_smoke: Option<PathBuf>,
+    export: Option<PathBuf>,
+    options: cli::Options,
 }
 
 fn parse_args() -> Args {
@@ -62,6 +65,8 @@ fn parse_args() -> Args {
         no_audio: false,
         quit_after: None,
         export_smoke: None,
+        export: None,
+        options: cli::Options::default(),
     };
     let mut it = std::env::args_os().skip(1);
     while let Some(a) = it.next() {
@@ -71,6 +76,13 @@ fn parse_args() -> Args {
                 std::process::exit(0);
             }
             Some("--no-audio") => args.no_audio = true,
+            Some("--export") => {
+                let Some(project) = it.next() else {
+                    eprintln!("--export needs a project file");
+                    std::process::exit(2);
+                };
+                args.export = Some(PathBuf::from(project));
+            }
             Some("--export-smoke") => {
                 let Some(dir) = it.next() else {
                     eprintln!("--export-smoke needs a folder");
@@ -83,6 +95,24 @@ fn parse_args() -> Args {
                     .next()
                     .and_then(|v| v.to_str().and_then(|s| s.parse::<f64>().ok()))
                     .map(Duration::from_secs_f64);
+            }
+            Some("--help") => {
+                print!("{}", cli::USAGE);
+                std::process::exit(0);
+            }
+            Some("--list-presets") => {
+                for name in cli::preset_names(&AppDirs::from_environment().config) {
+                    println!("{name}");
+                }
+                std::process::exit(0);
+            }
+            Some(flag) if flag.starts_with("--") => {
+                let mut next = || it.next().map(|v| v.to_string_lossy().into_owned());
+                match args.options.take(flag, &mut next) {
+                    Ok(true) => {}
+                    Ok(false) => usage_error(&format!("unknown option {flag}")),
+                    Err(error) => usage_error(&error),
+                }
             }
             _ => args.media = Some(PathBuf::from(a)),
         }
@@ -111,8 +141,71 @@ fn export_smoke(media: Option<PathBuf>, folder: PathBuf) -> ! {
     std::process::exit(code);
 }
 
+fn usage_error(error: &str) -> ! {
+    eprintln!("{error}\n\n{}", cli::USAGE);
+    std::process::exit(2);
+}
+
+/// The plain argument is the output folder.
+fn export(project: PathBuf, folder: Option<PathBuf>, mut options: cli::Options) -> ! {
+    if let Some(folder) = folder {
+        options.place = cli::Place::Folder(folder);
+    }
+    if let Err(error) = options.check() {
+        usage_error(&error);
+    }
+    let code = match run_export(AppDirs::from_environment(), &project, &options) {
+        Ok(e) => {
+            if e.result.success() {
+                for path in &e.outputs {
+                    println!("{}", path.display());
+                }
+            }
+            if let Some(error) = &e.result.error {
+                eprintln!("{error}");
+            }
+            if let Some(after) = &e.after {
+                println!("{after}");
+            }
+            println!(
+                "EXPORT_RESULT ok={} failed={}",
+                e.result.ok, e.result.failed
+            );
+            i32::from(!e.result.success())
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            println!("EXPORT_RESULT ok=0 failed=0");
+            1
+        }
+    };
+    std::process::exit(code);
+}
+
+/// A windowed program has no console of its own: print into the one it was started from.
+/// Output that is redirected stays where it was sent.
+#[cfg(windows)]
+fn use_parent_console() {
+    use windows::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+    const CLI: [&str; 4] = ["--export", "--help", "--list-presets", "--version"];
+    // SAFETY: only reads which handle the process was given.
+    let redirected =
+        unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }.is_ok_and(|h| !h.is_invalid() && !h.0.is_null());
+    if !redirected && std::env::args_os().any(|a| CLI.iter().any(|flag| a == *flag)) {
+        // SAFETY: takes no pointers; failing only means there is no console to print to.
+        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    use_parent_console();
     let args = parse_args();
+    if let Some(project) = args.export {
+        export(project, args.media, args.options);
+    }
     if let Some(folder) = args.export_smoke {
         export_smoke(args.media, folder);
     }

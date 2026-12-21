@@ -50,6 +50,10 @@ fn check(clip: &std::path::Path, ten_bit: bool) {
 }
 
 fn imported_patches(size: (usize, usize), ten_bit: bool) -> Vec<u8> {
+    imported(size, ten_bit, false)
+}
+
+fn imported(size: (usize, usize), ten_bit: bool, full: bool) -> Vec<u8> {
     let _gpu_lock = gpu_lock();
     let dir = tempfile::tempdir().unwrap();
     let enc = if ten_bit {
@@ -57,7 +61,7 @@ fn imported_patches(size: (usize, usize), ten_bit: bool) -> Vec<u8> {
     } else {
         ENC.patches_8
     };
-    let clip = patch_clip(dir.path(), size, ten_bit, enc);
+    let clip = patch_clip(dir.path(), size, ten_bit, full, enc);
     let gpu = open_gpu().unwrap();
     let importer = create_importer(&gpu).unwrap();
     let frames = hardware_frames(&clip);
@@ -182,7 +186,7 @@ fn zero_copy_matches_reference_10bit() {
 #[test]
 fn software_decode_yields_patch_colours_in_rgba() {
     let dir = tempfile::tempdir().unwrap();
-    let clip = patch_clip(dir.path(), (W, H), false, ENC.patches_8);
+    let clip = patch_clip(dir.path(), (W, H), false, false, ENC.patches_8);
     let (pictures, hardware) = decode_all(&clip, HwPreference::Off);
     assert!(!hardware);
     let VideoPicture::Rgba {
@@ -195,4 +199,15 @@ fn software_decode_yields_patch_colours_in_rgba() {
     };
     assert_eq!((*width, *height), (320, 240));
     assert_patches(data, (W, H));
+}
+
+#[test]
+#[cfg_attr(
+    not(any(target_os = "macos", windows)),
+    ignore = "needs a GPU with zero-copy video import, which this platform lacks"
+)]
+fn full_range_patches_keep_their_colours() {
+    for ten_bit in [false, true] {
+        assert_full_range_patches(&imported((W, H), ten_bit, true), (W, H));
+    }
 }

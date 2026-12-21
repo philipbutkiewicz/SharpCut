@@ -243,3 +243,18 @@ fn detection_queues_a_job_per_file_and_returns_markers() {
         assert_eq!((job, path), (id, r.media.clone()));
     }
 }
+
+#[test]
+fn inspecting_a_missing_file_says_it_was_not_found() {
+    let r = sharpcut_engine::tools::inspect::inspect(
+        1,
+        std::path::Path::new("/nonexistent/x.mp4"),
+        None,
+    );
+    assert!(matches!(
+        r,
+        Err(sharpcut_engine::tools::InspectError::Failed(
+            sharpcut_engine::MessageKey::MediaNotFound
+        ))
+    ));
+}

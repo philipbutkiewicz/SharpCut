@@ -1,5 +1,6 @@
 //! Reads the headers of a tool input.
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use sharpcut_media::export::StreamType;
@@ -49,7 +50,11 @@ pub fn inspect(
 
 fn read(id: u64, path: &Path) -> Result<InputInfo, MessageKey> {
     // Taken first: a file replaced while it is read must count as changed.
-    let identity = MediaIdentity::of(path).map_err(|_| MessageKey::MediaOpen)?;
+    let identity = MediaIdentity::of(path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => MessageKey::MediaNotFound,
+        ErrorKind::PermissionDenied => MessageKey::MediaNoPermission,
+        _ => MessageKey::MediaOpen,
+    })?;
     let media = probe(path)?;
     let streams = probe_streams(path)?;
     let main_video = media.video.as_ref().map(|v| v.index);

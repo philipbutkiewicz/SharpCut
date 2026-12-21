@@ -1,0 +1,120 @@
+import { Icons } from "icons.slint";
+import { Theme } from "theme.slint";
+import { Button } from "controls/button.slint";
+import { Checkbox } from "controls/checkbox.slint";
+import { DialogFrame } from "controls/dialog-frame.slint";
+import { Dropdown } from "controls/dropdown.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
+
+export global PrecacheState {
+    in property <bool> shown;
+    in property <string> folder;
+    in-out property <bool> subfolders;
+    // Index into 1, 2, 4, 8 files at once.
+    in-out property <int> parallel: 0;
+    in property <bool> running;
+    in property <bool> finished;
+    // Videos found, finished and failed. No total yet while the folder is being listed.
+    in property <int> total;
+    in property <int> done;
+    in property <int> failed;
+    in property <string> current;
+    // Earlier previews had to go to make room.
+    in property <bool> overflowed;
+
+    callback pick();
+    callback start();
+    callback close();
+}
+
+component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+}
+
+export component PrecacheDialog inherits Rectangle {
+    visible: PrecacheState.shown;
+
+    if PrecacheState.shown: DialogFrame {
+        title: @tr("Pre-cache media previews");
+        card-width: 480px;
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: PrecacheState.folder != "" && !PrecacheState.running;
+        accepted => {
+            PrecacheState.start();
+        }
+        cancelled => {
+            PrecacheState.close();
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Note {
+                text: PrecacheState.folder != "" ? PrecacheState.folder : @tr("Not set");
+                color: PrecacheState.folder != "" ? Theme.text-primary : Theme.text-secondary;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+
+            Button {
+                text: @tr("Choose folder…");
+                has-icon: true;
+                icon: Icons.folder-open;
+                enabled: !PrecacheState.running;
+                clicked => {
+                    PrecacheState.pick();
+                }
+            }
+        }
+
+        Checkbox {
+            text: @tr("Include subfolders");
+            enabled: !PrecacheState.running;
+            checked <=> PrecacheState.subfolders;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Note {
+                text: @tr("Files at once");
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Dropdown {
+                label: @tr("Files at once");
+                width: 80px;
+                model: ["1", "2", "4", "8"];
+                current-index <=> PrecacheState.parallel;
+                enabled: !PrecacheState.running;
+            }
+        }
+
+        if PrecacheState.running: ProgressStrip {
+            indeterminate: PrecacheState.total == 0;
+            value: PrecacheState.total == 0 ? 0 : PrecacheState.done / PrecacheState.total;
+        }
+        if PrecacheState.running && PrecacheState.total == 0: Note {
+            text: @tr("Looking for videos…");
+        }
+        if PrecacheState.running && PrecacheState.total > 0: Note {
+            text: @tr("{} of {}: {}", min(PrecacheState.done + 1, PrecacheState.total), PrecacheState.total, PrecacheState.current);
+            min-width: 0px;
+            overflow: elide;
+        }
+        if PrecacheState.finished: Note {
+            text: PrecacheState.total == 0 ? @tr("No videos found") : @tr("Cached {} of {} videos", PrecacheState.done - PrecacheState.failed, PrecacheState.total);
+        }
+        if PrecacheState.finished && PrecacheState.overflowed: Note {
+            text: @tr("Cache limit reached: the oldest previews were removed");
+            color: Theme.warning;
+            wrap: TextWrap.word-wrap;
+        }
+    }
+}

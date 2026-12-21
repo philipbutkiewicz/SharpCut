@@ -390,7 +390,7 @@ fn a_missing_file_is_an_error() {
         &mut |_| {},
         &|| false,
     );
-    assert_eq!(result, Err(MediaError::Open));
+    assert_eq!(result, Err(MediaError::NotFound));
 }
 
 #[test]

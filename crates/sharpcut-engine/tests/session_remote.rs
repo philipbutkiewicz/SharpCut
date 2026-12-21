@@ -684,3 +684,14 @@ fn an_export_of_a_downloaded_url_reads_the_copy() {
     );
     server.stall.store(false, Ordering::SeqCst);
 }
+
+#[test]
+fn an_address_refused_before_any_server_is_asked_ends_the_wait() {
+    let r = rig();
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec!["http://".into()]));
+    r.log.wait(m, rejection);
+    r.log.wait(m, |e| {
+        matches!(e, SessionEvent::Opening(false)).then_some(())
+    });
+}

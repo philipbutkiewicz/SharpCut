@@ -37,6 +37,7 @@ pub mod export_progress;
 mod menu;
 pub mod open_url;
 pub mod opening;
+pub mod precache;
 pub mod previews;
 mod project;
 pub use project::drop_files;
@@ -82,6 +83,7 @@ pub fn bind_all(win: &MainWindow, app: &AppHandle) {
     disposal::bind(win, app);
     training::bind(win);
     working_folder::bind(win, app);
+    precache::bind(win);
     watch_focus(win);
 }
 
@@ -106,6 +108,14 @@ pub fn watch_focus(win: &MainWindow) {
             },
         );
     });
+}
+
+/// Text that was built in one language and stays on screen is rebuilt in the new one.
+/// Toasts are left to expire.
+fn retranslate(win: &MainWindow) {
+    tools::retranslate_jobs();
+    project::refresh_title(win);
+    settings_export::retranslate(win);
 }
 
 /// UI thread only.

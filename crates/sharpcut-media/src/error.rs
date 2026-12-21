@@ -1,6 +1,10 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaError {
     Open,
+    NotFound,
+    Denied,
+    /// Not a media format, or too damaged to read as one.
+    Unrecognized,
     NoStreams,
     NoVideo,
     Seek,
@@ -29,6 +33,9 @@ impl std::fmt::Display for MediaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {
             MediaError::Open => "Open",
+            MediaError::NotFound => "NotFound",
+            MediaError::Denied => "Denied",
+            MediaError::Unrecognized => "Unrecognized",
             MediaError::NoStreams => "NoStreams",
             MediaError::NoVideo => "NoVideo",
             MediaError::Seek => "Seek",

@@ -1,5 +1,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use ffmpeg_next as ff;
 use slint::wgpu_30::wgpu;
@@ -28,6 +30,9 @@ use super::{Gpu, Importer};
 const SHARED_GENERIC_ALL: u32 = 0x1000_0000;
 /// A slot is reused only after its conversion finished; four covers the frames in flight with margin.
 const RING: usize = 4;
+/// Windows can hold the GPU queue for seconds while the window is dragged. Frames are then dropped,
+/// waiting once and only polling after that, so the video thread keeps up and audio does not run dry.
+const SLOT_WAIT: Duration = Duration::from_millis(250);
 
 /// The D3D11 device created on wgpu's adapter, so the decoder and the DX12 device share a GPU.
 /// The first one wins and lives for the process: decoders hold raw references to it.
@@ -136,13 +141,6 @@ pub fn create_importer(gpu: &Gpu) -> Result<Box<dyn Importer>, String> {
     )?))
 }
 
-fn reject_full_range(frame: &ff::frame::Video) -> Result<(), String> {
-    if frame.color_range() == ff::color::Range::JPEG {
-        return Err("full-range video is rejected: the shader only has video-range offsets".into());
-    }
-    Ok(())
-}
-
 struct Slot {
     d3d11: ID3D11Texture2D,
     tex: wgpu::Texture,
@@ -153,6 +151,7 @@ struct Ring {
     key: (u32, u32, DXGI_FORMAT),
     slots: Vec<Slot>,
     next: usize,
+    stuck: bool,
 }
 
 /// A ring slot is reused only after the conversion pass that read it has finished on the GPU.
@@ -165,6 +164,8 @@ struct D3d11Importer {
     fence_value: Mutex<u64>,
     pass: YuvPass,
     ring: Mutex<Option<Ring>>,
+    /// The last import failed because the GPU did not finish in time; any other error clears it.
+    busy: AtomicBool,
 }
 
 // SAFETY: open_d3d11_on enables multithread protection on the device, and this importer uses the context only under the ring mutex.
@@ -212,6 +213,7 @@ impl D3d11Importer {
             fence12,
             fence_value: Mutex::new(0),
             ring: Mutex::new(None),
+            busy: AtomicBool::new(false),
         })
     }
 
@@ -300,7 +302,12 @@ impl D3d11Importer {
 }
 
 impl Importer for D3d11Importer {
+    fn busy(&self) -> bool {
+        self.busy.load(Ordering::Relaxed)
+    }
+
     fn import(&self, frame: &ff::frame::Video) -> Result<wgpu::Texture, String> {
+        self.busy.store(false, Ordering::Relaxed);
         // SAFETY: for AV_PIX_FMT_D3D11, data[0] is an ID3D11Texture2D and data[1] its array slice.
         let (raw, slice) = unsafe {
             let f = &*frame.as_ptr();
@@ -318,43 +325,54 @@ impl Importer for D3d11Importer {
         if src_dev.as_raw() != self.d3d11.as_raw() {
             return Err("decoder is not on the shared D3D11 device".into());
         }
-        reject_full_range(frame)?;
+        let full = frame.color_range() == ff::color::Range::JPEG;
         let (w, h) = (frame.width(), frame.height());
         let ten_bit = match desc.Format {
             f if f == DXGI_FORMAT_NV12 => false,
             f if f == DXGI_FORMAT_P010 => true,
             other => return Err(format!("unsupported decoder format {}", other.0)),
         };
+        // NV12 and P010 textures and copy boxes must have even sides.
+        let (tw, th) = (w.next_multiple_of(2), h.next_multiple_of(2));
         let mut guard = self.ring.lock().unwrap();
-        let key = (w, h, desc.Format);
+        let key = (tw, th, desc.Format);
         if guard.as_ref().is_none_or(|r| r.key != key) {
             let slots = (0..RING)
-                .map(|_| self.make_slot(w, h, desc.Format))
+                .map(|_| self.make_slot(tw, th, desc.Format))
                 .collect::<Result<Vec<_>, _>>()?;
             *guard = Some(Ring {
                 key,
                 slots,
                 next: 0,
+                stuck: false,
             });
         }
         let ring = guard.as_mut().unwrap();
         let i = ring.next;
         ring.next = (i + 1) % RING;
         let slot = &mut ring.slots[i];
-        if let Some(prev) = slot.last_use.take() {
-            self.device
-                .poll(wgpu::PollType::Wait {
-                    submission_index: Some(prev),
-                    timeout: None,
-                })
-                .map_err(|e| e.to_string())?;
+        // Cleared only once the wait succeeds, so a timed out slot is not overwritten later.
+        if let Some(prev) = slot.last_use.clone() {
+            let wait = if ring.stuck {
+                Duration::ZERO
+            } else {
+                SLOT_WAIT
+            };
+            let done = self.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(prev),
+                timeout: Some(wait),
+            });
+            ring.stuck = matches!(done, Err(wgpu::PollError::Timeout));
+            self.busy.store(ring.stuck, Ordering::Relaxed);
+            done.map_err(|e| format!("wait for a free slot: {e}"))?;
+            slot.last_use = None;
         }
         let region = D3D11_BOX {
             left: 0,
             top: 0,
             front: 0,
-            right: w,
-            bottom: h,
+            right: tw,
+            bottom: th,
             back: 1,
         };
         // SAFETY: both textures live on this device and the box lies inside both.
@@ -400,9 +418,14 @@ impl Importer for D3d11Importer {
         };
         let yv = view(yf, wgpu::TextureAspect::Plane0);
         let cv = view(cf, wgpu::TextureAspect::Plane1);
-        let (out, submitted) =
-            self.pass
-                .convert(&yv, &cv, ten_bit, sharpcut_media::uses_bt709(h), (w, h));
+        let (out, submitted) = self.pass.convert(
+            &yv,
+            &cv,
+            ten_bit,
+            full,
+            sharpcut_media::uses_bt709(h),
+            (w, h),
+        );
         slot.last_use = Some(submitted);
         Ok(out)
     }
@@ -456,14 +479,5 @@ mod tests {
         create_importer(&gpu).unwrap();
         let b = shared_d3d11(&gpu).unwrap();
         assert_eq!(a.as_raw(), b.as_raw());
-    }
-
-    #[test]
-    fn full_range_video_is_rejected() {
-        let mut f = ff::frame::Video::empty();
-        f.set_color_range(ff::color::Range::JPEG);
-        assert!(reject_full_range(&f).is_err());
-        f.set_color_range(ff::color::Range::MPEG);
-        assert!(reject_full_range(&f).is_ok());
     }
 }

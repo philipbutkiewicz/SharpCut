@@ -16,6 +16,10 @@ use slint::ComponentHandle;
 use crate::MainWindow;
 use crate::app::AppHandle;
 
+pub(super) fn retranslate_jobs() {
+    jobs::retranslate();
+}
+
 pub fn bind_all_tools(win: &MainWindow, app: &AppHandle) {
     jobs::bind(win, app);
     chapters::bind(win, app);

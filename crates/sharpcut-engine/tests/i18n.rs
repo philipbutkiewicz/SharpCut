@@ -181,7 +181,7 @@ fn placeholders(s: &str) -> BTreeSet<String> {
 
 // Add a new variant to the match with the next index and bump VARIANT_COUNT;
 // the guard test then fails until all_keys() lists a sample for it.
-const VARIANT_COUNT: usize = 166;
+const VARIANT_COUNT: usize = 168;
 
 fn variant_index(k: &MessageKey) -> usize {
     use MessageKey::*;
@@ -231,7 +231,9 @@ fn variant_index(k: &MessageKey) -> usize {
         PlayerAudioDeviceLost => 39,
         PlayerOpenFailed => 40,
         PlayerNoVideo => 41,
-        PlayerEnded => 42,
+        MediaNotFound => 42,
+        MediaNoPermission => 166,
+        MediaUnrecognized => 167,
         PlayerBadPlaylist => 43,
         PlayerDecodeFailed => 44,
         SessionBusyOpening => 45,
@@ -364,6 +366,9 @@ fn all_keys() -> Vec<MessageKey> {
     let s = |t: &str| t.to_string();
     vec![
         MediaOpen,
+        MediaNotFound,
+        MediaNoPermission,
+        MediaUnrecognized,
         MediaNoStreams,
         MediaSeek,
         MediaDecode,
@@ -423,7 +428,6 @@ fn all_keys() -> Vec<MessageKey> {
         PlayerAudioDeviceLost,
         PlayerOpenFailed,
         PlayerNoVideo,
-        PlayerEnded,
         PlayerBadPlaylist,
         PlayerDecodeFailed,
         SessionBusyOpening,

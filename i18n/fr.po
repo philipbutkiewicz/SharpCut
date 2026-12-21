@@ -446,9 +446,18 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "Cache vidé"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cache limit reached: the oldest previews were removed"
+msgstr ""
+"Limite du cache atteinte : les aperçus les plus anciens ont été supprimés"
+
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Cache size limit"
 msgstr "Taille maximale du cache"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Cached {} of {} videos"
+msgstr "{} vidéos sur {} mises en cache"
 
 #: crates/sharpcut-app/ui/controls/dialog-card.slint
 msgid "Cancel"
@@ -1071,6 +1080,10 @@ msgstr "Fichier"
 msgid "Files"
 msgstr "Fichiers"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Files at once"
+msgstr "Fichiers à la fois"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "Remplir"
@@ -1297,7 +1310,7 @@ msgstr "Importer une spécification…"
 msgid "In the model's order, separated by commas."
 msgstr "Dans l’ordre du modèle, séparés par des virgules."
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgid "Include subfolders"
 msgstr "Inclure les sous-dossiers"
 
@@ -1489,6 +1502,10 @@ msgstr "Détecter"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Looking for audio devices…"
 msgstr "Recherche des périphériques audio…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Looking for videos…"
+msgstr "Recherche des vidéos…"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1785,6 +1802,10 @@ msgstr "Aucun fichier source supprimé"
 msgid "No video"
 msgstr "Aucune vidéo"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "No videos found"
+msgstr "Aucune vidéo trouvée"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionFolderNoVideos)
 msgid "No videos in this folder"
 msgstr "Aucune vidéo dans ce dossier"
@@ -1948,9 +1969,17 @@ msgstr[1] "Ouvrir {n} fichiers comme segments suivants"
 msgid "Opening file… {}%"
 msgstr "Ouverture du fichier… {} %"
 
+#: crates/sharpcut-app/ui/opening.slint
+msgid "Opening media…"
+msgstr "Ouverture du média…"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "Taille d'origine"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Other"
+msgstr "Autres"
 
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Other apps get no sound on this device."
@@ -2040,10 +2069,6 @@ msgstr "Lecture ou pause"
 msgid "Playback"
 msgstr "Lecture"
 
-#: crates/sharpcut-engine/src/messages.rs (PlayerEnded)
-msgid "Playback reached the end"
-msgstr "La lecture a atteint la fin"
-
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Playback speed"
 msgstr "Vitesse de lecture"
@@ -2051,6 +2076,14 @@ msgstr "Vitesse de lecture"
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Position and duration"
 msgstr "Position et durée"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Pre-cache Media Previews…"
+msgstr "Préparer les aperçus des médias…"
+
+#: crates/sharpcut-app/ui/precache.slint
+msgid "Pre-cache media previews"
+msgstr "Préparer les aperçus des médias"
 
 #: crates/sharpcut-app/ui/export_dialog.slint
 msgid "Preparing…"
@@ -2745,7 +2778,7 @@ msgstr "Écart type"
 msgid "Start"
 msgstr "Début"
 
-#: crates/sharpcut-app/ui/tools/batch.slint
+#: crates/sharpcut-app/ui/precache.slint
 msgctxt "action"
 msgid "Start"
 msgstr "Démarrer"
@@ -2984,6 +3017,10 @@ msgstr "Le fichier n'a pas cette piste audio"
 msgid "The file has no video stream"
 msgstr "Le fichier n'a pas de flux vidéo"
 
+#: crates/sharpcut-engine/src/messages.rs (MediaUnrecognized)
+msgid "The file is not a supported media file or is damaged"
+msgstr "Le fichier n'est pas un fichier multimédia pris en charge ou il est endommagé"
+
 #: crates/sharpcut-engine/src/messages.rs (TemplateDuplicateNames)
 msgid "The file name template gives several files the same name"
 msgstr "Le modèle de nom de fichier donne le même nom à plusieurs fichiers"
@@ -3059,7 +3096,7 @@ msgstr ""
 "Le fichier multimédia est endommagé ou tronqué, seule une partie a pu être "
 "lue"
 
-#: crates/sharpcut-app/ui/dialogs_project.slint
+#: crates/sharpcut-engine/src/messages.rs (MediaNotFound)
 msgid "The media file was not found"
 msgstr "Fichier multimédia introuvable"
 
@@ -3245,6 +3282,10 @@ msgstr "La vidéo est encore en cours d'ouverture"
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
 msgstr "Aucun segment à exporter"
+
+#: crates/sharpcut-engine/src/messages.rs (MediaNoPermission)
+msgid "There is no permission to read the media file"
+msgstr "Vous n'avez pas l'autorisation de lire le fichier multimédia"
 
 #: crates/sharpcut-engine/src/messages.rs (EditNoVideo)
 msgid "There is no video to edit"
@@ -3939,6 +3980,10 @@ msgstr "{} sur {} choisies"
 msgid "{} of {} to export"
 msgstr "{} sur {} à exporter"
 
+#: crates/sharpcut-app/ui/precache.slint
+msgid "{} of {}: {}"
+msgstr "{} sur {} : {}"
+
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "{}%"
 msgstr "{} %"
@@ -3946,6 +3991,9 @@ msgstr "{} %"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}, taille source"
+
+#~ msgid "Playback reached the end"
+#~ msgstr "La lecture a atteint la fin"
 
 #~ msgid "A segment already starts at this frame"
 #~ msgstr "Un segment commence déjà à cette image"

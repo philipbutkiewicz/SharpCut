@@ -59,6 +59,26 @@ fn open_device(kind: ffi::AVHWDeviceType) -> Result<Device, MediaError> {
     }
 }
 
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedDeviceError {
+    NullDevice,
+    OtherDeviceRegistered,
+}
+
+#[cfg(any(windows, test))]
+fn register_device(slot: &mut Option<usize>, device: usize) -> Result<(), SharedDeviceError> {
+    match *slot {
+        _ if device == 0 => Err(SharedDeviceError::NullDevice),
+        None => {
+            *slot = Some(device);
+            Ok(())
+        }
+        Some(current) if current == device => Ok(()),
+        Some(_) => Err(SharedDeviceError::OtherDeviceRegistered),
+    }
+}
+
 #[cfg(windows)]
 static SHARED_D3D11: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
 
@@ -73,17 +93,10 @@ static SHARED_D3D11: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(Non
 /// `device` must be a valid `ID3D11Device` that the caller keeps alive for the
 /// rest of the process. Each decoder takes its own reference with `AddRef`.
 #[cfg(windows)]
-pub unsafe fn set_shared_d3d11_device(device: *mut std::ffi::c_void) -> Result<(), MediaError> {
-    let mut slot = SHARED_D3D11.lock().unwrap();
-    match *slot {
-        _ if device.is_null() => Err(MediaError::Decode),
-        None => {
-            *slot = Some(device as usize);
-            Ok(())
-        }
-        Some(current) if current == device as usize => Ok(()),
-        Some(_) => Err(MediaError::Decode),
-    }
+pub unsafe fn set_shared_d3d11_device(
+    device: *mut std::ffi::c_void,
+) -> Result<(), SharedDeviceError> {
+    register_device(&mut SHARED_D3D11.lock().unwrap(), device as usize)
 }
 
 #[cfg(windows)]
@@ -261,5 +274,26 @@ mod platform {
         fn frame_format(&self) -> ff::format::Pixel {
             ff::format::Pixel::None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_device_errors_name_their_cause() {
+        let mut slot = None;
+        assert_eq!(
+            register_device(&mut slot, 0),
+            Err(SharedDeviceError::NullDevice)
+        );
+        assert_eq!(register_device(&mut slot, 1), Ok(()));
+        assert_eq!(register_device(&mut slot, 1), Ok(()));
+        assert_eq!(
+            register_device(&mut slot, 2),
+            Err(SharedDeviceError::OtherDeviceRegistered)
+        );
+        assert_eq!(slot, Some(1));
     }
 }

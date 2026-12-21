@@ -543,9 +543,9 @@ fn scan_packets_honours_cancel() {
 }
 
 #[test]
-fn scan_packets_missing_file_is_open_error() {
+fn scan_packets_missing_file_is_not_found() {
     let r = scan_packets(std::path::Path::new("/nonexistent/x.mp4"), &|| false);
-    assert_eq!(r.err(), Some(MediaError::Open));
+    assert_eq!(r.err(), Some(MediaError::NotFound));
 }
 
 #[test]

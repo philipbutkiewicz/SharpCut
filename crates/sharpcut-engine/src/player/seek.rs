@@ -25,6 +25,8 @@ pub(super) struct Goal {
     pub serial: u64,
     /// How far before the target the demuxer was sent, in microseconds.
     pub back: i64,
+    /// The video thread holds the frame at `target` already.
+    pub cached: bool,
 }
 
 /// Queues are cleared before the generation changes. The other order lets the
@@ -49,6 +51,16 @@ pub(super) enum StepPlan {
     To(Timestamp),
     /// No frame list yet: present the last frame before this time.
     Before(Timestamp),
+}
+
+/// Without a frame list the decoder stays inside one clip, so a step that leaves it has to be
+/// seen beforehand: from the frame at `at` of a clip spanning `start..end`, all in microseconds.
+pub(super) fn leaves_clip(at: i64, (start, end): (i64, i64), period: i64, forward: bool) -> bool {
+    if forward {
+        end > start && end - at <= period + period / 2
+    } else {
+        at - start <= period / 2
+    }
 }
 
 /// `at` is the frame on screen. Without a frame list, forward steps ask for
@@ -138,6 +150,17 @@ mod tests {
         assert_eq!(plan_step(Some(&l), t(0), false), StepPlan::Nothing);
         assert_eq!(plan_step(Some(&l), t(130), true), StepPlan::To(t(160)));
         assert_eq!(plan_step(Some(&l), t(130), false), StepPlan::To(t(120)));
+    }
+
+    #[test]
+    fn a_step_leaves_a_clip_only_from_its_first_and_last_frame() {
+        let clip = (6_000_000, 6_120_000);
+        let leaves = |at, forward| leaves_clip(at, clip, 40_000, forward);
+        assert!(leaves(6_080_000, true));
+        assert!(!leaves(6_040_000, true));
+        assert!(leaves(6_000_000, false));
+        assert!(!leaves(6_040_000, false));
+        assert!(!leaves_clip(0, (0, 0), 40_000, true), "unknown length");
     }
 
     #[test]

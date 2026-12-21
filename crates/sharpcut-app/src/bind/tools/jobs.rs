@@ -15,8 +15,8 @@ use crate::bind::tools::options::size_text;
 use crate::bind::{state, status};
 use crate::message_text::message_text;
 use crate::{
-    ChaptersState, JobRow, JobsState, MainWindow, MergeState, ModelsState, ObjectsState,
-    RemuxState, TranscodeState,
+    BatchState, ChaptersState, JobRow, JobsState, MainWindow, MergeState, ModelsState,
+    ObjectsState, PrecacheState, RemuxState, TranscodeState, WorkingFolderState,
 };
 
 #[derive(Default)]
@@ -27,6 +27,8 @@ struct View {
     retried: HashSet<i32>,
     /// Seen queued or running since the queue last drained.
     batch: HashSet<i32>,
+    /// The queue as last reported, to rebuild the rows in another language.
+    views: Vec<JobView>,
 }
 
 thread_local! {
@@ -107,8 +109,19 @@ fn close_question(win: &MainWindow) {
         || win.global::<TranscodeState>().get_shown()
         || win.global::<crate::DetectState>().get_shown()
         || win.global::<ObjectsState>().get_shown()
-        || win.global::<ModelsState>().get_shown();
+        || win.global::<ModelsState>().get_shown()
+        || win.global::<PrecacheState>().get_shown()
+        || win.global::<WorkingFolderState>().get_shown()
+        || win.global::<BatchState>().get_shown();
     state(win).set_tool_dialog_open(open);
+}
+
+pub fn retranslate() {
+    let (rows, new) = VIEW.with_borrow(|v| {
+        let new: Vec<JobRow> = v.views.iter().map(|j| v.row(j)).collect();
+        (v.rows.clone(), new)
+    });
+    merge(&rows, new);
 }
 
 fn update_row(id: i32, change: impl Fn(&mut JobRow)) {
@@ -127,6 +140,7 @@ pub fn on_event(win: &MainWindow, event: &ToolEvent) {
     };
     let (rows, new) = VIEW.with_borrow_mut(|v| {
         let new: Vec<JobRow> = views.iter().map(|j| v.row(j)).collect();
+        v.views = views.clone();
         v.outputs = views
             .iter()
             .filter_map(|j| Some((j.id.0 as i32, j.outputs.first()?.clone())))

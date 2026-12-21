@@ -30,7 +30,7 @@ pub struct YuvPass {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    uniforms: [wgpu::Buffer; 4],
+    uniforms: [wgpu::Buffer; 8],
 }
 
 impl YuvPass {
@@ -103,17 +103,19 @@ impl YuvPass {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        // Index is ten_bit * 2 + bt709. 8-bit video range, then 10-bit video range stored in the
-        // high bits of 16.
-        let ranges: [[f32; 5]; 2] = [
+        // Index is full * 4 + ten_bit * 2 + bt709. 10-bit samples are stored in the high bits of 16.
+        const TEN: f32 = 65535.0 / 64.0;
+        let ranges: [[f32; 5]; 4] = [
             [16.0, 219.0, 128.0, 224.0, 255.0],
-            [64.0, 876.0, 512.0, 896.0, 65535.0 / 64.0],
+            [64.0, 876.0, 512.0, 896.0, TEN],
+            [0.0, 255.0, 128.0, 255.0, 255.0],
+            [0.0, 1023.0, 512.0, 1023.0, TEN],
         ];
         let matrices: [[f32; 4]; 2] = [
             [1.402, 0.3441, 0.7141, 1.772],
             [1.5748, 0.1873, 0.4681, 1.8556],
         ];
-        let params: [[f32; 12]; 4] = std::array::from_fn(|i| {
+        let params: [[f32; 12]; 8] = std::array::from_fn(|i| {
             let (r, m) = (ranges[i / 2], matrices[i % 2]);
             [
                 r[0], r[1], r[2], r[3], r[4], m[0], m[1], m[2], m[3], 0.0, 0.0, 0.0,
@@ -149,6 +151,7 @@ impl YuvPass {
         yv: &wgpu::TextureView,
         cv: &wgpu::TextureView,
         ten_bit: bool,
+        full: bool,
         bt709: bool,
         (w, h): (u32, u32),
     ) -> (wgpu::Texture, wgpu::SubmissionIndex) {
@@ -186,7 +189,8 @@ impl YuvPass {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: self.uniforms[ten_bit as usize * 2 + bt709 as usize]
+                    resource: self.uniforms
+                        [full as usize * 4 + ten_bit as usize * 2 + bt709 as usize]
                         .as_entire_binding(),
                 },
             ],

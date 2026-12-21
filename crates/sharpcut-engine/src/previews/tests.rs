@@ -11,12 +11,7 @@ const S: i64 = 1_000_000;
 fn ctx(media: &Path, cache: &Path) -> Ctx {
     Ctx {
         shared: Arc::default(),
-        files: vec![Arc::new(FileData {
-            path: media.into(),
-            key: Mutex::default(),
-            thumbs: Mutex::default(),
-            wave: Mutex::default(),
-        })],
+        files: vec![FileData::new(media)],
         cache: Arc::new(PreviewCache::new(cache.into())),
         cancel: CancelToken::new(),
         config: PreviewConfig {
@@ -308,4 +303,68 @@ fn workers_part_ways_in_the_longest_stretch_and_a_single_one_reads_on() {
     assert_eq!(largest_run(&st, 0, true), None);
     st[3] = TODO;
     assert_eq!(largest_run(&st, 50, true), Some(3));
+}
+
+#[test]
+fn precaching_writes_what_an_open_reads_and_reports_a_file_it_cannot_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    let media = clip(dir.path(), 5, &[]);
+    assert!(precache(cache.clone(), &media, 1 << 30, &CancelToken::new()).is_some());
+    let mut made: Vec<String> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|e| {
+            e.unwrap()
+                .path()
+                .extension()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    made.sort();
+    assert_eq!(made, ["scpreview", "scwave"]);
+
+    let junk = dir.path().join("junk.mp4");
+    std::fs::write(&junk, b"not a video").unwrap();
+    assert!(precache(cache.clone(), &junk, 1 << 30, &CancelToken::new()).is_none());
+    let cancelled = CancelToken::new();
+    cancelled.cancel();
+    assert!(precache(cache, &media, 1 << 30, &cancelled).is_none());
+}
+
+#[test]
+fn a_full_cache_keeps_what_is_still_in_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    let open = clip(dir.path(), 5, &[]);
+    let service_dir = cache.clone();
+    let config = PreviewConfig {
+        thumbnails: true,
+        waveform: true,
+        cache_limit: 1 << 30,
+    };
+    let mut service = PreviewService::new(service_dir, config);
+    service.set_files(std::slice::from_ref(&open), None);
+    let began = Instant::now();
+    while service.workers() > 0 {
+        assert!(began.elapsed() < Duration::from_secs(60), "never finished");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let held: Vec<_> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(held.len(), 2);
+
+    let other = dir.path().join("other.mkv");
+    std::fs::copy(&open, &other).unwrap();
+    let made = precache(cache.clone(), &other, 1, &CancelToken::new()).expect("cached");
+    assert!(held.iter().all(|f| f.exists()), "the open project's");
+    let kinds: Vec<_> = made.iter().filter_map(|f| f.extension()).collect();
+    assert!(kinds.iter().any(|e| *e == "scwave"), "{made:?}");
+    assert!(kinds.iter().any(|e| *e == "scpreview"), "{made:?}");
+    trim(cache, 1);
+    assert!(made.iter().all(|f| !f.exists()));
+    assert!(held.iter().all(|f| f.exists()));
 }

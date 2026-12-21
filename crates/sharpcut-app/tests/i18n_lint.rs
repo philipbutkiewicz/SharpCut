@@ -513,6 +513,52 @@ fn every_language_has_a_catalog_file_and_nothing_else_is_in_the_folder() {
     assert_eq!(found, want);
 }
 
+fn catalog(lang: &str) -> Vec<Entry> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n");
+    entries(&std::fs::read_to_string(root.join(format!("{lang}.po"))).unwrap())
+}
+
+#[test]
+fn polish_writes_decimals_with_a_comma() {
+    let dotted: Vec<String> = catalog("pl")
+        .iter()
+        .flat_map(|e| &e.strs)
+        // The dot before milliseconds in a time is not a decimal mark.
+        .map(|s| s.replace("1:02.500", ""))
+        .filter(|s| {
+            s.as_bytes()
+                .windows(3)
+                .any(|w| w[0].is_ascii_digit() && w[1] == b'.' && w[2].is_ascii_digit())
+        })
+        .collect();
+    assert_eq!(dotted, Vec::<String>::new());
+}
+
+/// 動画 is the file or clip, 映像 the picture stream next to 音声. ビデオ stays in product names.
+#[test]
+fn japanese_uses_one_word_for_each_sense_of_video() {
+    let entries = catalog("ja");
+    let loose: Vec<&String> = entries
+        .iter()
+        .flat_map(|e| &e.strs)
+        .filter(|s| {
+            s.replace("DVD ビデオ", "")
+                .replace("空間ビデオ", "")
+                .contains("ビデオ")
+        })
+        .collect();
+    assert_eq!(loose, Vec::<&String>::new());
+    for (id, word) in [
+        ("Video", "映像"),
+        ("Hardware video decoding failed", "映像"),
+        ("The video could not be opened", "動画"),
+        ("There is no video to edit", "動画"),
+    ] {
+        let entry = entries.iter().find(|e| e.id == id).unwrap();
+        assert!(entry.strs[0].contains(word), "{id}: {}", entry.strs[0]);
+    }
+}
+
 /// The owner wants licences behind Help > Licenses and nowhere else.
 #[test]
 fn only_the_licenses_window_mentions_licences() {

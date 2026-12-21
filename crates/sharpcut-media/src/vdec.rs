@@ -39,6 +39,31 @@ pub enum VideoPicture {
     Hardware(HwFrame),
 }
 
+impl VideoPicture {
+    /// The same picture again. A hardware frame shares its surface, so no
+    /// further surface of the decoder's pool is pinned.
+    pub fn try_clone(&self) -> Option<VideoPicture> {
+        match self {
+            VideoPicture::Rgba {
+                width,
+                height,
+                data,
+            } => Some(VideoPicture::Rgba {
+                width: *width,
+                height: *height,
+                data: data.clone(),
+            }),
+            VideoPicture::Hardware(frame) => {
+                let mut out = ff::frame::Video::empty();
+                // SAFETY: both point to live frames and `out` is empty. The
+                // `Clone` of ffmpeg-next would copy pixels instead.
+                let r = unsafe { ff::ffi::av_frame_ref(out.as_mut_ptr(), frame.0.as_ptr()) };
+                (r >= 0).then(|| VideoPicture::Hardware(HwFrame(out)))
+            }
+        }
+    }
+}
+
 pub struct DecodedVideo {
     pub pts: Timestamp,
     pub picture: VideoPicture,

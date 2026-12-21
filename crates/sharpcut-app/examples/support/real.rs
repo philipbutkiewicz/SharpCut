@@ -69,6 +69,13 @@ fn scenario_segments(opts: &Options) -> (Vec<Seg>, f32, i32) {
             250.0,
             1,
         ),
+        "stacked" | "stacked8" => (
+            (0..if opts.scenario == "stacked8" { 8 } else { 5 })
+                .map(|i| seg("", 10.0 + i as f32 * 12.0, 150.0 + i as f32 * 12.0))
+                .collect(),
+            250.0,
+            1,
+        ),
         "narrow" => (
             vec![
                 seg("Intro", 0.0, 3.0),
@@ -183,7 +190,7 @@ pub fn populate_main(win: &MainWindow, opts: &Options) {
     s.set_timeline_ticks(model((0..100).map(|i| i as f32 * 0.0097).collect()));
     let one_clip = matches!(
         opts.scenario.as_str(),
-        "overlap" | "chain" | "unnamed" | "narrow"
+        "overlap" | "chain" | "unnamed" | "narrow" | "stacked" | "stacked8"
     );
     s.set_clip_marks(model(if one_clip {
         Vec::new()
@@ -596,7 +603,7 @@ pub fn open_dialog(win: &MainWindow, name: &str) {
     if name == "toasts" {
         use sharpcut_engine::MessageKey as K;
         let rows = [
-            (K::PlayerEnded, false, ""),
+            (K::PlayerHwFallback, false, ""),
             (K::EditNothingSelected, true, ""),
             (K::SessionAutosaveFailed, true, ""),
             (

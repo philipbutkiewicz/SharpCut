@@ -29,6 +29,24 @@ pub struct FolderListing {
     pub skipped: usize,
 }
 
+/// The videos of `dir`, and of the folders below it when `recursive`. Linked and hidden folders
+/// are not entered, and one that cannot be read is passed over.
+pub fn videos_under(dir: &Path, recursive: bool) -> io::Result<Vec<PathBuf>> {
+    let mut videos = list_videos(dir)?.videos;
+    if recursive {
+        let mut below: Vec<PathBuf> = fs::read_dir(dir)?
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !is_hidden(e))
+            .map(|e| e.path())
+            .collect();
+        below.sort();
+        for folder in below {
+            videos.extend(videos_under(&folder, true).unwrap_or_default());
+        }
+    }
+    Ok(videos)
+}
+
 /// The videos directly in `dir`, in natural name order. Subfolders, hidden files and project files are not counted as skipped.
 pub fn list_videos(dir: &Path) -> io::Result<FolderListing> {
     let mut out = FolderListing::default();
@@ -107,6 +125,31 @@ pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn videos_under_enters_subfolders_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "a.mp4",
+            "sub/b.mkv",
+            "sub/deeper/c.mov",
+            ".hidden/d.mp4",
+            "sub/e.txt",
+        ] {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        let names = |recursive| -> Vec<String> {
+            videos_under(dir.path(), recursive)
+                .unwrap()
+                .iter()
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(names(false), ["a.mp4"]);
+        assert_eq!(names(true), ["a.mp4", "b.mkv", "c.mov"]);
+    }
 
     fn names(l: &FolderListing) -> Vec<String> {
         l.videos

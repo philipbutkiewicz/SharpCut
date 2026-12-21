@@ -36,6 +36,8 @@ type Pictures = HashMap<usize, (Arc<Vec<u8>>, Image)>;
 
 struct Previews {
     service: PreviewService,
+    dir: PathBuf,
+    limit: u64,
     paths: Vec<PathBuf>,
     track: Option<usize>,
     thumbnails: bool,
@@ -77,7 +79,9 @@ pub fn start(win: &MainWindow, dir: PathBuf) {
     let defaults = config(&Settings::default());
     PREVIEWS.with(|p| {
         *p.borrow_mut() = Some(Previews {
-            service: PreviewService::new(dir, defaults),
+            service: PreviewService::new(dir.clone(), defaults),
+            dir,
+            limit: defaults.cache_limit,
             paths: Vec::new(),
             track: None,
             thumbnails: defaults.thumbnails,
@@ -185,6 +189,11 @@ pub(crate) fn sending(cmd: &UiCommand) {
     }
 }
 
+/// Where previews go and how much room they have; `None` when there are none.
+pub(super) fn cache() -> Option<(PathBuf, u64)> {
+    with(|p| (p.dir.clone(), p.limit))
+}
+
 pub(super) fn clear_cache() {
     with(|p| p.service.clear_cache());
 }
@@ -212,6 +221,7 @@ pub(super) fn on_event(win: &MainWindow, event: &SessionEvent) {
         SessionEvent::SettingsChanged(s) => {
             let c = config(s);
             with(|p| {
+                p.limit = c.cache_limit;
                 p.thumbnails = c.thumbnails;
                 p.waveform = c.waveform;
                 p.service.set_config(c);

@@ -228,6 +228,10 @@ pub enum SessionEvent {
     Detections(Vec<ClipDetections>),
     /// A server is being asked; `CancelOpenUrl` gives up.
     RemoteOpening(bool),
+    /// An open command is reading its files, which waits while a disk spins up. `false` comes only when no player open follows.
+    Opening(bool),
+    /// Files are still being scanned or wait to be appended to the project.
+    Appending(bool),
     /// The address has to be entered or confirmed; answered by `OpenUrl`.
     RemoteAddress(PathBuf),
     /// `failed` when a login was given and refused.
@@ -350,6 +354,7 @@ impl Session {
             settings_due: None,
             autosave_failed: false,
             opens_sent: 0,
+            appending: false,
             opens_seen: 0,
             player_open: false,
             indexing: false,
@@ -459,6 +464,8 @@ struct Controller {
     settings_due: Option<Instant>,
     autosave_failed: bool,
     opens_sent: u64,
+    /// What the last `Appending` event said.
+    appending: bool,
     opens_seen: u64,
     player_open: bool,
     /// The player is still reading a file that has no seek index.
@@ -742,6 +749,11 @@ impl Controller {
             let turn = std::panic::AssertUnwindSafe(|| self.turn(msg));
             if std::panic::catch_unwind(turn).is_err() {
                 self.reject(MessageKey::SessionInternalError);
+                self.emit(SessionEvent::Opening(false));
+            }
+            let appending = self.scanning || !self.queued_scans.is_empty();
+            if std::mem::replace(&mut self.appending, appending) != appending {
+                self.emit(SessionEvent::Appending(appending));
             }
         }
         if let Some(check) = self.batch_check.take() {
@@ -1286,6 +1298,24 @@ impl Controller {
     }
 
     fn run_command(&mut self, cmd: UiCommand) {
+        if !matches!(
+            cmd,
+            UiCommand::OpenMedia(_)
+                | UiCommand::AddMedia(_)
+                | UiCommand::OpenFolder { .. }
+                | UiCommand::OpenProject(_)
+        ) {
+            return self.dispatch(cmd);
+        }
+        let sent = self.opens_sent;
+        self.emit(SessionEvent::Opening(true));
+        self.dispatch(cmd);
+        if self.opens_sent == sent {
+            self.emit(SessionEvent::Opening(false));
+        }
+    }
+
+    fn dispatch(&mut self, cmd: UiCommand) {
         match cmd {
             UiCommand::OpenMedia(paths) => self.open_media(paths),
             UiCommand::AddMedia(paths) => self.add_media(paths),

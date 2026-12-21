@@ -5,6 +5,7 @@ const SMALL_WORDS: &[&str] = &[
 ];
 
 const ELLIPSIS: &[&str] = &[
+    "Pre-cache Media Previews",
     "Open Media",
     "Open Folder",
     "Open URL",
@@ -143,7 +144,7 @@ fn tools_menu_order() {
         .position(|t| t == "Tools")
         .expect("Tools menu");
     assert_eq!(
-        titles[at + 1..at + 14],
+        titles[at + 1..at + 16],
         [
             "Merge Files…",
             "Remux…",
@@ -157,6 +158,8 @@ fn tools_menu_order() {
             "Detect Objects…",
             "Models…",
             "Train Model…",
+            "Other",
+            "Pre-cache Media Previews…",
             "Jobs"
         ]
     );
@@ -186,7 +189,9 @@ fn tools_menu_sections_are_separated() {
                 "Machine Learning",
                 "Detect Objects…",
                 "Models…",
-                "Train Model…"
+                "Train Model…",
+                "Other",
+                "Pre-cache Media Previews…"
             ],
             vec!["Jobs"],
         ]

@@ -32,6 +32,7 @@ import { ViewsState } from "controls/mode-switch.slint";
 import { BoxOverlay } from "tools/boxes.slint";
 import { TrainingLayer, TrainingQuit, TrainingState } from "training/training.slint";
 import { WorkingFolderDialog, WorkingFolderState } from "working_folder.slint";
+import { PrecacheDialog, PrecacheState } from "precache.slint";
 
 export { AppState, SegmentRow, SegmentListRow, ShortcutRow, TemplateIssueRow, ExportOutputRow, ExportBlockerRow, ExportConsentRow, ExportStreamRow, ExportResultRow, ToastRow } from "state.slint";
 export { Theme } from "theme.slint";
@@ -53,9 +54,10 @@ export { GroupedRow } from "controls/grouped-dropdown.slint";
 export { DetectState, DetectRuleRow, MarkersState, MarkerRow, MarkerRect } from "detect.slint";
 export { TrainingState, TrainBox, TrainPart } from "training/training.slint";
 export { WorkingFolderState } from "working_folder.slint";
+export { PrecacheState } from "precache.slint";
 
 // What a menu can open. Choosing one closes the dialog that is up.
-export enum DialogId { none, merge, remux, transcode, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder }
+export enum DialogId { none, merge, remux, transcode, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder, precache }
 
 component VideoImage inherits Rectangle {
     property <bool> turned: AppState.video-rotation == 90 || AppState.video-rotation == 270;
@@ -188,6 +190,8 @@ export component MainWindow inherits Window {
             RemuxState.close();
         } else if (WorkingFolderState.shown) {
             WorkingFolderState.close();
+        } else if (PrecacheState.shown) {
+            PrecacheState.close();
         } else if (BatchState.shown) {
             BatchState.close();
         } else if (MergeState.shown) {
@@ -227,6 +231,9 @@ export component MainWindow inherits Window {
         }
         if (WorkingFolderState.shown) {
             return DialogId.working-folder;
+        }
+        if (PrecacheState.shown) {
+            return DialogId.precache;
         }
         return BatchState.shown ? DialogId.batch-export : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
     }
@@ -317,6 +324,8 @@ export component MainWindow inherits Window {
             AppState.set-start-at-time();
         } else if (id == DialogId.set-end) {
             AppState.set-end-at-time();
+        } else if (id == DialogId.precache) {
+            AppState.precache-previews();
         } else if (id == DialogId.working-folder) {
             AppState.working-folder();
         } else if (id == DialogId.go-to) {
@@ -923,6 +932,17 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+            Menu {
+                title: @tr("Other");
+                icon: MenuIcons.list;
+                MenuItem {
+                    title: @tr("Pre-cache Media Previews…");
+                    icon: MenuIcons.film;
+                    activated => {
+                        root.choose(DialogId.precache);
+                    }
+                }
+            }
             MenuSeparator { }
             MenuItem {
                 title: @tr("Jobs");
@@ -1248,6 +1268,12 @@ export component MainWindow inherits Window {
 
         OpenUrlDialog {
             visible: !(root.focus-fence && root.covered);
+            width: parent.width;
+            height: parent.height;
+        }
+
+        PrecacheDialog {
+            visible: PrecacheState.shown && !(root.focus-fence && root.covered);
             width: parent.width;
             height: parent.height;
         }

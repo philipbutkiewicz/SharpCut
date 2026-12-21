@@ -1,7 +1,8 @@
 mod support;
 
 use sharpcut_media::{
-    IncompleteSignal, Rational, Timestamp, probe, scan_keyframes, scan_keyframes_diagnostic,
+    IncompleteSignal, MediaError, Rational, Timestamp, probe, scan_keyframes,
+    scan_keyframes_diagnostic,
 };
 use support::{Sample, generate};
 
@@ -120,4 +121,35 @@ fn japanese_path_with_space_works() {
     let s = generate(Sample::JapanesePath);
     assert!(probe(&s.path).unwrap().video.is_some());
     assert_eq!(scan_keyframes(&s.path).unwrap().keyframes.len(), 10);
+}
+
+#[test]
+fn a_missing_file_is_told_apart() {
+    let r = probe(std::path::Path::new("/nonexistent/x.mp4"));
+    assert_eq!(r.err(), Some(MediaError::NotFound));
+}
+
+#[test]
+fn a_file_that_is_not_media_is_told_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, bytes) in [("text.mp4", &b"not a video"[..]), ("empty.mp4", &b""[..])] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(probe(&path).err(), Some(MediaError::Unrecognized), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_file_is_told_apart() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("locked.mp4");
+    std::fs::write(&path, b"x").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o0)).unwrap();
+    // Root reads it anyway.
+    if std::fs::File::open(&path).is_ok() {
+        return;
+    }
+    assert_eq!(probe(&path).err(), Some(MediaError::Denied));
 }

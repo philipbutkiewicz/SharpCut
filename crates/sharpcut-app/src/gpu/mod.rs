@@ -16,7 +16,7 @@ mod testing;
 mod tests;
 
 pub use native::{create_importer, open_gpu, open_gpu_on};
-pub use presenter::FramePresenter;
+pub use presenter::{FramePresenter, PresentError};
 
 pub struct Gpu {
     pub instance: wgpu::Instance,
@@ -31,6 +31,11 @@ pub trait Importer: Send + Sync {
     /// caller must bound how many it keeps alive (`FramePresenter` holds at most
     /// three plus one in Slint, below `sharpcut_media::hw::EXTRA_HW_FRAMES`).
     fn import(&self, frame: &ff::frame::Video) -> Result<wgpu::Texture, String>;
+
+    /// The last failure was the GPU not keeping up, so the same frame can work later.
+    fn busy(&self) -> bool {
+        false
+    }
 }
 
 /// The wgpu backend for a setting. The zero-copy importers exist for one backend per platform,

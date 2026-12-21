@@ -184,6 +184,13 @@ pub fn open(win: &MainWindow) {
     }
 }
 
+/// The template issues are on screen while the settings dialog applies a language.
+pub fn retranslate(win: &MainWindow) {
+    if CTX.with_borrow(|c| c.draft.is_some()) {
+        validate(win);
+    }
+}
+
 pub fn close() {
     CTX.with_borrow_mut(|c| c.draft = None);
 }

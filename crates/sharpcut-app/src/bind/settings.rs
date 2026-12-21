@@ -40,6 +40,8 @@ struct Ctx {
     generation: u64,
     language_applied: bool,
     running_renderer: Option<Renderer>,
+    appending: bool,
+    asking_server: bool,
 }
 
 thread_local! {
@@ -95,6 +97,11 @@ impl ReloadFlow {
             expected,
             confirmed: false,
         });
+    }
+
+    /// The reload was never sent, so a later open of the same clips is not its answer.
+    pub fn cancel(&mut self) {
+        self.pending = None;
     }
 
     pub fn observe(&mut self, what: Observed) -> Vec<UiCommand> {
@@ -347,20 +354,46 @@ fn edited() -> bool {
     edits().is_some_and(|next| with(|c| next != c.latest))
 }
 
+/// Reopening would ask about unsaved changes, or drop files still on their way in.
+fn may_reopen(win: &MainWindow) -> bool {
+    let s = win.global::<AppState>();
+    !s.get_opening_waiting()
+        && !s.get_opening()
+        && with(|c| {
+            !c.appending && !c.asking_server && !c.app.as_ref().is_some_and(AppHandle::unsaved)
+        })
+}
+
+pub(super) fn reload_dropped() {
+    with(|c| c.flow.cancel());
+}
+
 /// Sends nothing when the edits equal what the Session already has.
-fn apply() {
-    let Some(next) = edits() else { return };
-    with(|c| {
-        if let Some(app) = &c.app
-            && next != c.latest
-        {
-            let redetect = next.hardware_encode != c.latest.hardware_encode;
-            app.send(UiCommand::UpdateSettings(next));
-            if redetect {
-                app.send(UiCommand::Tools(ToolCommand::DetectEncoders));
-            }
+/// True when the open project was also reopened, which a new decoder setting needs.
+fn apply(may_reopen: bool) -> bool {
+    let Some(next) = edits() else { return false };
+    let redecode = with(|c| {
+        let app = c.app.as_ref().filter(|_| next != c.latest)?;
+        let redetect = next.hardware_encode != c.latest.hardware_encode;
+        let redecode = next.hardware_decode != c.latest.hardware_decode;
+        app.send(UiCommand::UpdateSettings(next));
+        if redetect {
+            app.send(UiCommand::Tools(ToolCommand::DetectEncoders));
         }
+        Some(redecode)
     });
+    redecode == Some(true) && may_reopen && reload()
+}
+
+fn reload() -> bool {
+    with(|c| {
+        let (Some(app), Some(cmd)) = (&c.app, c.reload.clone()) else {
+            return false;
+        };
+        c.flow.begin(c.clips.clone());
+        app.send(cmd);
+        true
+    })
 }
 
 fn close(win: &MainWindow) {
@@ -586,12 +619,17 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
     s.on_toggle_waveform(move || toggle(&w, |s| s.show_waveform ^= true));
     let w = win.as_weak();
     s.on_toggle_boxes(move || toggle(&w, |s| s.show_detection_boxes ^= true));
-    s.on_settings_apply(apply);
+    let w = win.as_weak();
+    s.on_settings_apply(move || {
+        if let Some(win) = w.upgrade() {
+            apply(may_reopen(&win));
+        }
+    });
     s.on_settings_edited(edited);
     let w = win.as_weak();
     s.on_settings_ok(move || {
         if let Some(win) = w.upgrade() {
-            apply();
+            apply(may_reopen(&win));
             close(&win);
         }
     });
@@ -607,14 +645,13 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
             test(&win);
         }
     });
+    let w = win.as_weak();
     s.on_settings_reload(move || {
-        apply();
-        with(|c| {
-            if let (Some(app), Some(cmd)) = (&c.app, c.reload.clone()) {
-                c.flow.begin(c.clips.clone());
-                app.send(cmd);
-            }
-        });
+        if let Some(win) = w.upgrade()
+            && !apply(may_reopen(&win))
+        {
+            reload();
+        }
     });
 }
 
@@ -625,6 +662,7 @@ fn apply_language(win: &MainWindow, settings: &Settings) {
         language::apply(next);
         with(|c| c.language_applied = true);
         refresh(win);
+        super::retranslate(win);
     }
     win.global::<AppState>()
         .set_ui_font_family(next.ui_font_family().into());
@@ -635,7 +673,13 @@ fn opens_rejected(key: &sharpcut_engine::MessageKey) -> bool {
     use sharpcut_engine::MessageKey as K;
     matches!(
         key,
-        K::PlayerOpenFailed | K::PlayerNoVideo | K::SessionProjectUnreadable
+        K::PlayerOpenFailed
+            | K::PlayerNoVideo
+            | K::SessionProjectUnreadable
+            | K::MediaOpen
+            | K::MediaNotFound
+            | K::MediaNoPermission
+            | K::MediaUnrecognized
     )
 }
 
@@ -665,6 +709,8 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             // Edits in the open dialog stay as they are; only the base they merge onto moved.
             return;
         }
+        SessionEvent::Appending(on) => return with(|c| c.appending = *on),
+        SessionEvent::RemoteOpening(on) => return with(|c| c.asking_server = *on),
         SessionEvent::ProjectState(info) => {
             let cmd = reload_command(info);
             win.global::<AppState>()
@@ -1071,6 +1117,128 @@ mod tests {
     }
 
     #[test]
+    fn a_new_decoder_setting_reopens_the_open_media_once() {
+        let f = fixture();
+        let sent: Arc<Mutex<Vec<UiCommand>>> = Arc::default();
+        let log = sent.clone();
+        f.app.set_tap(move |c| log.lock().unwrap().push(c.clone()));
+        on_event(
+            &f.win,
+            &SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: vec![media("/v/a.mp4")],
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        let reopens = || {
+            let sent = sent.lock().unwrap();
+            sent.iter()
+                .filter(|c| matches!(c, UiCommand::OpenMedia(_)))
+                .count()
+        };
+        let a = f.win.global::<AppState>();
+
+        open_dialog(&f);
+        a.invoke_settings_hardware_encode_toggled(false);
+        a.invoke_settings_ok();
+        assert_eq!(reopens(), 0, "encoding needs no reopen");
+
+        open_dialog(&f);
+        a.invoke_settings_hardware_toggled(false);
+        a.invoke_settings_reload();
+        assert_eq!(reopens(), 1);
+        f.app.shutdown();
+    }
+
+    fn with_one_clip(f: &Fixture) -> Arc<Mutex<Vec<UiCommand>>> {
+        let sent: Arc<Mutex<Vec<UiCommand>>> = Arc::default();
+        let log = sent.clone();
+        f.app.set_tap(move |c| log.lock().unwrap().push(c.clone()));
+        on_event(
+            &f.win,
+            &SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: vec![media("/v/a.mp4")],
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        sent
+    }
+
+    fn opened_again(sent: &Mutex<Vec<UiCommand>>) -> bool {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .any(|c| matches!(c, UiCommand::OpenMedia(_)))
+    }
+
+    fn switch_decoder_and_ok(f: &Fixture) {
+        open_dialog(f);
+        let a = f.win.global::<AppState>();
+        a.invoke_settings_hardware_toggled(!a.get_settings_hardware_decode());
+        a.invoke_settings_ok();
+    }
+
+    #[test]
+    fn ok_does_not_reopen_a_project_with_unsaved_changes() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        switch_decoder_and_ok(&f);
+        assert!(!opened_again(&sent));
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn ok_does_not_reopen_while_files_are_being_opened_or_appended() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        assert!(!opened_again(&sent), "appending");
+        on_event(&f.win, &SessionEvent::Appending(false));
+
+        on_event(&f.win, &SessionEvent::RemoteOpening(true));
+        switch_decoder_and_ok(&f);
+        assert!(!opened_again(&sent), "asking a server");
+        on_event(&f.win, &SessionEvent::RemoteOpening(false));
+
+        open_dialog(&f);
+        a.set_opening_waiting(true);
+        a.invoke_settings_hardware_toggled(!a.get_settings_hardware_decode());
+        a.invoke_settings_apply();
+        assert!(!opened_again(&sent), "opening");
+        a.set_opening_waiting(false);
+
+        switch_decoder_and_ok(&f);
+        assert!(opened_again(&sent));
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_cancelled_reload_leaves_nothing_pending() {
+        let f = fixture();
+        crate::bind::project::bind_project(&f.win, &f.app);
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        f.app.set_ask(|| {});
+        open_dialog(&f);
+        let a = f.win.global::<AppState>();
+        a.invoke_settings_reload();
+        assert!(with(|c| c.flow.pending.is_some()));
+        a.invoke_save_answer(0);
+        assert!(!opened_again(&sent));
+        assert!(with(|c| c.flow.pending.is_none()));
+        f.app.shutdown();
+    }
+
+    #[test]
     fn enter_confirms_and_sends_the_edit() {
         let f = fixture();
         open_dialog(&f);
@@ -1455,6 +1623,19 @@ mod tests {
         f.observe(project("/a.mp4"));
         f.observe(project("/other.mp4"));
         assert!(f.observe(Observed::Opened).is_empty());
+    }
+
+    #[test]
+    fn a_refused_reopen_of_the_media_ends_the_pending_reload() {
+        use sharpcut_engine::MessageKey as K;
+        for key in [
+            K::MediaOpen,
+            K::MediaNotFound,
+            K::MediaNoPermission,
+            K::MediaUnrecognized,
+        ] {
+            assert!(opens_rejected(&key), "{key:?}");
+        }
     }
 
     #[test]

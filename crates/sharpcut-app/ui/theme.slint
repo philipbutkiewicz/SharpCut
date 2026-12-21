@@ -61,6 +61,8 @@ export global Theme {
     // Shown only with no media open; video and letterbox stay on video-bg.
     out property <color> video-empty-bg: dark ? #000000 : #ffffff;
     out property <color> on-segment: #05070a;
+    // Neutral: an accent outline vanishes on the segment hues near it (red on orange).
+    out property <color> segment-selected: dark ? #ffffff : #05070a;
     out property <color> thumb: dark ? #f3f6fa : #ffffff;
     out property <color> thumb-edge: dark ? #00000066 : #b8bfcb;
     out property <color> tooltip-bg: dark ? #2d3440 : #20252e;

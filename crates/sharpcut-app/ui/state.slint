@@ -298,6 +298,7 @@ export global AppState {
     callback open-project();
     callback close-file();
     callback working-folder();
+    callback precache-previews();
     callback save-project();
     callback save-as();
     callback export();
@@ -409,6 +410,8 @@ export global AppState {
     // It does not block input.
     in-out property <bool> opening;
     in-out property <bool> opening-shown;
+    /// Waiting on the disk, before there is any progress to show.
+    in-out property <bool> opening-waiting;
     in property <int> opening-percent;
     in-out property <bool> opening-cancellable;
     callback opening-cancel();
@@ -424,7 +427,7 @@ export global AppState {
     // Segments a picked file is too short for; 0 hides the question.
     in property <int> relink-question;
     callback relink-answer(bool);
-    out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open;
+    out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open || opening-waiting;
     // Set when the open dialog holds something typed or picked that closing would lose.
     in-out property <bool> dialog-edited;
     in-out property <bool> discard-question;

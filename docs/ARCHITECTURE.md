@@ -173,5 +173,5 @@ A `JobSpec` may carry `After` (mode and the sources it consumes). `Queue::push_r
 Hardware frames become wgpu textures with no CPU copy, drawn by Slint's femtovg-wgpu renderer. Software decode uploads RGBA buffers through the same presenter.
 
 - **macOS:** VideoToolbox IOSurface frames wrapped as Metal textures (`gpu/hw_mac.rs`), YUV to RGBA in a wgpu pass (`gpu/yuv.rs`).
-- **Windows:** D3D11VA. One D3D11 device on the wgpu DX12 adapter (same LUID, multithread protection on) is registered with `set_shared_d3d11_device` before any decode. One GPU to GPU copy per frame. Full-range video is rejected on the hardware path.
-- **Frame lifetime:** a hardware frame pins a decoder surface until replaced. The presenter holds at most `MAX_HELD` = 3 (plus one in Slint), below the decoder pool `EXTRA_HW_FRAMES` = 32 (compile-time assert). When full it waits up to 2 s for a slot, then drops the frame.
+- **Windows:** D3D11VA. One D3D11 device on the wgpu DX12 adapter (same LUID, multithread protection on) is registered with `set_shared_d3d11_device` before any decode. One GPU to GPU copy per frame.
+- **Frame lifetime:** a hardware frame pins a decoder surface until replaced. The presenter holds at most `MAX_HELD` = 3 (plus one in Slint), below the decoder pool `EXTRA_HW_FRAMES` = 32 (compile-time assert). When full it waits up to 2 s for a slot, then refuses the frame: during playback it is dropped, but a seek, step or paused picture is offered again (`VideoSink::try_present`), for a few seconds at most.

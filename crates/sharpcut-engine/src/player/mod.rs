@@ -71,11 +71,21 @@ struct Screen {
     /// Seek generation and goal serial of the last frame presented.
     answered: (u64, u64),
     presenting: bool,
+    /// The frames either side of `pts`, when the video thread still holds them.
+    prev: Option<Timestamp>,
+    next: Option<Timestamp>,
 }
 
 /// `present` runs on the video thread and should return quickly.
 pub trait VideoSink: Send + Sync {
     fn present(&self, frame: PresentedFrame);
+
+    /// `present` for a sink that may be unable to take a frame just now: `Some` hands it back,
+    /// and a frame that has to be seen is offered again.
+    fn try_present(&self, frame: PresentedFrame) -> Option<PresentedFrame> {
+        self.present(frame);
+        None
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -683,7 +693,9 @@ impl Pipeline {
                 kind,
                 serial,
                 back,
+                cached: false,
             });
+            g.detached = false;
             g.hold = true;
             g.contiguous = kind != GoalKind::Scrub;
             self.clock.reset(target, g.epoch);
@@ -761,11 +773,28 @@ impl Pipeline {
             return;
         };
         let forward = pending > 0;
+        // Exact without the frame list: these are what the decoder put out.
+        if let Some(t) = if forward { screen.next } else { screen.prev } {
+            let left = pending - pending.signum();
+            if left != 0 {
+                *self.pending_steps() = left;
+            }
+            self.replay(snap.seek_gen, t);
+            if left == 0 {
+                *self.pending_steps() = 0;
+            }
+            return;
+        }
         let (index, _) = self.resolve(at);
         let list = self.frames_near(index, at);
         let list = list.as_deref().map(|l| l.as_slice());
         let mut taken = 1;
-        let plan = match seek::plan_step(list, at, forward) {
+        let planned = if list.is_none() && self.leaves_clip(index, at, forward) {
+            self.step_across(index, forward)
+        } else {
+            seek::plan_step(list, at, forward)
+        };
+        let plan = match planned {
             StepPlan::Nothing => self.step_across(index, forward),
             StepPlan::To(mut t) if list.is_some() => {
                 while taken < pending.unsigned_abs() {
@@ -810,6 +839,14 @@ impl Pipeline {
         }
     }
 
+    fn leaves_clip(&self, index: usize, at: Timestamp, forward: bool) -> bool {
+        self.clip(index).is_some_and(|c| {
+            let span = (c.offset.rescale(MICROS).pts, c.end().rescale(MICROS).pts);
+            let at = at.rescale(MICROS).pts;
+            seek::leaves_clip(at, span, video::period_of(&c), forward)
+        })
+    }
+
     /// The step left clip `index`: the first frame of the next clip, or the
     /// last frame of the previous one.
     fn step_across(&self, index: usize, forward: bool) -> StepPlan {
@@ -840,6 +877,26 @@ impl Pipeline {
             {
                 goal.target = target;
                 goal.serial += 1;
+                goal.cached = false;
+                self.clock.reset(target, g.epoch);
+            }
+        });
+    }
+
+    /// Asks the video thread for a frame it still holds: nothing is decoded.
+    fn replay(&self, generation: u64, target: Timestamp) {
+        self.ended.store(false, Ordering::Release);
+        self.gate.update(|g| {
+            if g.seek_gen == generation
+                && let Some(goal) = g.goal.as_mut()
+            {
+                goal.target = target;
+                goal.kind = GoalKind::Exact;
+                goal.serial += 1;
+                goal.cached = true;
+                g.detached = true;
+                // Before the frame is up, as after a seek: a `play` in between reads it.
+                self.clock.reset(target, g.epoch);
             }
         });
     }
@@ -854,7 +911,7 @@ impl Pipeline {
         let at_end = !snap.playing && self.clock.now() >= self.total();
         if self.ended.load(Ordering::Acquire) || at_end {
             self.seek_locked(Timestamp::new(0, MICROS), GoalKind::Exact);
-        } else if scrubbing {
+        } else if scrubbing || snap.detached {
             self.seek_locked(self.clock.now(), GoalKind::Exact);
         }
         self.gate.update(|g| {
@@ -883,6 +940,20 @@ impl Pipeline {
         {
             self.clock.reset(pts, snap.epoch);
         }
+    }
+
+    /// A frame refused during playback went up after the pause had settled on an older one.
+    fn clock_to_picture(&self, generation: u64, pts: Timestamp) {
+        let _guard = self.lock_seek();
+        let snap = self.gate.snapshot();
+        if snap.playing || snap.seek_gen != generation || self.clock.now() >= self.total() {
+            return;
+        }
+        self.clock.reset(pts, snap.epoch);
+        let _ = self.events.send(Event::Clock {
+            position: self.position(),
+            playing: false,
+        });
     }
 
     fn pause_clock(&self) {

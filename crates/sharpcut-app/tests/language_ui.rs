@@ -123,16 +123,25 @@ fn language_switches_at_runtime_and_the_dialog_sends_only_that_field() {
     assert!(has_label(&win, "Ustawienia"));
     assert!(!has_label(&win, "Settings"));
     assert_ne!(state.get_settings_system_default_text(), "System default");
-    let ended = MessageKey::PlayerEnded;
-    assert_eq!(message_text(&ended).as_str(), message_text_in("pl", &ended));
+    let sample = MessageKey::PlayerNoVideo;
+    assert_eq!(
+        message_text(&sample).as_str(),
+        message_text_in("pl", &sample)
+    );
 
     on_event(&win, &with_language(Some("ja")));
     assert_eq!(language(), Language::Ja);
     assert!(has_label(&win, "設定"));
     assert_translated(&win, "ja");
     assert!(!has_label(&win, "Ustawienia"));
-    assert_eq!(message_text(&ended).as_str(), message_text_in("ja", &ended));
-    assert_ne!(message_text_in("ja", &ended), message_text_in("en", &ended));
+    assert_eq!(
+        message_text(&sample).as_str(),
+        message_text_in("ja", &sample)
+    );
+    assert_ne!(
+        message_text_in("ja", &sample),
+        message_text_in("en", &sample)
+    );
 
     for (code, lang, settings) in [
         ("de", Language::De, "Einstellungen"),
@@ -146,8 +155,14 @@ fn language_switches_at_runtime_and_the_dialog_sends_only_that_field() {
         assert_eq!(language(), lang, "{code}");
         assert!(has_label(&win, settings), "{code}");
         assert!(!has_label(&win, "Settings"), "{code}");
-        assert_eq!(message_text(&ended).as_str(), message_text_in(code, &ended));
-        assert_ne!(message_text_in(code, &ended), message_text_in("en", &ended));
+        assert_eq!(
+            message_text(&sample).as_str(),
+            message_text_in(code, &sample)
+        );
+        assert_ne!(
+            message_text_in(code, &sample),
+            message_text_in("en", &sample)
+        );
     }
 
     on_event(&win, &with_language(Some("en")));

@@ -34,6 +34,9 @@ pub(super) struct GateState {
     /// The video decoder continues from the goal frame with no gap, so a
     /// forward step needs no new generation.
     pub contiguous: bool,
+    /// A step was answered from the history, so the demuxer and the audio are
+    /// not at the playhead: playing has to seek first.
+    pub detached: bool,
     version: u64,
 }
 
@@ -62,6 +65,7 @@ impl Gate {
                 goal: None,
                 hold: false,
                 contiguous: false,
+                detached: false,
                 version: 0,
             }),
             cv: Condvar::new(),

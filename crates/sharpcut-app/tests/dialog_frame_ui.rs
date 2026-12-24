@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use sharpcut_app::{
     AppState, ChaptersState, DetectState, DisposalState, JobsState, MainWindow, MergeState,
-    TranscodeState, WorkingFolderState,
+    TranscodeState, TransformState, WorkingFolderState,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
@@ -68,6 +68,7 @@ fn window() -> MainWindow {
     win.global::<DetectState>().set_can_start(true);
     win.global::<MergeState>().set_can_start(true);
     win.global::<TranscodeState>().set_ready(true);
+    win.global::<TransformState>().set_can_start(true);
     win.global::<ChaptersState>().set_ready(true);
     win.global::<WorkingFolderState>().set_can_apply(true);
     win
@@ -333,6 +334,25 @@ fn dialogs() -> Vec<Dialog> {
             watch: |w, h| {
                 hook!(w, TranscodeState, on_close, cancel, h);
                 hook!(w, TranscodeState, on_start, accept, h);
+            },
+            enter: Enter::Accept,
+            esc: true,
+            typed: None,
+        },
+        Dialog {
+            name: "rotate",
+            open: |w| {
+                w.global::<TransformState>().set_shown(true);
+                tools(w, true);
+            },
+            is_open: |w| w.global::<TransformState>().get_shown(),
+            reset: |w| {
+                w.global::<TransformState>().set_shown(false);
+                tools(w, false);
+            },
+            watch: |w, h| {
+                hook!(w, TransformState, on_close, cancel, h);
+                hook!(w, TransformState, on_start, accept, h);
             },
             enter: Enter::Accept,
             esc: true,

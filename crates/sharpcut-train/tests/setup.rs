@@ -82,6 +82,22 @@ fn the_plan_lists_every_part_with_sizes_and_licences() {
     assert!(cuda > 2_000_000_000);
 }
 
+/// Received bytes and folder size of real installs.
+#[test]
+fn the_linux_plan_matches_what_was_measured() {
+    for (torch, download, disk) in [
+        (Torch::Cpu, 374_000_000, 1_345_000_000),
+        (Torch::Cuda, 3_180_000_000, 5_980_000_000),
+    ] {
+        let parts = plan(Platform::LinuxX64, torch, false);
+        let near = |sum: u64, real: u64| sum.abs_diff(real) < real / 20;
+        let sum: u64 = parts.iter().map(|p| p.download).sum();
+        assert!(near(sum, download), "{torch:?} download {sum}");
+        let sum: u64 = parts.iter().map(|p| p.disk).sum();
+        assert!(near(sum, disk), "{torch:?} disk {sum}");
+    }
+}
+
 #[test]
 fn torch_build_follows_the_platform() {
     assert_eq!(Torch::pick(Platform::MacArm64, true), Torch::Default);
@@ -152,4 +168,11 @@ fn torch_needs_macos_14() {
         Platform::for_host("windows", "x86_64", None),
         Platform::WindowsX64
     );
+}
+
+#[test]
+fn linux_is_supported_on_x64_only() {
+    let on = |arch| Platform::for_host("linux", arch, None);
+    assert_eq!(on("x86_64"), Platform::LinuxX64);
+    assert_eq!(on("aarch64"), Platform::Unsupported);
 }

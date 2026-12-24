@@ -31,8 +31,8 @@ struct Bin {
 }
 
 impl Trasher for Bin {
-    fn available(&self, _: &Path) -> bool {
-        true
+    fn available(&self, _: &Path) -> Option<bool> {
+        Some(true)
     }
 
     fn trash(&self, path: &Path) -> io::Result<()> {

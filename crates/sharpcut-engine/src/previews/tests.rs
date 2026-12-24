@@ -184,18 +184,22 @@ fn a_temporary_file_is_one_the_cache_can_evict() {
     });
 }
 
-fn varying_clip(dir: &Path, seconds: u32, container: &str) -> PathBuf {
+/// With `noise`, AAC leaves some bands for the decoder to fill at random, and what it fills in
+/// depends on where it began: only a file without them has one right set of peaks.
+fn varying_clip(dir: &Path, seconds: u32, container: &str, noise: bool) -> PathBuf {
+    let sound = format!("aevalsrc=0.9*sin(2*PI*(200+t*7)*t)*abs(sin(t/3.7)):s=44100:d={seconds}");
+    clip_with_sound(dir, seconds, container, &sound, noise)
+}
+
+fn clip_with_sound(dir: &Path, seconds: u32, container: &str, sound: &str, noise: bool) -> PathBuf {
     let path = dir.join(format!("v.{container}"));
     let status = Command::new(ffmpeg_bin())
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(["-f", "lavfi", "-i"])
         .arg(format!("testsrc2=size=320x180:rate=10:duration={seconds}"))
-        .args(["-f", "lavfi", "-i"])
-        .arg(format!(
-            "aevalsrc=0.9*sin(2*PI*(200+t*7)*t)*abs(sin(t/3.7)):s=44100:d={seconds}"
-        ))
+        .args(["-f", "lavfi", "-i", sound])
         .args(["-c:v", "libx264", "-preset", "ultrafast", "-g", "20"])
-        .args(["-c:a", "aac"])
+        .args(["-c:a", "aac", "-aac_pns", if noise { "1" } else { "0" }])
         .arg(&path)
         .status()
         .unwrap();
@@ -228,7 +232,17 @@ fn sequential_peaks(path: &Path, cache: &Path) -> Vec<Option<(i8, i8)>> {
 }
 
 fn block_peaks(path: &Path, cache: &Path, workers: usize) -> Vec<Option<(i8, i8)>> {
+    block_peaks_from(path, cache, workers, 0)
+}
+
+fn block_peaks_from(
+    path: &Path,
+    cache: &Path,
+    workers: usize,
+    playhead_us: i64,
+) -> Vec<Option<(i8, i8)>> {
     let ctx = ctx(path, cache);
+    lock(&ctx.shared.focus).playhead = (0, playhead_us);
     ctx.shared.max_workers.store(workers, Ordering::Relaxed);
     let opened = open_file(&ctx, &ctx.files[0]).unwrap();
     let mut pass = wave::Pass::new(&ctx, 0, &opened).unwrap();
@@ -266,11 +280,24 @@ fn assert_same(a: &[Option<(i8, i8)>], b: &[Option<(i8, i8)>], exact: bool) {
     }
 }
 
+/// Bins that differ by more than coding and rounding explain.
+fn far_off(a: &[Option<(i8, i8)>], b: &[Option<(i8, i8)>]) -> usize {
+    // The length of a clip differs a little between codecs.
+    assert!(a.len().abs_diff(b.len()) <= 3);
+    a.iter()
+        .zip(b)
+        .filter(|(a, b)| {
+            let (a, b) = (a.unwrap(), b.unwrap());
+            a.0.abs_diff(b.0) > 40 || a.1.abs_diff(b.1) > 40
+        })
+        .count()
+}
+
 #[test]
 fn blocks_make_the_peaks_of_one_sequential_read() {
     for container in ["mp4", "mkv"] {
         let dir = tempfile::tempdir().unwrap();
-        let path = varying_clip(dir.path(), 95, container);
+        let path = varying_clip(dir.path(), 95, container, false);
         let reference = sequential_peaks(&path, &dir.path().join("c1"));
         assert!(reference.iter().all(Option::is_some));
         let exact = container == "mp4";
@@ -284,6 +311,315 @@ fn blocks_make_the_peaks_of_one_sequential_read() {
             &block_peaks(&path, &dir.path().join("c3"), 4),
             exact,
         );
+    }
+}
+
+/// One worker takes the blocks from the playhead on, then wraps: each start is another order.
+#[test]
+fn peaks_do_not_depend_on_the_order_of_the_blocks() {
+    for noise in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 95, "mp4", noise);
+        let sequential = sequential_peaks(&path, &dir.path().join("c"));
+        let first = block_peaks(&path, &dir.path().join("first"), 1);
+        if !noise {
+            assert_same(&sequential, &first, true);
+        }
+        for block in 1..10 {
+            let cache = dir.path().join(format!("b{block}"));
+            let peaks = block_peaks_from(&path, &cache, 1, block * 10 * S);
+            assert!(peaks == first, "noise {noise}, from block {block}");
+        }
+        for workers in [2, 4, 8] {
+            let peaks = block_peaks(&path, &dir.path().join(format!("w{workers}")), workers);
+            assert!(peaks == first, "noise {noise}, {workers} workers");
+        }
+        for (i, (a, b)) in sequential.iter().zip(&first).enumerate() {
+            let (a, b) = (a.unwrap(), b.unwrap());
+            assert!(
+                (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1,
+                "{i}: {a:?} {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_loud_start_is_not_silent() {
+    for container in ["mp4", "mkv"] {
+        let dir = tempfile::tempdir().unwrap();
+        let sound = "sine=frequency=440:sample_rate=44100:duration=12,volume=6";
+        let path = clip_with_sound(dir.path(), 12, container, sound, false);
+        let reference = sequential_peaks(&path, &dir.path().join("c1"));
+        assert!(reference[0].unwrap().1 > 60, "{:?}", reference[0]);
+        // From 11 s on, the start is read last.
+        for (workers, playhead) in [(1, 0), (1, 11 * S), (4, 0)] {
+            let cache = dir.path().join(format!("w{workers}-{playhead}"));
+            let peaks = block_peaks_from(&path, &cache, workers, playhead);
+            assert_eq!(
+                reference[..3],
+                peaks[..3],
+                "{container}, {workers}, {playhead}"
+            );
+        }
+    }
+}
+
+/// Such files were decoded to nothing once, and their peaks saved as silence.
+#[test]
+fn silence_saved_for_sound_without_a_channel_layout_is_not_reused() {
+    // The index of the short ones does not reach their end: they are read through in one pass.
+    for (seconds, codec, by_blocks) in [
+        (30, "pcm_s16le", true),
+        (5, "pcm_s16le", false),
+        (30, "adpcm_ms", true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = clip(dir.path(), seconds, &["-c:a", codec]);
+        let ctx = ctx(&path, &dir.path().join("cache"));
+        let opened = open_file(&ctx, &ctx.files[0]).unwrap();
+        assert_eq!(opened.seekable, by_blocks);
+        let bins = (opened.duration_us / 10_000) as usize;
+        let mut old = Waveform::new(44_100, 100, bins);
+        (0..bins).for_each(|b| old.add(b, Peak { min: 0, max: 0 }));
+        std::fs::create_dir_all(ctx.cache.root()).unwrap();
+        let name = format!("{}-a0.scwave", opened.key);
+        old.write(&ctx.cache.root().join(name)).unwrap();
+        thumbs::run(&ctx);
+        wave::run(&ctx);
+        assert!(lock(&ctx.files[0].wave).finished, "{seconds} {codec}");
+        let loud = peaks_of(&ctx).iter().flatten().filter(|p| p.1 > 8).count();
+        assert!(loud + 10 > bins, "{seconds} {codec}: {loud} of {bins}");
+    }
+}
+
+/// Against the same sound uncompressed: a time error of a decoder is in the sequential peaks too.
+#[test]
+fn peaks_are_where_the_sound_is_in_every_codec() {
+    // On and off in the middle of a bin, so that Matroska's rounding to a millisecond is no error.
+    let sound = "aevalsrc=0.8*sin(2*PI*440*t)*lt(mod(t+0.005\\,0.5)\\,0.25):s=48000:d=35";
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("sound.wav");
+    let picture = "testsrc2=size=160x90:rate=10:duration=35";
+    let make = |args: &[&str], out: &Path| {
+        let status = Command::new(ffmpeg_bin())
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(args)
+            .arg(out)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    };
+    make(&["-f", "lavfi", "-i", sound], &wav);
+    let with = |codec: &str, container: &str| {
+        let path = dir.path().join(format!("{codec}.{container}"));
+        make(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                picture,
+                "-i",
+                wav.to_str().unwrap(),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-g",
+                "20",
+                "-b:a",
+                "192k",
+                "-c:a",
+                codec,
+            ],
+            &path,
+        );
+        path
+    };
+    let pcm = with("pcm_s16le", "mov");
+    let truth = sequential_peaks(&pcm, &dir.path().join("truth"));
+    let mut wrong = Vec::new();
+    for codec in ["libmp3lame", "libopus", "ac3", "aac"] {
+        for container in ["mp4", "mkv"] {
+            let path = with(codec, container);
+            for workers in [0, 1, 4] {
+                let cache = dir.path().join(format!("{codec}-{container}-{workers}"));
+                let peaks = match workers {
+                    0 => sequential_peaks(&path, &cache),
+                    n => block_peaks(&path, &cache, n),
+                };
+                wrong.push((codec, container, workers, far_off(&truth, &peaks)));
+            }
+        }
+    }
+    assert!(wrong.iter().all(|w| w.3 == 0), "{wrong:?}");
+}
+
+/// The start is read last here. The pass keeps to the file it opened, whatever its path holds.
+#[cfg(unix)]
+#[test]
+fn a_file_replaced_during_the_pass_is_read_to_the_end() {
+    for (container, replaced) in [("mp4", true), ("mkv", true), ("mkv", false), ("ts", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 45, container, false);
+        let reference = sequential_peaks(&path, &dir.path().join("c1"));
+        let other = tempfile::tempdir().unwrap();
+        let silence = "anullsrc=r=44100:cl=mono,atrim=duration=45";
+        let other = clip_with_sound(other.path(), 45, container, silence, false);
+        let ctx = ctx(&path, &dir.path().join("c2"));
+        ctx.shared.max_workers.store(1, Ordering::Relaxed);
+        // Slow until the file is gone.
+        ctx.shared.playing.store(true, Ordering::Relaxed);
+        lock(&ctx.shared.focus).playhead = (0, 20 * S);
+        std::thread::scope(|scope| {
+            let ctx = &ctx;
+            let worker = scope.spawn(move || {
+                let opened = open_file(ctx, &ctx.files[0]).unwrap();
+                let mut pass = wave::Pass::new(ctx, 0, &opened).unwrap();
+                wave::by_blocks(ctx, &mut pass);
+            });
+            let began = Instant::now();
+            let started = || {
+                let begun = lock(&ctx.files[0].wave).peaks.is_some();
+                begun && peaks_of(ctx).iter().any(Option::is_some)
+            };
+            while !started() {
+                assert!(began.elapsed() < Duration::from_secs(60), "no peaks");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert!(peaks_of(ctx)[0].is_none(), "the start was read already");
+            std::fs::rename(&path, dir.path().join("moved")).unwrap();
+            if replaced {
+                std::fs::copy(&other, &path).unwrap();
+            }
+            ctx.shared.playing.store(false, Ordering::Relaxed);
+            worker.join().unwrap();
+        });
+        let case = (container, replaced);
+        assert!(lock(&ctx.files[0].wave).finished, "{case:?}");
+        let peaks = peaks_of(&ctx);
+        if container == "mp4" {
+            assert_same(&reference, &peaks, true);
+        }
+        assert_eq!(far_off(&reference, &peaks), 0, "{case:?}");
+    }
+}
+
+#[test]
+fn the_start_is_not_opened_twice() {
+    for container in ["mp4", "mkv", "ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 25, container, false);
+        OPENS.set(0);
+        // One worker reads on this thread.
+        block_peaks(&path, &dir.path().join("c"), 1);
+        assert_eq!(OPENS.get(), 1, "{container}");
+    }
+}
+
+/// Runs `make` and holds up its save; `meanwhile` runs once the peaks are complete.
+/// Returns whether they are finished in the end, and the files saved.
+fn with_the_save_held(
+    make: impl FnOnce(&Ctx, &Path, &mut wave::Pass) + Send,
+    meanwhile: impl FnOnce(&Ctx),
+) -> (bool, usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = clip(dir.path(), 5, &[]);
+    let cache = dir.path().join("cache");
+    let ctx = ctx(&path, &cache);
+    let (made, is_made) = std::sync::mpsc::channel();
+    let (go, may_go) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let (ctx, path) = (&ctx, &path);
+        let worker = scope.spawn(move || {
+            let opened = open_file(ctx, &ctx.files[0]).unwrap();
+            let mut pass = wave::Pass::new(ctx, 0, &opened).unwrap();
+            made.send(()).unwrap();
+            may_go.recv().unwrap();
+            make(ctx, path, &mut pass);
+        });
+        is_made.recv().unwrap();
+        // A save takes the key first.
+        let saving = lock(&ctx.files[0].key);
+        go.send(()).unwrap();
+        let began = Instant::now();
+        while peaks_of(ctx).contains(&None) {
+            assert!(began.elapsed() < Duration::from_secs(60), "no peaks");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        meanwhile(ctx);
+        drop(saving);
+        worker.join().unwrap();
+    });
+    let finished = lock(&ctx.files[0].wave).finished;
+    (finished, cache.read_dir().unwrap().count())
+}
+
+fn in_one_pass(ctx: &Ctx, path: &Path, pass: &mut wave::Pass) {
+    let mut demuxer = Demuxer::open(path, None).unwrap();
+    while let Ok(Some(packet)) = demuxer.read() {
+        pass.packet(ctx, packet);
+    }
+    pass.finish(ctx);
+}
+
+#[test]
+fn peaks_are_finished_only_once_saved() {
+    let unfinished = |ctx: &Ctx| {
+        assert!(!lock(&ctx.files[0].wave).finished, "finished, not saved");
+    };
+    let blocks = with_the_save_held(|ctx, _, pass| wave::by_blocks(ctx, pass), unfinished);
+    assert_eq!(blocks, (true, 1));
+    assert_eq!(with_the_save_held(in_one_pass, unfinished), (true, 1));
+}
+
+/// To another track and back during the save: the peaks are a new job's by then.
+#[test]
+fn a_cancelled_pass_does_not_finish_the_peaks_of_the_next() {
+    let switch = |ctx: &Ctx| {
+        ctx.cancel.cancel();
+        let mut w = lock(&ctx.files[0].wave);
+        let len = w.peaks.as_ref().unwrap().len();
+        w.peaks = Some(Waveform::new(44_100, 100, len));
+    };
+    let (blocks, _) = with_the_save_held(|ctx, _, pass| wave::by_blocks(ctx, pass), switch);
+    let (one_pass, _) = with_the_save_held(in_one_pass, switch);
+    assert_eq!((blocks, one_pass), (false, false));
+}
+
+/// A recording in progress, or a copy: its size and time change under the pass.
+#[test]
+fn a_file_still_being_written_gets_its_peaks() {
+    use std::io::Write;
+    let void: &[u8] = &[0xec, 0x84, 0, 0, 0, 0];
+    let free: &[u8] = b"\0\0\0\x08free";
+    let null_packet = [&[0x47, 0x1f, 0xff, 0x10][..], &[0xff; 184]].concat();
+    for (container, more) in [("mkv", void), ("mp4", free), ("ts", &null_packet)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 45, container, false);
+        let reference = sequential_peaks(&path, &dir.path().join("c"));
+        // From 20 s on, the start is read last.
+        for (workers, playhead) in [(1, 0), (1, 20 * S), (4, 20 * S)] {
+            let case = (container, workers, playhead);
+            let ctx = ctx(&path, &dir.path().join(format!("{workers}-{playhead}")));
+            ctx.shared.max_workers.store(workers, Ordering::Relaxed);
+            lock(&ctx.shared.focus).playhead = (0, playhead);
+            let opened = open_file(&ctx, &ctx.files[0]).unwrap();
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .unwrap();
+            file.write_all(more).unwrap();
+            drop(file);
+            let mut pass = wave::Pass::new(&ctx, 0, &opened).unwrap();
+            wave::by_blocks(&ctx, &mut pass);
+            let peaks = peaks_of(&ctx);
+            let missing = peaks.iter().filter(|p| p.is_none()).count();
+            assert_eq!(missing, 0, "{case:?}: of {}", peaks.len());
+            assert!(lock(&ctx.files[0].wave).finished, "{case:?}");
+            assert_eq!(far_off(&reference, &peaks), 0, "{case:?}");
+        }
     }
 }
 
@@ -367,4 +703,56 @@ fn a_full_cache_keeps_what_is_still_in_use() {
     trim(cache, 1);
     assert!(made.iter().all(|f| !f.exists()));
     assert!(held.iter().all(|f| f.exists()));
+}
+
+/// The project's service evicts while a pre-cache job lets go of its file and trims.
+#[test]
+fn a_file_let_go_during_another_eviction_does_not_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = PreviewCache::new(dir.path().into());
+    let done = AtomicBool::new(false);
+    let left = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                evict_unused(&cache, 1 << 30);
+            }
+        });
+        let stays = |i: &u32| {
+            let file = FileData::new(Path::new("video"));
+            *lock(&file.key) = format!("job{i}");
+            let made = dir.path().join(format!("job{i}.scpreview"));
+            std::fs::write(&made, [0u8; 64]).unwrap();
+            drop(file);
+            trim(dir.path().into(), 1);
+            made.exists()
+        };
+        let left = (0..300).filter(stays).count();
+        done.store(true, Ordering::Relaxed);
+        left
+    });
+    assert_eq!(left, 0, "of 300");
+}
+
+/// Thumbnails and waveform of a file evict as each is done, often together.
+#[test]
+fn two_evictions_at_once_remove_no_more_than_one() {
+    let mut short = 0;
+    for _ in 0..200 {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..20 {
+            std::fs::write(dir.path().join(format!("{i}.scpreview")), [0u8; 100]).unwrap();
+        }
+        let cache = PreviewCache::new(dir.path().into());
+        let together = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    together.wait();
+                    evict_unused(&cache, 1000);
+                });
+            }
+        });
+        short += usize::from(cache.size() < 1000);
+    }
+    assert_eq!(short, 0, "of 200 removed too much");
 }

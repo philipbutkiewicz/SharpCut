@@ -8,6 +8,17 @@ pub fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
     GPU_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// True on a Linux machine whose GPU cannot decode and draw the same frames, such as a container.
+pub fn skip(name: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    if let Some(reason) = super::native::no_zero_copy() {
+        eprintln!("SKIPPED {name}: {reason}");
+        return true;
+    }
+    let _ = name;
+    false
+}
+
 fn run_ffmpeg(input: &[&str], codec_args: &[&str], out: &std::path::Path) {
     let ok = std::process::Command::new(sharpcut_testmedia::ffmpeg_bin())
         .args(["-v", "error", "-y"])
@@ -21,16 +32,19 @@ fn run_ffmpeg(input: &[&str], codec_args: &[&str], out: &std::path::Path) {
 }
 
 pub fn make_clip(dir: &std::path::Path, name: &str, codec_args: &[&str]) -> std::path::PathBuf {
+    make_clip_of(dir, name, "320x240", codec_args)
+}
+
+pub fn make_clip_of(
+    dir: &std::path::Path,
+    name: &str,
+    size: &str,
+    codec_args: &[&str],
+) -> std::path::PathBuf {
     let path = dir.join(name);
+    let source = format!("testsrc2=size={size}:rate=30");
     run_ffmpeg(
-        &[
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=320x240:rate=30",
-            "-t",
-            "1",
-        ],
+        &["-f", "lavfi", "-i", &source, "-t", "1"],
         codec_args,
         &path,
     );
@@ -44,9 +58,10 @@ pub fn read_back(
     w: u32,
     h: u32,
 ) -> Vec<u8> {
+    let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: (w * h * 4) as u64,
+        size: (row * h) as u64,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -57,7 +72,7 @@ pub fn read_back(
             buffer: &buf,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(w * 4),
+                bytes_per_row: Some(row),
                 rows_per_image: Some(h),
             },
         },
@@ -70,7 +85,9 @@ pub fn read_back(
     queue.submit([enc.finish()]);
     buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    buf.slice(..).get_mapped_range().unwrap().to_vec()
+    let mapped = buf.slice(..).get_mapped_range().unwrap();
+    let rows = mapped.chunks(row as usize);
+    rows.flat_map(|r| &r[..(w * 4) as usize]).copied().collect()
 }
 
 pub fn reference_rgba(f: &ff::frame::Video, ten_bit: bool) -> Vec<u8> {

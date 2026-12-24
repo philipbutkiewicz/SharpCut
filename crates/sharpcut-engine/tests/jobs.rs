@@ -440,7 +440,9 @@ fn a_paused_job_stands_still_until_resumed() {
     assert_eq!(r.next_started(), "a");
     r.queue.pause(a);
     assert_eq!(r.state(a), JobState::Paused);
-    std::thread::sleep(Duration::from_millis(50));
+    // The job may already be waiting for a command: it takes this one, then stands still.
+    let (answer, _answers) = channel();
+    ta.send(Cmd::Protects(PathBuf::new(), answer)).unwrap();
     ta.send(done()).unwrap();
     assert!(r.msgs.recv_timeout(Duration::from_millis(200)).is_err());
     assert_eq!(r.state(b), JobState::Queued);

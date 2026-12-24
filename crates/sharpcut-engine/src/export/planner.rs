@@ -9,7 +9,7 @@ use sharpcut_media::export::splice::{join_block, open_gop_join};
 use sharpcut_media::export::streams::DisplayParams;
 use sharpcut_media::export::streams::SourceStream;
 use sharpcut_media::export::{Container, CutMode, StreamType, UnsupportedReason, VideoMethod};
-use sharpcut_media::transcode::{AudioTarget, RateControl};
+use sharpcut_media::transcode::{AudioTarget, RateControl, VideoTarget};
 use sharpcut_media::{CodecParameters, Timestamp};
 
 use super::location::{check_destination, resolve_dir};
@@ -100,6 +100,11 @@ pub fn merge_compat(a: &StreamParams, b: &StreamParams, clip: &str) -> Vec<Messa
             format!("{}x{}", a.width, a.height),
             format!("{}x{}", b.width, b.height),
         );
+        let crop = |v: &VideoParams| {
+            let c = v.display.crop;
+            format!("crop {}:{}:{}:{}", c.left, c.right, c.top, c.bottom)
+        };
+        differ(v, a.display.crop == b.display.crop, crop(a), crop(b));
         differ(
             v,
             a.pix_fmt == b.pix_fmt,
@@ -178,6 +183,20 @@ pub fn merge_compat(a: &StreamParams, b: &StreamParams, clip: &str) -> Vec<Messa
         .collect();
     if streams_differ {
         out.push(MessageKey::ExportMergeStreams { clip: clip() });
+    }
+    out
+}
+
+/// What a copy of this video into `container` loses, as warnings. A crop inside the video stream is
+/// not in `display`, and stays.
+pub(crate) fn copy_losses(container: Container, video: &VideoParams) -> Vec<MessageKey> {
+    let label = || String::from(container.label());
+    let mut out = Vec::new();
+    if container.loses_crop() && video.display.crop != Default::default() {
+        out.push(MessageKey::ExportCropShows { container: label() });
+    }
+    if container.loses_rotation() && video.display.is_turned() {
+        out.push(MessageKey::ExportRotationLost { container: label() });
     }
     out
 }
@@ -618,6 +637,8 @@ fn input_info(req: &ExportRequest, clip: &ClipInput) -> InputInfo {
 struct Encoding {
     /// With the encoder that will be used and an even size.
     options: TranscodeOptions,
+    /// None if no encoder will do, which blocks.
+    target: Option<VideoTarget>,
     inputs: Vec<(ClipId, InputInfo)>,
     lost: Vec<StreamKey>,
 }
@@ -644,7 +665,7 @@ fn plan_encoding(
         clips.iter().map(|c| (c.id, input_info(req, c))).collect();
     let mut lost = Vec::new();
     for (id, input) in &inputs {
-        let mut checked = transcode::check(input, &options, &env, threads);
+        let mut checked = transcode::check(input, &options, &env, threads, None);
         for issue in std::mem::take(&mut checked.issues) {
             if issue.blocks {
                 block(out, BlockerKind::StreamUnsupported, issue.message);
@@ -663,14 +684,17 @@ fn plan_encoding(
             }
         }
     }
+    let mut target = None;
     if let Some((_, input)) = inputs.first()
         && let Ok((video, _)) = resolve(&options, input, inp.encoders, threads)
     {
         options.size = video.size;
-        options.encoder = Some(video.encoder);
+        options.encoder = Some(video.encoder.clone());
+        target = Some(video);
     }
     Some(Encoding {
         options,
+        target,
         inputs,
         lost,
     })
@@ -723,14 +747,23 @@ fn check_join(encoding: &mut Encoding, out: &mut ExportPlan) {
     let mut extra = Vec::new();
     for (id, input) in rest {
         let clip = || input.name.clone();
+        let target = encoding.target.as_ref();
+        if target.is_some_and(|t| transcode::loses_beside(input, first, t)) {
+            warn(out, MessageKey::ToolSecondViewLost { name: clip() });
+        }
         if let (Some(a), Some(b)) = (&first.params.video, &input.params.video) {
             let rate = |(n, d): (i64, i64), (on, od): (i64, i64)| {
                 n as i128 * od as i128 != on as i128 * d as i128
             };
+            // Decoding applies each clip's own crop.
+            let display = |v: &VideoParams| DisplayParams {
+                crop: Default::default(),
+                ..v.display.clone()
+            };
             let differs = (a.width, a.height) != (b.width, b.height)
                 || a.pix_fmt != b.pix_fmt
                 || rate(a.frame_rate, b.frame_rate)
-                || a.display != b.display
+                || display(a) != display(b)
                 || a.hdr != b.hdr;
             if differs {
                 warn(out, MessageKey::ExportJoinMatched { clip: clip() });
@@ -1150,6 +1183,11 @@ fn plan_with(req: &ExportRequest, inp: &PlanInputs) -> ExportPlan {
         let hdr = clip.params.video.as_ref().is_some_and(|v| v.hdr);
         if hdr && req.container.is_ts() {
             warn(&mut out, MessageKey::ExportHdrNotice);
+        }
+        if let (Some(video), None) = (&clip.params.video, &req.reencode) {
+            for loss in copy_losses(req.container, video) {
+                warn(&mut out, loss);
+            }
         }
     }
     let mut encoding = plan_encoding(req, inp, &clips, &mut out);

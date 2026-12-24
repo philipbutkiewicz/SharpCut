@@ -594,10 +594,167 @@ fn inputs(win: &MainWindow) {
     ]));
 }
 
+/// Upside down or a quarter to the right.
+fn turned(image: &slint::Image, half: bool) -> slint::Image {
+    let from = image.to_rgba8().unwrap();
+    let (w, h) = (from.width() as usize, from.height() as usize);
+    let (tw, th) = if half { (w, h) } else { (h, w) };
+    let mut to = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(tw as u32, th as u32);
+    for (i, p) in to.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i % tw, i / tw);
+        let at = if half {
+            w * h - 1 - i
+        } else {
+            (h - 1 - x) * w + y
+        };
+        *p = from.as_slice()[at];
+    }
+    slint::Image::from_rgba8(to)
+}
+
+/// Rotate, Crop and Resize; false if `name` is none of their states.
+fn transform(win: &MainWindow, name: &str) -> bool {
+    use sharpcut_app::{InputsState, TransformState};
+    let t = win.global::<TransformState>();
+    let kind = match name.split('-').next() {
+        Some("rotate") => 0,
+        Some("crop") => 1,
+        Some("resize") => 2,
+        _ => return false,
+    };
+    inputs(win);
+    let i = win.global::<InputsState>();
+    i.set_selectable(true);
+    i.set_selected(1);
+    let all = "intro.mp4, wedding-ceremony-camera-two-final.mkv, outro.mov";
+    let template = ["rotated", "cropped", "resized"][kind as usize];
+    t.set_kind(kind);
+    t.set_template(format!("${{FILENAME}}-{template}${{EXT}}").into());
+    t.set_template_default(t.get_template());
+    t.set_first_output(format!("intro-{template}.mp4").into());
+    t.set_last_output(format!("outro-{template}.mov").into());
+    t.set_picture(scene(1280, 720));
+    t.set_has_picture(true);
+    t.set_shown_width(1920);
+    t.set_shown_height(1080);
+    let result = |w, h| {
+        t.set_result_width(w);
+        t.set_result_height(h);
+    };
+    let cut = |side: [i32; 4]| {
+        t.set_cut_left(side[0]);
+        t.set_cut_right(side[1]);
+        t.set_cut_top(side[2]);
+        t.set_cut_bottom(side[3]);
+        t.set_left_text(side[0].to_string().into());
+        t.set_right_text(side[1].to_string().into());
+        t.set_top_text(side[2].to_string().into());
+        t.set_bottom_text(side[3].to_string().into());
+        result(1920 - side[0] - side[1], 1080 - side[2] - side[3]);
+    };
+    t.set_can_start(true);
+    match name {
+        "rotate" => {
+            t.set_picture(turned(&scene(1280, 720), false));
+            result(1080, 1920);
+        }
+        "rotate-half" => {
+            t.set_picture(turned(&scene(1280, 720), true));
+            t.set_turn(1);
+            result(1920, 1080);
+        }
+        "rotate-reencode" => {
+            t.set_picture(turned(&scene(1280, 720), false));
+            t.set_method(1);
+            t.set_reencoded_names(all.into());
+            result(1080, 1920);
+        }
+        "rotate-never" => {
+            t.set_picture(turned(&scene(1280, 720), false));
+            t.set_lossless_possible(false);
+            t.set_reencoded_names(all.into());
+            result(1080, 1920);
+        }
+        "crop" => {
+            cut([0; 4]);
+            t.set_hides_edges(true);
+            t.set_can_start(false);
+        }
+        "crop-mixed" => {
+            cut([240, 380, 120, 60]);
+            t.set_hides_edges(true);
+            t.set_reencoded_names("outro.mov".into());
+        }
+        "crop-right-bottom" => {
+            cut([420, 420, 0, 0]);
+            t.set_shape(4);
+            t.set_lossless_possible(false);
+            t.set_right_bottom_possible(true);
+            t.set_reencoded_names(all.into());
+            t.set_reencoded_more(12);
+        }
+        "crop-tall" => {
+            t.set_picture(scene(720, 1280));
+            t.set_shown_width(1080);
+            t.set_shown_height(1920);
+            cut([0, 0, 420, 420]);
+            result(1080, 1080);
+            t.set_shape(4);
+            t.set_hides_edges(true);
+        }
+        "crop-unread" => {
+            cut([0; 4]);
+            t.set_has_picture(false);
+            t.set_unreadable(true);
+        }
+        "crop-invalid" => {
+            cut([100, 0, 0, 0]);
+            t.set_left_text("4000".into());
+            t.set_bad_side(0);
+        }
+        "resize" => {
+            result(1280, 720);
+            t.set_size(3);
+            t.set_reencoded_names(all.into());
+        }
+        "resize-custom" => {
+            result(1000, 1000);
+            t.set_size(6);
+            t.set_aspect_lock(false);
+            t.set_width_text("1000".into());
+            t.set_height_text("1000".into());
+            t.set_reencoded_names(all.into());
+        }
+        "resize-percent" => {
+            result(960, 540);
+            t.set_size(5);
+            t.set_reencoded_names(all.into());
+        }
+        _ => return false,
+    }
+    t.set_reencodes(!t.get_reencoded_names().is_empty());
+    t.set_quality_counts(t.get_reencodes());
+    t.set_shown_method(if t.get_lossless_possible() {
+        t.get_method()
+    } else {
+        1
+    });
+    t.set_codec_blocks(true);
+    t.set_shown(true);
+    win.global::<AppState>().set_tool_dialog_open(true);
+    true
+}
+
 pub fn open_dialog(win: &MainWindow, name: &str) {
     let s = win.global::<AppState>();
     s.set_app_version(env!("CARGO_PKG_VERSION").into());
-    if tool(win, name) {
+    if tool(win, name) || transform(win, name) {
+        return;
+    }
+    if name == "recovery" {
+        s.set_recovery_name("holiday-2024".into());
+        s.set_recovery_time("2024-07-14 18:05".into());
+        s.set_recovery_question(true);
         return;
     }
     if name == "toasts" {

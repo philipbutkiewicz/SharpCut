@@ -63,6 +63,7 @@ fn keep_code(keep: &Keep) -> i32 {
         Keep::NotAFile => 7,
         Keep::Unlistable => 8,
         Keep::Changed => 9,
+        Keep::Damaged => 10,
     }
 }
 
@@ -222,8 +223,11 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
         VIEW.with_borrow_mut(|v| v.items.push_back(Item::Ask(c.clone())));
     } else if let Some(report) = report_of(event) {
         if plain(&report) {
-            let s = win.global::<DisposalState>();
-            let text = s.invoke_summary(report.kind, report.count, report.name.into());
+            let (kind, count, name) = (report.kind, report.count, report.name);
+            let text = move |win: &MainWindow| {
+                win.global::<DisposalState>()
+                    .invoke_summary(kind, count, name.as_str().into())
+            };
             return super::status::toast(win, text, false);
         }
         VIEW.with_borrow_mut(|v| v.items.push_back(Item::Report(report)));

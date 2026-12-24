@@ -4,7 +4,9 @@ use std::sync::Once;
 use ff::media::Type;
 use ffmpeg_next as ff;
 
+use crate::crop::ContainerCrop;
 use crate::error::MediaError;
+use crate::extent::Seen;
 use crate::remote;
 use crate::time::{Rational, Timestamp};
 
@@ -31,10 +33,19 @@ pub(crate) fn pix_fmt_name(format: i32) -> String {
         .into_owned()
 }
 
+/// Not for a palette, which says so whether or not it has a transparent colour.
+pub(crate) fn has_alpha(format: ff::format::Pixel) -> bool {
+    let flag = u64::from(ff::ffi::AV_PIX_FMT_FLAG_ALPHA as u32);
+    // SAFETY: descriptors are static.
+    format != ff::format::Pixel::PAL8
+        && (format.descriptor()).is_some_and(|d| unsafe { (*d.as_ptr()).flags } & flag != 0)
+}
+
 #[derive(Clone, Debug)]
 pub struct VideoStreamInfo {
     pub index: usize,
     pub codec: String,
+    /// As shown, without `crop`, but before `rotation`.
     pub width: u32,
     pub height: u32,
     pub time_base: Rational,
@@ -43,6 +54,7 @@ pub struct VideoStreamInfo {
     pub duration: Option<Timestamp>,
     /// Clockwise degrees from the display matrix: 0, 90, 180 or 270.
     pub rotation: u16,
+    pub crop: ContainerCrop,
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +127,22 @@ pub(crate) struct Input {
     // Dropped before the reader it uses.
     ctx: ff::format::context::Input,
     _io: Option<remote::Avio>,
+    pub(crate) seen: Seen,
+}
+
+impl Input {
+    fn new(ctx: ff::format::context::Input, io: Option<remote::Avio>) -> Input {
+        Input {
+            ctx,
+            _io: io,
+            seen: Seen::default(),
+        }
+    }
+
+    /// Whether part of the file, or of `range` (microseconds on its clock), could not be read.
+    pub(crate) fn short(&self, range: Option<(i64, i64)>) -> bool {
+        self.seen.short(&self.ctx, range)
+    }
 }
 
 impl std::ops::Deref for Input {
@@ -141,6 +169,11 @@ pub(crate) fn read_packet(packet: &mut ff::Packet, ctx: &mut Input) -> Result<()
             return Err(ff::Error::from(error));
         }
     }
+    match &result {
+        Ok(()) => ctx.seen.note(packet, &ctx.ctx),
+        Err(ff::Error::Eof) => ctx.seen.ended(),
+        Err(_) => ctx.seen.damaged(),
+    }
     result
 }
 
@@ -160,20 +193,20 @@ fn open_error(e: ff::Error) -> MediaError {
 pub(crate) fn open(path: &Path) -> Result<Input, MediaError> {
     init();
     match remote::classify(path) {
-        Ok(remote::Reference::Local) => Ok(Input {
-            ctx: ff::format::input(path).map_err(open_error)?,
-            _io: None,
-        }),
+        Ok(remote::Reference::Local) => Ok(Input::new(
+            ff::format::input(path).map_err(open_error)?,
+            None,
+        )),
         Ok(remote::Reference::Remote) if remote::local_copy(path).is_some() => {
             let local = remote::local_copy(path).ok_or(MediaError::Open)?;
-            Ok(Input {
-                ctx: ff::format::input(&local).map_err(open_error)?,
-                _io: None,
-            })
+            Ok(Input::new(
+                ff::format::input(&local).map_err(open_error)?,
+                None,
+            ))
         }
         Ok(remote::Reference::Remote) => {
             let (ctx, io) = remote::input(path)?;
-            Ok(Input { ctx, _io: Some(io) })
+            Ok(Input::new(ctx, Some(io)))
         }
         Err(_) => Err(MediaError::Open),
     }
@@ -227,17 +260,20 @@ pub(crate) fn info_from(ctx: &ff::format::context::Input) -> Result<MediaInfo, M
             let p = params.as_ptr();
             ((*p).width, (*p).height, (*p).format)
         };
+        let crop = ContainerCrop::of(&params);
+        let (width, height) = crop.size((width.max(0) as u32, height.max(0) as u32));
         VideoStreamInfo {
             index: s.index(),
             codec: params.id().name().to_string(),
-            width: width.max(0) as u32,
-            height: height.max(0) as u32,
+            width,
+            height,
             time_base: rational(s.time_base()),
             avg_frame_rate: rational(s.avg_frame_rate()),
             pix_fmt: pix_fmt_name(format),
             duration: (s.duration() != ff::ffi::AV_NOPTS_VALUE && s.duration() > 0)
                 .then(|| Timestamp::new(s.duration(), rational(s.time_base()))),
             rotation: rotation(&params),
+            crop,
         }
     });
 

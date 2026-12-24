@@ -57,6 +57,7 @@ impl SourceReader {
             self.ctx = open(&self.path)?;
             return Ok(true);
         };
+        self.ctx.seen.forget();
         // SAFETY: the context is open and the stream index was checked.
         let r = unsafe {
             ff::ffi::av_seek_frame(
@@ -67,6 +68,25 @@ impl SourceReader {
             )
         };
         Ok(r >= 0)
+    }
+
+    /// Reads on until the file is known to reach `to` (raw, in microseconds) or ends. False when
+    /// it cannot be read that far.
+    fn look_ahead(&mut self, to: i64, cancel: CancelCheck) -> Result<bool, MediaError> {
+        let mut errors = 0;
+        let mut packet = ff::Packet::empty();
+        while self.ctx.seen.wants_more(to) {
+            if cancel() {
+                return Err(MediaError::Cancelled);
+            }
+            match read_packet(&mut packet, &mut self.ctx) {
+                Ok(()) => errors = 0,
+                Err(ff::Error::Eof) => {}
+                Err(ff::Error::InvalidData) if errors < MAX_CONSECUTIVE_ERRORS => errors += 1,
+                Err(_) => return Ok(false),
+            }
+        }
+        Ok(true)
     }
 
     /// Next packet of a selected stream.
@@ -185,6 +205,8 @@ pub struct PartStats {
     pub video_packets: u32,
     /// Per audio stream: first kept packet minus the part's start.
     pub audio_offset_us: Vec<(usize, i64)>,
+    /// The source is damaged or cut off within the part.
+    pub source_short: bool,
 }
 
 /// A run of consecutive packets of a video or audio stream, found by identity.
@@ -549,5 +571,8 @@ pub fn copy_part(
         return Err(MediaError::Truncated { partial: true });
     }
     w.clock.position = w.clock.position.add(display_end.sub(from));
-    Ok(w.stats)
+    let asked = (from.ticks(US), raw(part.end).ticks(US));
+    let mut stats = w.stats;
+    stats.source_short = !src.look_ahead(asked.1, cancel)? || src.ctx.short(Some(asked));
+    Ok(stats)
 }

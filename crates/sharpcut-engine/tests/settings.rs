@@ -38,6 +38,7 @@ fn sample() -> Settings {
         wheel_step_ms: 250,
         wheel_reverse: true,
         cache_limit_percent: 20,
+        history_mb: 2048,
         hardware_encode: false,
         chapters_start_name: "Intro".into(),
         audio: AudioSettings {
@@ -72,6 +73,7 @@ fn defaults() {
     assert_eq!((s.cache_limit_percent, old.cache_limit_percent), (5, 5));
     let old: Settings = ron::from_str("(cache_limit_gb: 20, volume: 0.5)").unwrap();
     assert_eq!((old.cache_limit_percent, old.volume), (5, 0.5));
+    assert_eq!((s.history_mb, old.history_mb), (512, 512));
     assert_eq!(s.audio.device, None);
     assert_eq!(s.window, None);
     assert!(!s.muted);

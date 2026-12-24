@@ -71,7 +71,7 @@ fn keys(window: &std::rc::Rc<MinimalSoftwareWindow>, scale: f32, size: (u32, u32
 }
 
 /// `real <scenario> <dark|light> <1|2> <WxH> <lang> <out.png>`; scenarios: main, empty, long, many, or a dialog
-/// name (rename, typed, shortcuts, about, prompt, notices, settings).
+/// name (rename, typed, shortcuts, about, prompt, notices, recovery, settings).
 fn real(args: &[String]) {
     use sharpcut_app::{MainWindow, Theme};
     let get = |i: usize, d: &str| args.get(i).cloned().unwrap_or_else(|| d.to_string());

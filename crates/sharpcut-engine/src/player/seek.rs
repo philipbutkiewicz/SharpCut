@@ -27,6 +27,9 @@ pub(super) struct Goal {
     pub back: i64,
     /// The video thread holds the frame at `target` already.
     pub cached: bool,
+    /// A step without a frame list: no frame where it leads means the clip ended or began,
+    /// whatever the average frame period says. `Some(forward)` is the direction of the step.
+    pub step: Option<bool>,
 }
 
 /// Queues are cleared before the generation changes. The other order lets the
@@ -53,14 +56,16 @@ pub(super) enum StepPlan {
     Before(Timestamp),
 }
 
-/// Without a frame list the decoder stays inside one clip, so a step that leaves it has to be
-/// seen beforehand: from the frame at `at` of a clip spanning `start..end`, all in microseconds.
-pub(super) fn leaves_clip(at: i64, (start, end): (i64, i64), period: i64, forward: bool) -> bool {
-    if forward {
-        end > start && end - at <= period + period / 2
-    } else {
-        at - start <= period / 2
-    }
+/// A back step from a frame at or before the start of its clip leaves the clip for certain. Any
+/// other step is tried, and the decoder says when it finds nothing.
+pub(super) fn starts_clip(at: i64, start: i64) -> bool {
+    at <= start
+}
+
+/// What a step goal carries: its direction, when the decoder has to tell that the clip ended or
+/// began. Not with a frame list, and not for the frame across a clip edge, which is a plain seek.
+pub(super) fn step_flag(list: bool, crossed: bool, forward: bool) -> Option<bool> {
+    (!list && !crossed).then_some(forward)
 }
 
 /// `at` is the frame on screen. Without a frame list, forward steps ask for
@@ -153,14 +158,23 @@ mod tests {
     }
 
     #[test]
-    fn a_step_leaves_a_clip_only_from_its_first_and_last_frame() {
-        let clip = (6_000_000, 6_120_000);
-        let leaves = |at, forward| leaves_clip(at, clip, 40_000, forward);
-        assert!(leaves(6_080_000, true));
-        assert!(!leaves(6_040_000, true));
-        assert!(leaves(6_000_000, false));
-        assert!(!leaves(6_040_000, false));
-        assert!(!leaves_clip(0, (0, 0), 40_000, true), "unknown length");
+    fn a_step_goal_carries_its_own_direction() {
+        for list in [false, true] {
+            for crossed in [false, true] {
+                for forward in [false, true] {
+                    let expect = (!list && !crossed).then_some(forward);
+                    assert_eq!(step_flag(list, crossed, forward), expect);
+                }
+            }
+        }
+        assert_eq!(step_flag(false, false, false), Some(false));
+        assert_eq!(step_flag(false, false, true), Some(true));
+    }
+
+    #[test]
+    fn only_a_frame_at_the_clip_start_is_known_to_be_the_first() {
+        assert!(starts_clip(6_000_000, 6_000_000));
+        assert!(!starts_clip(6_000_001, 6_000_000));
     }
 
     #[test]

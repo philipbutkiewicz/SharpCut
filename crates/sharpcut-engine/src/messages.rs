@@ -112,6 +112,9 @@ pub enum MessageKey {
     AudioExclusiveFailed,
     PlayerHwFallback,
     PlayerAudioDeviceLost,
+    PlayerAudioUnplayable {
+        channels: u16,
+    },
     PlayerOpenFailed,
     PlayerNoVideo,
     PlayerBadPlaylist,
@@ -121,6 +124,7 @@ pub enum MessageKey {
     SessionBusyOpening,
     SessionProjectUnreadable,
     SessionAutosaveFailed,
+    SessionRecoveryFailed,
     SessionSaveFailed,
     SessionSettingsSaveFailed,
     SessionAddFailed,
@@ -230,6 +234,12 @@ pub enum MessageKey {
         ms: i64,
     },
     ExportHdrNotice,
+    ExportCropShows {
+        container: String,
+    },
+    ExportRotationLost {
+        container: String,
+    },
     /// The source container cannot take these streams.
     ExportContainerChanged {
         wanted: String,
@@ -288,6 +298,10 @@ pub enum MessageKey {
     ToolHiddenFrames {
         name: String,
     },
+    ToolCropShows {
+        name: String,
+        container: String,
+    },
     ToolClockRestart {
         name: String,
     },
@@ -317,7 +331,24 @@ pub enum MessageKey {
         name: String,
         container: String,
     },
+    /// Rotate and Resize, which have no Deinterlace.
+    ToolTransformInterlaced {
+        name: String,
+    },
+    /// `player` is one that was tested.
+    ToolRotationIgnored {
+        name: String,
+        container: String,
+        player: String,
+    },
+    ToolCropIgnored {
+        name: String,
+        player: String,
+    },
     ToolDolbyVisionLost {
+        name: String,
+    },
+    ToolSecondViewLost {
         name: String,
     },
     ToolToneMapped {
@@ -369,6 +400,10 @@ pub enum MessageKey {
     ObjectsModel,
     ObjectsMedia,
 }
+
+/// The warning of a job that could not read all its source promises. The source is then kept,
+/// whatever the job was told to do with it.
+pub const SOURCE_SHORT: MessageKey = MessageKey::MediaTruncatedPartial;
 
 impl MessageKey {
     pub fn msgid(&self) -> &'static str {
@@ -472,6 +507,9 @@ impl MessageKey {
             MessageKey::PlayerAudioDeviceLost => {
                 "The audio output was lost, playing on the system clock without sound"
             }
+            MessageKey::PlayerAudioUnplayable { .. } => {
+                "No sound: this audio track's channel count ({channels}) is not supported"
+            }
             MessageKey::PlayerOpenFailed => "The video could not be opened",
             MessageKey::PlayerNoVideo => "The file has no video stream",
             MessageKey::PlayerBadPlaylist => "The playlist change was rejected",
@@ -481,6 +519,7 @@ impl MessageKey {
             MessageKey::SessionBusyOpening => "The video is still opening",
             MessageKey::SessionProjectUnreadable => "The project file could not be read",
             MessageKey::SessionAutosaveFailed => "The project could not be saved automatically",
+            MessageKey::SessionRecoveryFailed => "The recovery copy could not be written",
             MessageKey::SessionSaveFailed => "The project could not be saved",
             MessageKey::SessionSettingsSaveFailed => "The settings could not be saved",
             MessageKey::SessionAddFailed => "The video could not be added",
@@ -571,6 +610,8 @@ impl MessageKey {
             }
             MessageKey::ExportAvOffset { .. } => "Audio starts {ms} ms off from the video",
             MessageKey::ExportHdrNotice => "HDR metadata may be lost in MPEG-TS",
+            MessageKey::ExportCropShows { .. } => "Cropped edges will show in {container}",
+            MessageKey::ExportRotationLost { .. } => "{container} cannot keep the rotation",
             MessageKey::ExportContainerChanged { .. } => {
                 "{wanted} cannot hold these streams, using {used}"
             }
@@ -610,6 +651,7 @@ impl MessageKey {
             }
             MessageKey::ToolEstimateTooLarge => "The output may be too large for the destination",
             MessageKey::ToolNoVideo { .. } => "{name} has no video",
+            MessageKey::ToolCropShows { .. } => "{name}: cropped edges will show in {container}",
             MessageKey::ToolHiddenFrames { .. } => {
                 "{name} has frames hidden by an edit list and cannot be merged without re-encoding"
             }
@@ -636,7 +678,19 @@ impl MessageKey {
             MessageKey::ToolShapeUnsupported { .. } => {
                 "{name}: {container} cannot keep the rotation or pixel aspect"
             }
+            MessageKey::ToolTransformInterlaced { .. } => {
+                "{name} is interlaced: use Transcode with Deinterlace"
+            }
+            MessageKey::ToolRotationIgnored { .. } => {
+                "{name}: some players, such as {player}, ignore the rotation in {container}"
+            }
+            MessageKey::ToolCropIgnored { .. } => {
+                "{name}: some players, such as {player}, still show some of the cropped edges"
+            }
             MessageKey::ToolDolbyVisionLost { .. } => "{name}: Dolby Vision will be lost",
+            MessageKey::ToolSecondViewLost { .. } => {
+                "{name}: the second view or transparency will be lost"
+            }
             MessageKey::ToolToneMapped { .. } => "{name}: HDR will be converted to SDR",
             MessageKey::ToolPixelFormat { .. } => "{name}: {from} video will become {to}",
             MessageKey::ToolAudioResampled { .. } => "{name}: audio will be resampled to {rate} Hz",
@@ -719,6 +773,7 @@ impl MessageKey {
             | MessageKey::AudioExclusiveFailed
             | MessageKey::PlayerHwFallback
             | MessageKey::PlayerAudioDeviceLost
+            | MessageKey::PlayerAudioUnplayable { .. }
             | MessageKey::RemoteUnreachable
             | MessageKey::RemoteTimeout
             | MessageKey::RemoteAuth
@@ -743,6 +798,7 @@ impl MessageKey {
             | MessageKey::SessionBusyOpening
             | MessageKey::SessionProjectUnreadable
             | MessageKey::SessionAutosaveFailed
+            | MessageKey::SessionRecoveryFailed
             | MessageKey::SessionSaveFailed
             | MessageKey::SessionSettingsSaveFailed
             | MessageKey::SessionExistingProjectBacked
@@ -783,6 +839,8 @@ impl MessageKey {
             | MessageKey::ExportChaptersSkipped { .. }
             | MessageKey::ExportAvOffset { .. }
             | MessageKey::ExportHdrNotice
+            | MessageKey::ExportCropShows { .. }
+            | MessageKey::ExportRotationLost { .. }
             | MessageKey::ExportContainerChanged { .. }
             | MessageKey::ExportUnsupportedMedia
             | MessageKey::ExportMuxFailed
@@ -808,6 +866,7 @@ impl MessageKey {
             | MessageKey::ToolEstimateTooLarge
             | MessageKey::ToolNoVideo { .. }
             | MessageKey::ToolHiddenFrames { .. }
+            | MessageKey::ToolCropShows { .. }
             | MessageKey::ToolClockRestart { .. }
             | MessageKey::ToolNotCarried { .. }
             | MessageKey::ToolChaptersNotCarried { .. }
@@ -819,7 +878,11 @@ impl MessageKey {
             | MessageKey::DetectNoAudio { .. }
             | MessageKey::ToolContainerLoses { .. }
             | MessageKey::ToolShapeUnsupported { .. }
+            | MessageKey::ToolTransformInterlaced { .. }
+            | MessageKey::ToolRotationIgnored { .. }
+            | MessageKey::ToolCropIgnored { .. }
             | MessageKey::ToolDolbyVisionLost { .. }
+            | MessageKey::ToolSecondViewLost { .. }
             | MessageKey::ToolToneMapped { .. }
             | MessageKey::ToolPixelFormat { .. }
             | MessageKey::ToolAudioResampled { .. }
@@ -898,6 +961,7 @@ impl MessageKey {
             | MessageKey::AudioExclusiveFailed
             | MessageKey::PlayerHwFallback
             | MessageKey::PlayerAudioDeviceLost
+            | MessageKey::PlayerAudioUnplayable { .. }
             | MessageKey::RemoteUnreachable
             | MessageKey::RemoteTimeout
             | MessageKey::RemoteAuth
@@ -922,6 +986,7 @@ impl MessageKey {
             | MessageKey::SessionBusyOpening
             | MessageKey::SessionProjectUnreadable
             | MessageKey::SessionAutosaveFailed
+            | MessageKey::SessionRecoveryFailed
             | MessageKey::SessionSaveFailed
             | MessageKey::SessionSettingsSaveFailed
             | MessageKey::SessionExistingProjectBacked
@@ -962,6 +1027,8 @@ impl MessageKey {
             | MessageKey::ExportChaptersSkipped { .. }
             | MessageKey::ExportAvOffset { .. }
             | MessageKey::ExportHdrNotice
+            | MessageKey::ExportCropShows { .. }
+            | MessageKey::ExportRotationLost { .. }
             | MessageKey::ExportContainerChanged { .. }
             | MessageKey::ExportUnsupportedMedia
             | MessageKey::ExportMuxFailed
@@ -987,6 +1054,7 @@ impl MessageKey {
             | MessageKey::ToolEstimateTooLarge
             | MessageKey::ToolNoVideo { .. }
             | MessageKey::ToolHiddenFrames { .. }
+            | MessageKey::ToolCropShows { .. }
             | MessageKey::ToolClockRestart { .. }
             | MessageKey::ToolNotCarried { .. }
             | MessageKey::ToolChaptersNotCarried { .. }
@@ -998,7 +1066,11 @@ impl MessageKey {
             | MessageKey::DetectNoAudio { .. }
             | MessageKey::ToolContainerLoses { .. }
             | MessageKey::ToolShapeUnsupported { .. }
+            | MessageKey::ToolTransformInterlaced { .. }
+            | MessageKey::ToolRotationIgnored { .. }
+            | MessageKey::ToolCropIgnored { .. }
             | MessageKey::ToolDolbyVisionLost { .. }
+            | MessageKey::ToolSecondViewLost { .. }
             | MessageKey::ToolToneMapped { .. }
             | MessageKey::ToolPixelFormat { .. }
             | MessageKey::ToolAudioResampled { .. }
@@ -1076,6 +1148,7 @@ impl MessageKey {
             | MessageKey::SessionBusyOpening
             | MessageKey::SessionProjectUnreadable
             | MessageKey::SessionAutosaveFailed
+            | MessageKey::SessionRecoveryFailed
             | MessageKey::SessionSaveFailed
             | MessageKey::SessionSettingsSaveFailed
             | MessageKey::SessionExistingProjectBacked
@@ -1113,6 +1186,7 @@ impl MessageKey {
             | MessageKey::ToolInputUnreadable { name }
             | MessageKey::ToolOutputIsSource { name }
             | MessageKey::ToolInterlaced { name }
+            | MessageKey::ToolTransformInterlaced { name }
             | MessageKey::ToolNoVideo { name }
             | MessageKey::ToolSubtitleStyles { name }
             | MessageKey::ToolReplaces { name }
@@ -1132,9 +1206,26 @@ impl MessageKey {
                 ("from", from.to_string()),
                 ("to", to.to_string()),
             ],
+            MessageKey::ExportCropShows { container }
+            | MessageKey::ExportRotationLost { container } => {
+                vec![("container", container.clone())]
+            }
             MessageKey::ToolContainerLoses { name, container }
-            | MessageKey::ToolShapeUnsupported { name, container } => {
+            | MessageKey::ToolShapeUnsupported { name, container }
+            | MessageKey::ToolCropShows { name, container } => {
                 vec![("name", name.clone()), ("container", container.clone())]
+            }
+            MessageKey::ToolRotationIgnored {
+                name,
+                container,
+                player,
+            } => vec![
+                ("name", name.clone()),
+                ("container", container.clone()),
+                ("player", player.clone()),
+            ],
+            MessageKey::ToolCropIgnored { name, player } => {
+                vec![("name", name.clone()), ("player", player.clone())]
             }
             MessageKey::ToolStreamUnsupported {
                 name,
@@ -1145,7 +1236,9 @@ impl MessageKey {
                 ("stream", stream.clone()),
                 ("container", container.clone()),
             ],
-            MessageKey::ToolDolbyVisionLost { name } | MessageKey::ToolToneMapped { name } => {
+            MessageKey::ToolDolbyVisionLost { name }
+            | MessageKey::ToolSecondViewLost { name }
+            | MessageKey::ToolToneMapped { name } => {
                 vec![("name", name.clone())]
             }
             MessageKey::ToolPixelFormat { name, from, to } => vec![
@@ -1162,6 +1255,9 @@ impl MessageKey {
             MessageKey::ToolNoTwoPass { encoder } => vec![("encoder", encoder.clone())],
             MessageKey::ToolMatchTarget { size, fps } => {
                 vec![("size", size.clone()), ("fps", fps.clone())]
+            }
+            MessageKey::PlayerAudioUnplayable { channels } => {
+                vec![("channels", channels.to_string())]
             }
             MessageKey::ToolDownmixed { name, channels } => {
                 vec![("name", name.clone()), ("channels", channels.to_string())]

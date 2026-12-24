@@ -12,6 +12,7 @@ pub mod presets;
 pub mod remux;
 pub mod service;
 pub mod transcode;
+pub mod transform;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ use sharpcut_media::remote::{Credentials, Stamp};
 use sharpcut_media::transcode::EncoderInfo;
 
 pub use options::TranscodeOptions;
+pub use transform::{Change, CropShare, Method, Resize, TransformPlan};
 
 use crate::export::planner::StreamParams;
 use crate::export::types::OnExists;
@@ -109,6 +111,12 @@ pub enum ToolSpec {
     Transcode {
         options: TranscodeOptions,
     },
+    Transform {
+        change: Change,
+        method: Method,
+        /// 0 to 100, where re-encoded.
+        quality: u8,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +158,8 @@ pub struct ToolPreview {
     pub est_bytes: u64,
     pub rough: bool,
     pub can_reencode: bool,
+    /// Transform only: one per listed input, in list order.
+    pub transforms: Vec<TransformPlan>,
 }
 
 pub struct Planned {

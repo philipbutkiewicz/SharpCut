@@ -1,10 +1,12 @@
 pub mod adec;
 pub mod analyze;
 pub mod capture;
+pub mod crop;
 pub mod decode;
 pub mod demux;
 pub mod error;
 pub mod export;
+mod extent;
 pub mod hw;
 pub mod keyframes;
 pub mod probe;
@@ -17,6 +19,7 @@ pub mod transcode;
 pub mod vdec;
 
 pub use capture::{Capture, ImageFormat, capture_at};
+pub use crop::{ContainerCrop, frame_uses_bt709, shown_area};
 #[doc(hidden)]
 pub use decode::decode_frame_at_diagnostic;
 pub use decode::{VideoFrame, decode_frame_at};
@@ -31,7 +34,8 @@ pub use probe::{AudioTrackInfo, MediaInfo, VideoStreamInfo, probe};
 pub use sample::{SampledPicture, picture_at, sample_pictures};
 pub use time::{Rational, Timestamp};
 pub use vdec::{
-    BT709_MIN_HEIGHT, DecodedVideo, HwFrame, HwPreference, VideoDecoder, VideoPicture, uses_bt709,
+    BT709_MIN_HEIGHT, DecodedVideo, HwFrame, HwPreference, Received, VideoDecoder, VideoPicture,
+    Wanted, uses_bt709,
 };
 
 pub fn ffmpeg_version() -> String {

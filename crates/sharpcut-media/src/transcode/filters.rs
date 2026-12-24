@@ -315,6 +315,14 @@ impl<'a> Plan<'a> {
         self.per_field(chain, clean);
     }
 
+    /// The picture was flipped before `reshape`, so what was the bottom field is on top.
+    pub fn flipped(&mut self, chain: &mut Vec<String>) {
+        if self.kept_interlaced {
+            self.top_first = !self.top_first;
+            chain.push(set_order(self.top_first));
+        }
+    }
+
     /// Turns, flips and crops what the viewer sees, then smooths its chroma.
     pub fn reshape(
         &self,
@@ -345,8 +353,7 @@ impl<'a> Plan<'a> {
             chain.push("vflip".into());
             if self.kept_interlaced {
                 // The bottom field is now on top.
-                let order = if self.top_first { "bff" } else { "tff" };
-                chain.push(format!("setfield={order}"));
+                chain.push(set_order(!self.top_first));
             }
         }
         let c = f.crop;
@@ -444,6 +451,11 @@ impl<'a> Plan<'a> {
             ]);
         }
     }
+}
+
+fn set_order(top_first: bool) -> String {
+    let order = if top_first { "tff" } else { "bff" };
+    format!("setfield={order}")
 }
 
 fn seconds(rate: Rational) -> f64 {

@@ -282,14 +282,22 @@ struct Registry {
     queries: HashMap<PathBuf, String>,
     approved: HashSet<PathBuf>,
     untrusted: HashSet<PathBuf>,
-    /// Cache keys that must not be evicted, from before their files exist.
-    held: HashSet<String>,
+    /// Cache keys and download files that must not be removed, from before the files exist, and
+    /// how often each is open: a new opening can start before the old one has closed.
+    held: HashMap<String, usize>,
     /// Finished downloads that stand in for their address while it is open.
     locals: HashMap<PathBuf, download::Local>,
-    fetching: HashSet<PathBuf>,
     opening: HashMap<PathBuf, Arc<Mutex<()>>>,
+    /// By cache key, which two addresses can share.
+    files: HashMap<String, CacheFile>,
     dir: Option<PathBuf>,
     limit: Option<u64>,
+}
+
+#[derive(Default)]
+struct CacheFile {
+    gate: Arc<Mutex<()>>,
+    openings: u64,
 }
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
@@ -338,17 +346,64 @@ pub fn set_cache_limit(limit: u64) {
     }
 }
 
-fn open_keys() -> Vec<String> {
-    registry(|r| r.held.iter().cloned().collect())
-}
+/// Held while a cache file is removed, so that it cannot be opened at the same time.
+static REMOVING: Mutex<()> = Mutex::new(());
 
 fn hold(key: &str) {
-    registry(|r| r.held.insert(key.to_string()));
+    let _removing = REMOVING.lock().unwrap_or_else(|e| e.into_inner());
+    registry(|r| *r.held.entry(key.to_string()).or_default() += 1);
+}
+
+/// Linux tells of a failed write once per open file, clones included. An error that is dropped
+/// here is gone: the next sync succeeds, with the bytes still lost.
+fn sync(file: &std::fs::File) -> std::io::Result<()> {
+    #[cfg(test)]
+    if let Some(result) = tests::disk(file) {
+        return result;
+    }
+    file.sync_data()
+}
+
+fn gate(key: &str) -> Arc<Mutex<()>> {
+    registry(|r| r.files.entry(key.to_string()).or_default().gate.clone())
+}
+
+/// The number of a new opening of this file.
+fn take_over(key: &str) -> u64 {
+    registry(|r| {
+        let file = r.files.entry(key.to_string()).or_default();
+        file.openings += 1;
+        file.openings
+    })
+}
+
+fn is_newest(key: &str, opening: u64) -> bool {
+    registry(|r| r.files.get(key).is_some_and(|f| f.openings == opening))
+}
+
+fn let_go(key: &str) {
+    registry(|r| {
+        if let Some(count) = r.held.get_mut(key) {
+            *count -= 1;
+            if *count == 0 {
+                r.held.remove(key);
+            }
+        }
+    });
+}
+
+fn unless_open(key: &str, remove: &dyn Fn()) -> bool {
+    let _removing = REMOVING.lock().unwrap_or_else(|e| e.into_inner());
+    let open = registry(|r| r.held.contains_key(key));
+    if !open {
+        remove();
+    }
+    !open
 }
 
 fn evict() {
     let (dir, limit) = cache_settings();
-    dir.evict(limit, &open_keys());
+    dir.evict(limit, &unless_open);
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -364,7 +419,7 @@ pub fn cache_size() -> u64 {
 /// Everything but the files in use.
 pub fn clear_cache() {
     let (dir, _) = cache_settings();
-    dir.evict(0, &open_keys());
+    dir.clear(&unless_open);
     download::clear();
 }
 
@@ -393,7 +448,7 @@ fn open_with<R>(
     credentials: Option<Credentials>,
     then: impl FnOnce(Result<Arc<Source>, RemoteError>, bool) -> R,
 ) -> R {
-    // Two openings of one address would write the same cache files.
+    // Two openings of one address are one source.
     let gate = registry(|r| r.opening.entry(path.to_path_buf()).or_default().clone());
     let _gate = gate.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(open) = source(path) {
@@ -446,8 +501,8 @@ pub fn release(path: &Path) {
 }
 
 fn close(source: Arc<Source>) {
-    registry(|r| r.held.remove(source.key()));
     source.close();
+    let_go(source.key());
     evict();
 }
 
@@ -515,4 +570,421 @@ pub fn take_miss() -> bool {
 
 pub fn missed() -> bool {
     MISSED.get()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source::BLOCK;
+    use super::*;
+    use sharpcut_testmedia::net::Server;
+
+    type Step = (&'static str, Box<dyn FnOnce()>);
+
+    thread_local! {
+        /// Runs once, when this thread reaches the point of that name.
+        static STEP: RefCell<Option<Step>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn reached(point: &str) {
+        if let Some((_, run)) = STEP.with_borrow_mut(|s| s.take_if(|s| s.0 == point)) {
+            run();
+        }
+    }
+
+    type Disk = Arc<dyn Fn(&std::fs::File) -> Option<std::io::Result<()>> + Send + Sync>;
+
+    static DISK: Mutex<Option<Disk>> = Mutex::new(None);
+
+    pub(super) fn disk(file: &std::fs::File) -> Option<std::io::Result<()>> {
+        let disk = DISK.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        disk.and_then(|d| d(file))
+    }
+
+    /// From now on `disk` answers every sync; for `None` the real one does.
+    pub(super) fn with_disk(
+        disk: impl Fn(&std::fs::File) -> Option<std::io::Result<()>> + Send + Sync + 'static,
+    ) {
+        *DISK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(disk));
+    }
+
+    /// Like Linux after a failed write-back: what of `range` no sync has confirmed is lost, one
+    /// sync says so, the next do not.
+    pub(super) fn lose_once(range: std::ops::Range<u64>) -> Arc<std::sync::atomic::AtomicBool> {
+        lose_once_and(range, || {})
+    }
+
+    /// `and` runs with the loss, to say that it was not synced: a disk keeps what it confirmed.
+    fn lose_once_and(
+        range: std::ops::Range<u64>,
+        and: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<std::sync::atomic::AtomicBool> {
+        use std::io::{Seek, SeekFrom, Write};
+        let lost = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = lost.clone();
+        let confirmed = std::sync::atomic::AtomicU64::new(0);
+        with_disk(move |file| {
+            let len = file.metadata().unwrap().len();
+            if len < range.end || done.swap(true, Ordering::SeqCst) {
+                confirmed.fetch_max(len, Ordering::SeqCst);
+                return None;
+            }
+            let start = range.start.max(confirmed.load(Ordering::SeqCst));
+            let mut file = file;
+            let at = file.stream_position().unwrap();
+            file.seek(SeekFrom::Start(start)).unwrap();
+            let zeros = vec![0; (range.end - start) as usize];
+            file.write_all(&zeros).unwrap();
+            file.seek(SeekFrom::Start(at)).unwrap();
+            and();
+            Some(Err(std::io::Error::other("write-back failed")))
+        });
+        lost
+    }
+
+    pub(super) fn at(point: &'static str, run: impl FnOnce() + 'static) {
+        STEP.set(Some((point, Box::new(run))));
+    }
+
+    /// The cache is one for the process, and these tests empty it.
+    pub(super) fn alone() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
+        static ONE: Mutex<()> = Mutex::new(());
+        let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        set_cache(dir.path().to_path_buf(), DEFAULT_LIMIT);
+        *DISK.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        (one, dir)
+    }
+
+    fn read(source: &Arc<Source>, block: u64) -> Vec<u8> {
+        let mut buf = vec![0; BLOCK as usize];
+        assert_eq!(source.read_at(block * BLOCK, &mut buf), Ok(buf.len()));
+        buf
+    }
+
+    #[test]
+    fn a_file_opened_during_an_eviction_stays() {
+        let (_one, dir) = alone();
+        let store = CacheDir::new(dir.path().to_path_buf());
+        // One is new and has no map yet, the other is cached and opened again.
+        let (new, again) = ("a".repeat(64), "b".repeat(64));
+        std::fs::write(store.data(&again), vec![1; BLOCK as usize]).unwrap();
+        store.save(&again, BLOCK, "v", &[true]).unwrap();
+        std::fs::write(store.data(&new), "").unwrap();
+        let keys = [new.clone(), again.clone()];
+        at("evicting", move || keys.iter().for_each(|k| hold(k)));
+        clear_cache();
+        assert!(store.data(&new).exists(), "new");
+        assert!(store.data(&again).exists(), "opened again");
+        let_go(&new);
+        let_go(&again);
+        clear_cache();
+        assert!(!store.data(&again).exists());
+    }
+
+    /// Killed in the middle of a transfer in order, the map still says that nothing is there.
+    #[test]
+    fn a_file_whose_map_claims_nothing_counts_and_can_be_cleared() {
+        let (_one, dir) = alone();
+        let store = CacheDir::new(dir.path().to_path_buf());
+        let (big, empty) = ("a".repeat(64), "b".repeat(64));
+        let len = 8 * BLOCK;
+        let leave = |key: &str, bytes: u64| {
+            let mut file = std::fs::File::create(store.data(key)).unwrap();
+            std::io::Write::write_all(&mut file, &vec![1; bytes as usize]).unwrap();
+            file.sync_all().unwrap();
+            store.save(key, len, "v", &[false; 8]).unwrap();
+        };
+        leave(&big, len);
+        assert!(cache_size() >= len, "{}", cache_size());
+        set_cache_limit(len / 2);
+        assert!(!store.data(&big).exists(), "the limit");
+        set_cache_limit(DEFAULT_LIMIT);
+        leave(&big, len);
+        leave(&empty, 0);
+        std::fs::write(dir.path().join(format!("{empty}.map.part")), "cut").unwrap();
+        clear_cache();
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// Only the parts that were fetched take room.
+    #[cfg(unix)]
+    #[test]
+    fn holes_do_not_count() {
+        let (_one, dir) = alone();
+        let store = CacheDir::new(dir.path().to_path_buf());
+        let key = "a".repeat(64);
+        let mut file = std::fs::File::create(store.data(&key)).unwrap();
+        std::io::Write::write_all(&mut file, &vec![1; BLOCK as usize]).unwrap();
+        file.set_len(4000 * BLOCK).unwrap();
+        file.sync_all().unwrap();
+        store.save(&key, 4000 * BLOCK, "v", &[false; 4000]).unwrap();
+        let size = cache_size();
+        assert!((BLOCK..100 * BLOCK).contains(&size), "{size}");
+    }
+
+    /// Another copy of the program has the same cache but not our list of open files.
+    #[test]
+    fn a_cached_file_evicted_while_it_is_opened_is_not_played_as_zeros() {
+        let (_one, dir) = alone();
+        let server = Server::http();
+        let block = |n: u8| vec![n + 1; BLOCK as usize];
+        server.put("/v.bin", (0..40).flat_map(block).collect());
+        let path = PathBuf::from(server.url("/v.bin"));
+        let source = open(&path, None).unwrap();
+        for n in 0..8 {
+            assert_eq!(read(&source, n), block(n as u8));
+        }
+        release(&path);
+        let root = dir.path().to_path_buf();
+        at("opening", move || {
+            for file in std::fs::read_dir(root).unwrap() {
+                std::fs::remove_file(file.unwrap().path()).unwrap();
+            }
+        });
+        let source = open(&path, None).unwrap();
+        // Far ahead first, as a player does for an index at the end.
+        assert_eq!(read(&source, 39), block(39));
+        for n in 0..8 {
+            assert!(read(&source, n) == block(n as u8), "block {n}");
+        }
+        release(&path);
+        let source = open(&path, None).unwrap();
+        assert!(read(&source, 0) == block(0), "opened again");
+        release(&path);
+    }
+
+    /// Two addresses can differ in their mark only and ask for the same file.
+    #[test]
+    fn two_addresses_of_one_file_opened_at_once_are_not_played_as_zeros() {
+        let (_one, _dir) = alone();
+        let server = Server::http();
+        let block = |n: u8| vec![n + 1; BLOCK as usize];
+        server.put("/v.bin", (0..40).flat_map(block).collect());
+        let [one, two] = ["#q1111", "#q2222"].map(|mark| {
+            let path = PathBuf::from(server.url("/v.bin") + mark);
+            registry(|r| r.queries.insert(path.clone(), String::new()));
+            path
+        });
+        let other = two.clone();
+        at("replacing", move || {
+            let (send, done) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let source = open(&other, None).unwrap();
+                (0..8).for_each(|n| drop(read(&source, n)));
+                let _ = send.send(());
+            });
+            // It either gets all the way in here, or has to wait for us.
+            let _ = done.recv_timeout(Duration::from_millis(500));
+        });
+        let first = open(&one, None).unwrap();
+        assert_eq!(read(&first, 39), block(39));
+        // In the end both are open, whoever came first.
+        let second = open(&two, None).unwrap();
+        for n in 0..8 {
+            assert_eq!(read(&second, n), block(n as u8));
+        }
+        release(&one);
+        release(&two);
+        let again = open(&one, None).unwrap();
+        for n in 0..8 {
+            assert!(read(&again, n) == block(n as u8), "block {n}");
+        }
+        release(&one);
+    }
+
+    #[test]
+    fn an_old_opening_closing_late_leaves_the_map_of_the_new_one() {
+        let (_one, dir) = alone();
+        let store = CacheDir::new(dir.path().to_path_buf());
+        let server = Server::http();
+        server.put("/v.bin", vec![1; 4 * BLOCK as usize]);
+        let path = PathBuf::from(server.url("/v.bin"));
+        let old = open(&path, None).unwrap();
+        (0..4).for_each(|n| drop(read(&old, n)));
+        // As in `release`, which closes it only after this.
+        registry(|r| r.sources.remove(&path));
+        server.put("/v.bin", vec![2; 4 * BLOCK as usize]);
+        let new = open(&path, None).unwrap();
+        assert_ne!(old.validator(), new.validator());
+        let validator = || store.load(new.key(), u64::MAX).unwrap().validator;
+        assert_eq!(validator(), new.validator());
+        close(old);
+        assert_eq!(validator(), new.validator());
+        assert_eq!(read(&new, 3), vec![2; BLOCK as usize]);
+        release(&path);
+    }
+
+    #[test]
+    fn blocks_a_failed_sync_may_have_lost_are_fetched_again() {
+        let (_one, _dir) = alone();
+        let server = Server::http();
+        let block = |n: u8| vec![n + 1; BLOCK as usize];
+        server.put("/v.bin", (0..40).flat_map(block).collect());
+        let path = PathBuf::from(server.url("/v.bin"));
+        let source = open(&path, None).unwrap();
+        assert_eq!(read(&source, 0), block(0));
+        let same = source.clone();
+        let lost = lose_once_and(20 * BLOCK..22 * BLOCK, move || {
+            [20, 21].iter().for_each(|&n| same.forget_sync(n));
+        });
+        assert_eq!(read(&source, 20), block(20));
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        while !lost.load(Ordering::SeqCst) {
+            assert!(std::time::Instant::now() < end, "no sync");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // The one that failed may still be busy with the result.
+        std::thread::sleep(Duration::from_millis(100));
+        for n in [20, 21] {
+            assert!(read(&source, n) == block(n as u8), "same opening, {n}");
+        }
+        release(&path);
+        let source = open(&path, None).unwrap();
+        for n in [0, 20, 21] {
+            assert!(read(&source, n) == block(n as u8), "opened again, {n}");
+        }
+        release(&path);
+    }
+
+    #[test]
+    fn a_block_lost_just_before_it_is_read_is_fetched_again() {
+        let (_one, _dir) = alone();
+        let server = Server::http();
+        let block = |n: u8| vec![n + 1; BLOCK as usize];
+        server.put("/v.bin", (0..40).flat_map(block).collect());
+        let path = PathBuf::from(server.url("/v.bin"));
+        let source = open(&path, None).unwrap();
+        for n in [20, 21] {
+            assert!(read(&source, n) == block(n as u8));
+        }
+        assert!(read(&source, 30) == block(30));
+        let same = source.clone();
+        at("reading", move || {
+            let source = same.clone();
+            lose_once_and(30 * BLOCK..31 * BLOCK, move || source.forget_sync(30));
+            let _ = same.sync();
+        });
+        assert!(read(&source, 30) == block(30));
+        release(&path);
+    }
+
+    /// Plays 20 MB in order on a disk where `fails` says which syncs fail, counted from 0.
+    /// Returns the requests it took and the bytes sent; every byte must be right.
+    fn play_on(ranges: bool, fails: fn(u64) -> bool) -> (usize, u64) {
+        const LEN: usize = 20 << 20;
+        let (_one, _dir) = alone();
+        let server = Server::http();
+        let data: Vec<u8> = (0..LEN).map(|i| (i % 251 + 1) as u8).collect();
+        server.put("/v.bin", data.clone());
+        server.no_ranges.store(!ranges, Ordering::SeqCst);
+        let count = AtomicU64::new(0);
+        with_disk(move |_| {
+            let failed = fails(count.fetch_add(1, Ordering::SeqCst));
+            Some(if failed {
+                Err(std::io::Error::other("no sync"))
+            } else {
+                Ok(())
+            })
+        });
+        let path = PathBuf::from(server.url("/v.bin"));
+        let source = open(&path, None).unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        let mut buf = vec![0; 64 << 10];
+        let mut at = 0;
+        while at < LEN {
+            assert!(std::time::Instant::now() < end, "stuck at {at}");
+            let n = source.read_at(at as u64, &mut buf).unwrap();
+            assert!(buf[..n] == data[at..at + n], "wrong at {at}");
+            at += n;
+        }
+        release(&path);
+        (server.requests().len(), server.sent.load(Ordering::SeqCst))
+    }
+
+    #[test]
+    fn a_disk_that_never_syncs_still_plays() {
+        for ranges in [true, false] {
+            let good = play_on(ranges, |_| false);
+            let bad = play_on(ranges, |_| true);
+            assert!(bad.0 <= good.0 + 2, "ranges {ranges}: {bad:?} for {good:?}");
+            assert!(
+                bad.1 <= good.1 * 3 / 2,
+                "ranges {ranges}: {bad:?} for {good:?}"
+            );
+        }
+    }
+
+    /// From the first transfer on, not from the opening.
+    #[test]
+    fn a_disk_that_stops_syncing_still_plays() {
+        for ranges in [true, false] {
+            let good = play_on(ranges, |_| false);
+            let bad = play_on(ranges, |n| n > 0);
+            assert!(bad.0 <= good.0 + 4, "ranges {ranges}: {bad:?} for {good:?}");
+            assert!(
+                bad.1 <= good.1 * 5 / 2,
+                "ranges {ranges}: {bad:?} for {good:?}"
+            );
+        }
+    }
+
+    /// As when every write fails and each error is told once.
+    #[test]
+    fn a_disk_that_fails_every_other_sync_still_plays() {
+        for ranges in [true, false] {
+            let good = play_on(ranges, |_| false);
+            let bad = play_on(ranges, |n| n % 2 == 1);
+            // Each gap starts with a short transfer again. The file has 80 blocks.
+            assert!(bad.0 <= 80, "ranges {ranges}: {bad:?} for {good:?}");
+            assert!(
+                bad.1 <= good.1 * 5 / 2,
+                "ranges {ranges}: {bad:?} for {good:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn after_one_failed_sync_the_cache_is_whole_again() {
+        const BLOCKS: u64 = 40;
+        let (_one, _dir) = alone();
+        let server = Server::http();
+        let block = |n: u8| vec![n + 1; BLOCK as usize];
+        server.put("/v.bin", (0..BLOCKS as u8).flat_map(block).collect());
+        let path = PathBuf::from(server.url("/v.bin"));
+        let source = open(&path, None).unwrap();
+        lose_once(2 * BLOCK..3 * BLOCK);
+        // Twice, so that what was given up is asked for again.
+        for _ in 0..2 {
+            for n in 0..BLOCKS {
+                assert!(read(&source, n) == block(n as u8), "block {n}");
+            }
+        }
+        assert!(server.requests().len() < 20, "{}", server.requests().len());
+        release(&path);
+        let asked = server.requests().len();
+        let source = open(&path, None).unwrap();
+        for n in 0..BLOCKS {
+            assert!(read(&source, n) == block(n as u8), "again, block {n}");
+        }
+        assert_eq!(server.requests().len(), asked + 1, "only the opening");
+        release(&path);
+    }
+
+    /// The old opening of an address can close after the new one began.
+    #[test]
+    fn closing_one_opening_does_not_give_up_the_other() {
+        let (_one, dir) = alone();
+        let store = CacheDir::new(dir.path().to_path_buf());
+        let key = "c".repeat(64);
+        std::fs::write(store.data(&key), "").unwrap();
+        hold(&key);
+        hold(&key);
+        let_go(&key);
+        clear_cache();
+        assert!(store.data(&key).exists());
+        let_go(&key);
+        clear_cache();
+        assert!(!store.data(&key).exists());
+    }
 }

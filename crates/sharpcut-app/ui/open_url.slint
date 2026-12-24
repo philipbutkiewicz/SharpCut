@@ -75,7 +75,8 @@ export component OpenUrlDialog inherits Rectangle {
 
 // Not modal: the open project stays usable while a server is slow.
 export component ConnectingDialog inherits Rectangle {
-    if AppState.connecting-shown: DialogCard {
+    // An answered server's file opens before the wait is reported over: one card at a time.
+    if AppState.connecting-shown && !AppState.opening-waiting: DialogCard {
         title: @tr("Connecting…");
         card-width: 360px;
         cancel-button: true;

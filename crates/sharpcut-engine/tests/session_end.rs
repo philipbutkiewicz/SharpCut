@@ -15,7 +15,7 @@ use sharpcut_engine::settings::{Settings, settings_path};
 use sharpcut_engine::{PlaybackClock, Segment};
 use sharpcut_media::{Demuxer, StreamKind};
 use sharpcut_testmedia::ffmpeg_bin;
-use support::{MICROS, RecordingSink};
+use support::{MICROS, RecordingSink, wait_until};
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -108,20 +108,23 @@ impl Rig {
         self.log.lock().unwrap().len()
     }
 
-    /// Waits until no frame has come for a while.
+    /// The frame on screen once every command sent so far has taken effect, in microseconds.
     fn still(&self) -> i64 {
-        let mut n = self.sink.len();
-        let mut since = Instant::now();
         let deadline = Instant::now() + WAIT;
-        while since.elapsed() < Duration::from_millis(400) {
-            sleep(Duration::from_millis(5));
-            if self.sink.len() != n {
-                n = self.sink.len();
-                since = Instant::now();
-            }
-            assert!(Instant::now() < deadline);
+        // `None` while a decode outlasts the player's own limit.
+        while self.session.frame_on_screen().is_none() {
+            assert!(Instant::now() < deadline, "the player never settled");
+            sleep(Duration::from_millis(2));
         }
         self.sink.frames().last().unwrap().pts.rescale(MICROS).pts
+    }
+
+    /// The player reports the time after the frame is up: a command is over once it has.
+    fn wait_readout(&self, mark: usize, us: i64) {
+        self.wait_log(mark, |e| {
+            matches!(e, SessionEvent::Player(Event::Clock { position, .. }) if (position.pts - us).abs() <= 1)
+                .then_some(())
+        });
     }
 
     /// What the time readout shows.
@@ -145,6 +148,7 @@ impl Rig {
             "{what}: screen {shown}, last frame {}",
             self.last_frame
         );
+        wait_until(WAIT, || self.readout() == self.total);
         assert_eq!(self.readout(), self.total, "{what}: readout");
         assert_eq!(self.clock.now().rescale(MICROS).pts, self.total, "{what}");
     }
@@ -152,7 +156,10 @@ impl Rig {
     fn check_play_restarts(&self, what: &str) {
         let n = self.sink.len();
         self.session.send(UiCommand::TogglePause);
-        sleep(Duration::from_millis(300));
+        assert!(
+            wait_until(WAIT, || self.sink.len() > n),
+            "{what}: play showed nothing"
+        );
         self.session.send(UiCommand::TogglePause);
         let first = self.sink.frames()[n..]
             .first()
@@ -164,14 +171,25 @@ impl Rig {
     }
 
     fn go_to_end(&self) {
+        let m = self.mark();
         self.session.send(UiCommand::GoToEnd);
+        self.wait_readout(m, self.total);
+    }
+
+    fn step(&self, forward: bool) {
+        let m = self.mark();
+        self.session.send(UiCommand::Step { forward });
+        let shown = self.still();
+        self.wait_readout(m, shown);
     }
 
     fn drag_to_end(&self) {
         let target = sharpcut_media::Timestamp::new(self.total, MICROS);
+        let m = self.mark();
         for scrub in [true, false] {
             self.session.send(UiCommand::Seek { target, scrub });
         }
+        self.wait_readout(m, self.total);
     }
 
     fn segment(&self, c: UiCommand) -> Segment {
@@ -217,8 +235,12 @@ fn end_of_file(media: &[PathBuf]) {
     r.check_play_restarts("drag");
 
     // Dragging while playing.
+    let n = r.sink.len();
     r.session.send(UiCommand::Play);
-    sleep(Duration::from_millis(300));
+    assert!(
+        wait_until(Duration::from_secs(10), || r.sink.len() >= n + 5),
+        "playback never started"
+    );
     let m = r.mark();
     r.drag_to_end();
     r.wait_log(m, |e| {
@@ -229,9 +251,7 @@ fn end_of_file(media: &[PathBuf]) {
 
     // Playing into the end.
     r.go_to_end();
-    r.still();
-    r.session.send(UiCommand::Step { forward: false });
-    r.still();
+    r.step(false);
     let m = r.mark();
     r.session.send(UiCommand::Play);
     r.wait_log(m, |e| {
@@ -241,18 +261,14 @@ fn end_of_file(media: &[PathBuf]) {
 
     // Stepping off the last frame.
     r.go_to_end();
-    r.still();
-    r.session.send(UiCommand::Step { forward: false });
-    r.still();
-    r.session.send(UiCommand::Step { forward: true });
-    r.still();
+    r.step(false);
+    r.step(true);
     r.session.send(UiCommand::Step { forward: true });
     r.check_at_end("step forward");
     r.check_play_restarts("step forward");
 
     r.still();
     r.go_to_end();
-    r.still();
     r.session.send(UiCommand::Pause);
     r.check_at_end("pause at end");
 }
@@ -311,7 +327,6 @@ fn a_segment_ending_at_the_file_end_takes_the_whole_file() {
     let r = rig(&[p]);
     let inserted = r.segment(UiCommand::InsertCut);
     r.go_to_end();
-    r.still();
     let cut = r.segment(UiCommand::SetEnd);
     assert_eq!(cut.end, inserted.end);
     assert!(cut.end.is_none_or(|e| e.rescale(MICROS).pts == r.total));

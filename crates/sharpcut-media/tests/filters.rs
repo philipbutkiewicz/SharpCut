@@ -134,6 +134,7 @@ fn job(input: &Path, output: &Path, filters: Filters) -> TranscodeJob {
             filters,
             auto_deinterlace: false,
             display: None,
+            stretch: false,
         },
         audio: AudioTarget::Copy,
         subtitles: true,
@@ -141,6 +142,7 @@ fn job(input: &Path, output: &Path, filters: Filters) -> TranscodeJob {
         threads: 4,
         tracks: None,
         extras: None,
+        planned: None,
     }
 }
 
@@ -363,6 +365,84 @@ fn interlaced_output_has_the_asked_field_order() {
         );
         assert_eq!(frames(&again), 50);
         assert!(order(&again).starts_with(tag), "{}", order(&again));
+    }
+}
+
+#[test]
+fn a_flip_by_the_display_matrix_swaps_the_fields() {
+    if !x264_or_skip() {
+        return;
+    }
+    let dir = Dir::new();
+    let fast = dir.moving("fast.mkv", "50", 100);
+    let woven = dir.filtered(&fast, "woven.mkv", "interlace=scan=tff:lowpass=off");
+    for (matrix, upright) in [
+        (&["-display_rotation", "180"][..], "hflip,vflip"),
+        (&["-display_rotation", "0", "-display_vflip"], "vflip"),
+        (&["-display_rotation", "0", "-display_hflip"], "hflip"),
+    ] {
+        let turned = dir.file("turned.mkv");
+        let status = Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-y"])
+            .args(matrix)
+            .arg("-i")
+            .arg(&woven)
+            .args(["-c", "copy"])
+            .arg(&turned)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        for (vflip, then) in [
+            (false, upright.to_string()),
+            (true, format!("{upright},vflip")),
+        ] {
+            let filters = Filters {
+                vflip,
+                ..Filters::default()
+            };
+            let out = encode(&dir, &turned, "out.mkv", filters);
+            let back = dir.filtered(&out, "back.mkv", "bwdif=mode=send_field");
+            let wanted = dir.filtered(&fast, "wanted.mkv", &then);
+            let psnr = dir.psnr(&wanted, &back, 0, 2..98);
+            // 40 dB in order, 23 with the fields swapped.
+            assert!(psnr > 30.0, "{matrix:?} {vflip}: {psnr}");
+        }
+    }
+}
+
+#[test]
+fn a_dvd_raster_turned_by_the_display_matrix_is_deinterlaced() {
+    if !x264_or_skip() {
+        return;
+    }
+    let dir = Dir::new();
+    let fast = dir.moving("fast.mkv", "50", 100);
+    let woven = dir.filtered(&fast, "woven.mkv", "interlace=scan=tff:lowpass=off");
+    for (angle, kept) in [("0", true), ("180", true), ("90", false), ("270", false)] {
+        let turned = dir.file("turned.mkv");
+        let status = Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-y", "-display_rotation", angle, "-i"])
+            .arg(&woven)
+            .args(["-c", "copy"])
+            .arg(&turned)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let out = dir.file("out.mpg");
+        let mut j = job(&turned, &out, Filters::default());
+        j.container = Container::MpegPs;
+        j.video.encoder = "mpeg2video".into();
+        j.video.size = Some(size(&woven));
+        j.video.auto_deinterlace = true;
+        transcode(&j, &|_| {}, &|| false).expect("transcode");
+        let shown = Command::new(ffmpeg_bin())
+            .args(["-hide_banner", "-i"])
+            .arg(&out)
+            .args(["-vf", "showinfo", "-frames:v", "5", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&shown.stderr).into_owned();
+        assert_eq!(shown.contains(" i:P "), !kept, "{angle}: {shown}");
     }
 }
 

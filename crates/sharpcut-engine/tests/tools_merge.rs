@@ -20,7 +20,7 @@ use sharpcut_engine::tools::{
     TrackLayout, TranscodeOptions,
 };
 use sharpcut_media::export::{Container, StreamType};
-use sharpcut_media::transcode::{AudioCodec, AudioTarget, detect_encoders};
+use sharpcut_media::transcode::{AudioCodec, AudioTarget, VideoCodec, detect_encoders};
 use sharpcut_testmedia::{Cont, Fixture, Kind, ffmpeg_bin, ffprobe_bin, generate, x264_or_skip};
 use tempfile::TempDir;
 
@@ -924,6 +924,81 @@ fn messages(p: &Planned) -> Vec<&MessageKey> {
 }
 
 #[test]
+fn a_merge_into_ts_warns_about_a_container_crop() {
+    let Some(rig) = Rig::new() else { return };
+    let plain = [rig.clip("a.mkv", &[AAC_ENG]), rig.clip("b.mkv", &[AAC_ENG])];
+    let cropped = [("c.mkv", &plain[0]), ("d.mkv", &plain[1])].map(|(name, from)| {
+        let path = rig.path(name);
+        sharpcut_testmedia::set_crop(from, &path, sharpcut_testmedia::EVEN_CUT);
+        path
+    });
+    let count = |p: &Planned| {
+        let is = |m: &&&MessageKey| matches!(m, MessageKey::ExportCropShows { .. });
+        messages(p).iter().filter(is).count()
+    };
+    let info = inputs(&cropped);
+    let layout = TrackLayout::Follow(1);
+    assert_eq!(count(&merged(&info, Container::MpegTs, layout.clone())), 1);
+    assert_eq!(count(&merged(&info, Container::Mkv, layout.clone())), 0);
+    for container in [Container::Flv, Container::Asf, Container::Avi] {
+        let planned = merged(&info, container, layout.clone());
+        let said = MessageKey::ExportCropShows {
+            container: container.label().into(),
+        };
+        assert_eq!(count(&planned), 1, "{container:?}");
+        assert!(messages(&planned).contains(&&said), "{container:?}");
+        // It joins as it is.
+        assert!(!planned.preview.can_reencode, "{container:?}");
+        assert_eq!(planned.jobs.len(), 1, "{container:?}");
+    }
+    let mut req = request(&info, Container::MpegTs, layout.clone());
+    req.spec = ToolSpec::Merge {
+        container: Container::MpegTs,
+        reencode: Some(options(aac())),
+        chapters: false,
+        layout: layout.clone(),
+    };
+    assert_eq!(count(&run_plan(&req, &info)), 0);
+    let info = inputs(&plain);
+    assert_eq!(count(&merged(&info, Container::MpegTs, layout)), 0);
+}
+
+#[test]
+fn a_merge_that_loses_the_rotation_needs_a_reencode() {
+    let Some(rig) = Rig::new() else { return };
+    let plain = [rig.clip("a.mp4", &[AAC_ENG]), rig.clip("b.mp4", &[AAC_ENG])];
+    let turned = [("c.mp4", &plain[0]), ("d.mp4", &plain[1])].map(|(name, from)| {
+        let path = rig.path(name);
+        let args = ["-display_rotation", "90", "-i", s(from), "-c", "copy"];
+        ffmpeg(&[&args[..], &[s(&path)]].concat());
+        path
+    });
+    let (turned, plain) = (inputs(&turned), inputs(&plain));
+    let layout = TrackLayout::Follow(1);
+    for container in [
+        Container::MpegTs,
+        Container::M2ts,
+        Container::Flv,
+        Container::Avi,
+        Container::Asf,
+    ] {
+        let planned = merged(&turned, container, layout.clone());
+        let message = MessageKey::ToolShapeUnsupported {
+            name: "c.mp4".into(),
+            container: container.label().into(),
+        };
+        assert_eq!(blocking(&planned), [&message], "{container:?}");
+        assert!(planned.preview.can_reencode && planned.jobs.is_empty());
+        let planned = merged(&plain, container, layout.clone());
+        assert_eq!(blocking(&planned), [&message; 0], "{container:?}");
+    }
+    for container in [Container::Mp4, Container::Mov, Container::Mkv] {
+        let planned = merged(&turned, container, layout.clone());
+        assert_eq!(blocking(&planned).len(), 0, "{container:?}");
+    }
+}
+
+#[test]
 fn chosen_layout_reaches_the_job() {
     let Some(rig) = Rig::new() else { return };
     let a = rig.clip("a.mp4", &[AAC_ENG]);
@@ -940,6 +1015,50 @@ fn chosen_layout_reaches_the_job() {
         probe_lines(&out, "stream_tags=language", "a"),
         ["pol", "eng"]
     );
+}
+
+#[test]
+fn interlaced_video_its_container_turns_needs_deinterlace() {
+    let Some(r) = Rig::new() else { return };
+    let source = generate(Kind::Interlaced, Cont::Mkv);
+    for (angle, turned) in [("0", false), ("90", true), ("180", false), ("270", true)] {
+        let clip = r.path("i.mkv");
+        ffmpeg(&[
+            "-display_rotation",
+            angle,
+            "-i",
+            s(&source.path),
+            "-map",
+            "0:v",
+            "-c",
+            "copy",
+            "-t",
+            "1",
+            s(&clip),
+        ]);
+        let two = inputs(&[clip.clone(), clip]);
+        let blocks = |o| {
+            let p = reencoded(&two, TrackLayout::KeepAll, o);
+            let blocking = p.preview.issues.iter().filter(|i| i.blocks);
+            let said: Vec<_> = blocking.map(|i| (i.input, i.message.clone())).collect();
+            assert_eq!(p.jobs.is_empty(), !said.is_empty(), "{angle}");
+            said
+        };
+        let message = MessageKey::ToolInterlaced {
+            name: "i.mkv".into(),
+        };
+        let wanted = if turned {
+            vec![(Some(1), message.clone()), (Some(2), message)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(blocks(TranscodeOptions::default()), wanted, "{angle}");
+        let deinterlaced = TranscodeOptions {
+            deinterlace: true,
+            ..Default::default()
+        };
+        assert_eq!(blocks(deinterlaced), [], "{angle}");
+    }
 }
 
 #[test]
@@ -1159,4 +1278,50 @@ fn files_of_an_older_container_merge_into_it() {
         let frames: usize = paths.iter().map(|p| packet_hashes(p, "0:v").len()).sum();
         assert_eq!(packet_hashes(&out, "0:v").len(), frames, "{ext}");
     }
+}
+
+#[test]
+fn a_reencoded_merge_names_the_files_that_lose_a_second_view_or_transparency() {
+    let d = tempfile::tempdir().unwrap();
+    let clip = |name: &str, format: &str| {
+        let args = format!("-c:v ffv1 -pix_fmt {format}");
+        sharpcut_testmedia::alpha_clip(&d.path().join(name), 0.5, &args)
+    };
+    let clear = clip("clear.mkv", "yuva420p");
+    let plain = clip("plain.mkv", "yuv420p");
+    let spatial = sharpcut_testmedia::spatial_clip(d.path());
+    let lost = |paths: [&PathBuf; 2], codec: VideoCodec, reencode: bool| {
+        let info = inputs(&paths.map(Clone::clone));
+        let mut req = request(&info, Container::Mkv, TrackLayout::Follow(1));
+        if let ToolSpec::Merge { reencode: r, .. } = &mut req.spec {
+            *r = reencode.then(|| TranscodeOptions {
+                codec,
+                ..options(AudioTarget::Drop)
+            });
+        }
+        let settings = Settings::default();
+        let encoders = detect_encoders(false);
+        let env = ToolEnv {
+            settings: &settings,
+            probe: &Probe,
+            encoders: &encoders,
+            now_ms: 0,
+        };
+        let p = plan(&req, &info, &env);
+        (p.preview.issues.iter())
+            .filter(|i| matches!(i.message, MessageKey::ToolSecondViewLost { .. }))
+            .map(|i| (i.input.unwrap(), i.blocks))
+            .collect::<Vec<_>>()
+    };
+    use VideoCodec::{Ffv1, Mpeg4};
+    assert_eq!(lost([&plain, &clear], Mpeg4, true), [(2, false)]);
+    assert_eq!(
+        lost([&clear, &spatial], Mpeg4, true),
+        [(1, false), (2, false)]
+    );
+    // The first file sets the pixel format.
+    assert_eq!(lost([&clear, &plain], Ffv1, true), []);
+    assert_eq!(lost([&plain, &clear], Ffv1, true), [(2, false)]);
+    assert_eq!(lost([&clear, &spatial], Ffv1, true), [(2, false)]);
+    assert_eq!(lost([&clear, &clear], Mpeg4, false), []);
 }

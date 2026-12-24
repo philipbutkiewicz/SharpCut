@@ -8,6 +8,7 @@ use ff::util::format::Sample;
 use ff::util::format::sample::Type as SampleType;
 use ffmpeg_next as ff;
 
+use crate::crop::PictureDecoder;
 use crate::error::MediaError;
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
 use crate::probe::{info_from, open, rational, read_packet};
@@ -56,7 +57,7 @@ impl Clock {
 struct Video {
     index: usize,
     tb: Rational,
-    decoder: ff::decoder::Video,
+    decoder: PictureDecoder,
     size: Option<(u32, u32)>,
     scaler: Option<((Pixel, u32, u32, bool), scaling::Context)>,
     clock: Clock,
@@ -199,15 +200,17 @@ impl Video {
         let step = rate
             .filter(|r| r.num > 0 && r.den > 0)
             .map_or(0.04, |r| f64::from(r.den) / f64::from(r.num));
+        let params = ctx.stream(index).ok_or(MediaError::NoStreams)?.parameters();
         let (mut context, tb) = context(ctx, index)?;
         context.set_threading(ff::threading::Config {
             kind: ff::threading::Type::Frame,
             count: 0,
         });
+        let decoder = context.decoder().video().map_err(|_| MediaError::Decode)?;
         Ok(Video {
             index,
             tb,
-            decoder: context.decoder().video().map_err(|_| MediaError::Decode)?,
+            decoder: PictureDecoder::new(decoder, &params),
             size: None,
             scaler: None,
             clock: Clock::default(),

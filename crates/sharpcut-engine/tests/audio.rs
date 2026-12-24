@@ -264,3 +264,141 @@ fn cpal_lists_devices() {
     }
     let _ = CpalBackend::new();
 }
+
+#[cfg(target_os = "linux")]
+mod sound_server {
+    use std::process::Command;
+    use std::sync::{Mutex, mpsc};
+
+    use super::*;
+
+    /// Both tests look for the one stream of this process.
+    static ALONE: Mutex<()> = Mutex::new(());
+
+    fn run(program: &str, args: &[&str]) -> String {
+        let out = Command::new(program).args(args).output().unwrap();
+        assert!(out.status.success(), "{program} {args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn property<'a>(stream: &'a str, name: &str) -> Option<&'a str> {
+        let line = stream.lines().find_map(|l| {
+            let (key, value) = l.trim().split_once(" = ")?;
+            (key == name).then_some(value)
+        })?;
+        Some(line.trim_matches('"'))
+    }
+
+    /// The PipeWire node of the stream this process plays.
+    fn own_stream() -> Option<String> {
+        let pid = std::process::id().to_string();
+        run("pactl", &["list", "sink-inputs"])
+            .split("Sink Input #")
+            .find(|s| property(s, "application.process.id") == Some(&pid))
+            .and_then(|s| property(s, "object.id"))
+            .map(str::to_string)
+    }
+
+    struct Output {
+        backend: CpalBackend,
+        _writer: AudioWriter,
+        lost: Arc<AtomicUsize>,
+    }
+
+    fn open(device: Option<&str>) -> Output {
+        let lost = Arc::new(AtomicUsize::new(0));
+        let counter = lost.clone();
+        let on_lost = Box::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        let (writer, feed) = AudioFeed::new(PlaybackClock::new(), 4, on_lost);
+        let mut backend = CpalBackend::new();
+        let settings = AudioSettings {
+            device: device.map(str::to_string),
+            ..AudioSettings::default()
+        };
+        backend.open(&settings, feed).unwrap();
+        Output {
+            backend,
+            _writer: writer,
+            lost,
+        }
+    }
+
+    /// Only libpulse writes the cookie file, so it is missing where nothing used it yet.
+    #[test]
+    #[ignore = "needs a PipeWire session"]
+    fn devices_are_listed_without_a_cookie_file() {
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "cpal_lists_devices"])
+            .env("HOME", "/nonexistent")
+            .env_remove("PULSE_COOKIE")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    /// Freezing the session for a suspend interrupts system calls the same way.
+    #[test]
+    #[ignore = "needs a PipeWire session, pactl and pw-cli"]
+    fn a_stopped_and_continued_program_keeps_its_output() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut o = open(None);
+        sleep(Duration::from_millis(300));
+        let me = std::process::id();
+        let script = format!("kill -STOP {me}; sleep 1; kill -CONT {me}");
+        let mut freezer = Command::new("sh").args(["-c", &script]).spawn().unwrap();
+        sleep(Duration::from_secs(2));
+        freezer.wait().unwrap();
+        assert_eq!(o.lost.load(Ordering::SeqCst), 0);
+        assert!(own_stream().is_some(), "nothing is playing");
+        o.backend.close();
+    }
+
+    #[test]
+    #[ignore = "needs a PipeWire session, pactl and pw-cli"]
+    fn a_stream_the_server_ends_is_lost_and_still_closes() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let Output {
+            mut backend,
+            _writer,
+            lost,
+        } = open(None);
+        let node = own_stream().expect("the stream is not on the server");
+        assert_eq!(lost.load(Ordering::SeqCst), 0);
+        run("pw-cli", &["destroy", &node]);
+        sleep(Duration::from_secs(1));
+        assert_eq!(lost.load(Ordering::SeqCst), 1);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            backend.close();
+            tx.send(()).unwrap();
+        });
+        assert!(
+            rx.recv_timeout(Duration::from_secs(5)).is_ok(),
+            "close hung"
+        );
+    }
+
+    /// The server would move the stream to the default device.
+    #[test]
+    #[ignore = "needs a PipeWire session and pactl"]
+    fn a_chosen_device_that_disappears_is_lost() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let sink = [
+            "load-module",
+            "module-null-sink",
+            "sink_name=sharpcut_test",
+            "sink_properties=device.description=SharpCutTest",
+        ];
+        let module = run("pactl", &sink);
+        let mut o = open(Some("SharpCutTest"));
+        sleep(Duration::from_millis(300));
+        let before = o.lost.load(Ordering::SeqCst);
+        run("pactl", &["unload-module", module.trim()]);
+        sleep(Duration::from_secs(1));
+        assert_eq!((before, o.lost.load(Ordering::SeqCst)), (0, 1));
+        assert!(own_stream().is_none(), "it plays on another device");
+        o.backend.close();
+    }
+}

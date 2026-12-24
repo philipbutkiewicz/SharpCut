@@ -95,7 +95,7 @@ fn matrix(frame: &ff::frame::Video, hdr: bool) -> i32 {
         Space::SMPTE240M => ff::ffi::SWS_CS_SMPTE240M,
         Space::BT2020NCL | Space::BT2020CL => ff::ffi::SWS_CS_BT2020,
         _ if hdr => ff::ffi::SWS_CS_BT2020,
-        _ if crate::vdec::uses_bt709(frame.height()) => ff::ffi::SWS_CS_ITU709,
+        _ if crate::crop::frame_uses_bt709(frame) => ff::ffi::SWS_CS_ITU709,
         _ => ff::ffi::SWS_CS_ITU601,
     }
 }
@@ -310,6 +310,36 @@ fn turn(src: Vec<u8>, w: u32, h: u32, rotation: u16) -> (Vec<u8>, u32, u32) {
 }
 
 impl Capture {
+    /// Left and right swapped, or top and bottom.
+    pub fn mirrored(mut self, sideways: bool) -> Capture {
+        let row = self.width as usize * 3;
+        if sideways {
+            for line in self.rgb.chunks_exact_mut(row) {
+                line.as_chunks_mut::<3>().0.reverse();
+            }
+        } else {
+            self.rgb = self
+                .rgb
+                .chunks_exact(row)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
+        }
+        self
+    }
+
+    /// Clockwise by 90, 180 or 270 degrees.
+    pub fn turned(self, degrees: u16) -> Capture {
+        let (rgb, width, height) = turn(self.rgb, self.width, self.height, degrees);
+        Capture {
+            rgb,
+            width,
+            height,
+            ..self
+        }
+    }
+
     pub fn encode(&self, format: ImageFormat) -> Result<Vec<u8>, MediaError> {
         crate::probe::init();
         let (w, h) = (self.width, self.height);

@@ -9,7 +9,8 @@ use sharpcut_app::app::{AppDirs, AppHandle};
 use sharpcut_app::bind::bind_all;
 use sharpcut_app::{
     AppState, DetectState, DialogId, InputsState, MainWindow, MarkersState, MergeState,
-    ModelsState, ObjectsState, RemuxState, TrainingState, TranscodeState, ViewsState,
+    ModelsState, ObjectsState, RemuxState, TrainingState, TranscodeState, TransformState,
+    ViewsState,
 };
 use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::player::{PresentedFrame, VideoSink};
@@ -90,6 +91,8 @@ fn click(win: &MainWindow, label: &str) {
 fn up(win: &MainWindow) -> Vec<DialogId> {
     let s = win.global::<AppState>();
     let info = s.get_info_dialog();
+    let t = win.global::<TransformState>();
+    let transform = t.get_shown().then(|| t.get_kind());
     [
         (win.global::<MergeState>().get_shown(), DialogId::Merge),
         (win.global::<RemuxState>().get_shown(), DialogId::Remux),
@@ -97,6 +100,9 @@ fn up(win: &MainWindow) -> Vec<DialogId> {
             win.global::<TranscodeState>().get_shown(),
             DialogId::Transcode,
         ),
+        (transform == Some(0), DialogId::Rotate),
+        (transform == Some(1), DialogId::Crop),
+        (transform == Some(2), DialogId::Resize),
         (win.global::<DetectState>().get_shown(), DialogId::Detect),
         (win.global::<ObjectsState>().get_shown(), DialogId::Objects),
         (win.global::<ModelsState>().get_shown(), DialogId::Models),
@@ -117,10 +123,13 @@ fn up(win: &MainWindow) -> Vec<DialogId> {
     .collect()
 }
 
-const DIALOGS: [DialogId; 14] = [
+const DIALOGS: [DialogId; 17] = [
     DialogId::Merge,
     DialogId::Remux,
     DialogId::Transcode,
+    DialogId::Rotate,
+    DialogId::Crop,
+    DialogId::Resize,
     DialogId::Detect,
     DialogId::Objects,
     DialogId::Models,
@@ -284,7 +293,7 @@ fn rect(win: &MainWindow, name: &str) -> Option<(f32, f32, f32, f32)> {
 
 #[test]
 fn markers_sit_beside_the_segments_at_the_smallest_window() {
-    let b = bound(960, 600);
+    let b = bound(960, 460);
     let s = b.win.global::<AppState>();
     let m = b.win.global::<MarkersState>();
     s.set_jobs_collapsed(false);
@@ -335,7 +344,7 @@ fn settings_lists_take_the_height_they_need_up_to_the_window() {
 
 #[test]
 fn every_dialog_fits_the_window() {
-    for (width, height) in [(960, 600), (1920, 1200)] {
+    for (width, height) in [(960, 460), (1920, 1200)] {
         let b = bound(width, height);
         for id in DIALOGS {
             choose(&b.win, id);
@@ -384,7 +393,7 @@ fn a_model_sub_view_opened_from_detection_is_replaced_in_one_go() {
 
 #[test]
 fn the_advanced_batch_detection_fits_the_smallest_window() {
-    let b = bound(960, 600);
+    let b = bound(960, 460);
     let d = b.win.global::<DetectState>();
     b.win.global::<ViewsState>().set_detect(true);
     choose(&b.win, DialogId::Detect);
@@ -399,4 +408,91 @@ fn the_advanced_batch_detection_fits_the_smallest_window() {
     };
     // The column headings sit between the two.
     assert!(edges("Add URL…").1 + 20.0 <= edges("Blank Threshold").0);
+}
+
+#[test]
+fn the_compact_layout_starts_below_a_window_of_600() {
+    for (height, low) in [(620, false), (600, false), (599, true)] {
+        let b = bound(960, height);
+        assert_eq!(b.win.get_low(), low, "window {height}");
+    }
+}
+
+#[test]
+fn nothing_overlaps_at_the_smallest_window() {
+    let b = bound(960, 460);
+    let s = b.win.global::<AppState>();
+    s.set_thumbnails_on(true);
+    s.set_waveform_on(true);
+    s.set_jobs_collapsed(false);
+    for lanes in [0, 2, 5] {
+        b.win.global::<MarkersState>().set_lanes(lanes);
+        settle();
+        let at = |name: &str| rect(&b.win, name).unwrap();
+        let bottom = |name: &str| at(name).1 + at(name).3;
+        for panel in ["JobsPanel", "SegmentsPanel"] {
+            assert!(
+                bottom(panel) <= at("TransportBar").1 + 0.5,
+                "{panel}, {lanes} lanes"
+            );
+            assert!(at(panel).3 >= 86.0, "{panel}, {lanes} lanes");
+        }
+        assert!(bottom("TransportBar") <= at("CutToolbar").1 + 0.5);
+        assert!(bottom("CutToolbar") <= at("Timeline").1 + 0.5);
+        assert!(bottom("Timeline") <= 460.5, "{lanes} lanes");
+    }
+}
+
+/// The label tab does not scroll the dialog: a finger draws boxes there.
+#[test]
+fn the_label_tab_fits_the_smallest_window() {
+    let b = bound(960, 460);
+    choose(&b.win, DialogId::Training);
+    b.win.global::<TrainingState>().set_tab(0);
+    settle();
+    for label in ["Video position", "Add Frame"] {
+        let e = ElementHandle::find_by_accessible_label(&b.win, label)
+            .find(|e| e.size().height > 0.0)
+            .unwrap_or_else(|| panic!("no element labelled {label:?}"));
+        // The card ends 16 above the window's edge and pads its body by 20.
+        let bottom = e.absolute_position().y + e.size().height;
+        assert!(bottom <= 424.0, "{label} ends at {bottom}");
+    }
+}
+
+/// The smallest window on a screen that has room for it.
+#[test]
+fn everything_is_usable_at_the_full_minimum() {
+    let b = bound(960, 900);
+    let full = b.win.get_full_height();
+    b.win.window().set_size(PhysicalSize::new(960, full as u32));
+    let s = b.win.global::<AppState>();
+    s.set_thumbnails_on(true);
+    s.set_waveform_on(true);
+    s.set_jobs_collapsed(false);
+    s.set_segments_collapsed(false);
+    settle();
+    let at = |name: &str| rect(&b.win, name).unwrap();
+    let bottom = |name: &str| at(name).1 + at(name).3;
+    assert!(b.win.get_low());
+    // Header 36, list padding 8, two rows of 68 with 2 between, total 50.
+    assert!(at("SegmentsPanel").3 >= 232.0, "{:?}", at("SegmentsPanel"));
+    // The ruler 44, the lane 62 with block times, the strips 60 and 24 below.
+    assert!(at("Timeline").3 >= 190.0, "{:?}", at("Timeline"));
+    assert!(bottom("Timeline") <= full + 0.5);
+}
+
+// The finder skips what is scrolled out of sight.
+#[test]
+fn the_label_tab_error_is_visible_when_it_appears() {
+    let b = bound(960, 460);
+    choose(&b.win, DialogId::Training);
+    b.win.global::<TrainingState>().set_tab(0);
+    b.win.global::<TrainingState>().set_error(2);
+    settle();
+    let e = ElementHandle::find_by_accessible_label(&b.win, "A class needs its own name.")
+        .find(|e| e.size().height > 0.0)
+        .expect("the error");
+    let bottom = e.absolute_position().y + e.size().height;
+    assert!(bottom <= 424.0, "ends at {bottom}");
 }

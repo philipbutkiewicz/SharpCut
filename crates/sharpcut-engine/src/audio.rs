@@ -5,15 +5,18 @@ mod coreaudio;
 mod device;
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 mod format;
+#[cfg(target_os = "linux")]
+mod pulse;
 #[cfg(any(target_os = "macos", test))]
 mod recovery;
 #[cfg(windows)]
 mod wasapi;
 
 use std::any::Any;
+#[cfg(not(target_os = "linux"))]
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -31,6 +34,7 @@ use crate::messages::MessageKey;
 use device::{HwDriver, HwError, HwStream, SharedSource, Source};
 use format::Dither;
 
+const MICROS: Rational = Rational::new(1, 1_000_000);
 const DEFAULT_NULL_RATE: u32 = 48_000;
 const NULL_CHANNELS: u16 = 2;
 const SCRATCH_FRAMES: usize = 4096;
@@ -122,12 +126,20 @@ impl OpenedAudio {
 pub struct AudioItem {
     media_time: Timestamp,
     generation: u64,
+    /// The oldest generation whose sound this one goes on from.
+    follows: u64,
+    /// Seconds of source per second played.
+    speed: f64,
     samples: Vec<f32>,
 }
 
 struct Lost {
     callback: Mutex<Box<dyn Fn() + Send>>,
     fired: AtomicBool,
+    moved: Mutex<Box<dyn Fn(bool) + Send>>,
+    progress: Arc<Progress>,
+    /// Taking this output can move the system default without the user.
+    moves_itself: AtomicBool,
 }
 
 impl Lost {
@@ -138,20 +150,77 @@ impl Lost {
         let f = self.callback.lock().unwrap_or_else(|e| e.into_inner());
         f();
     }
+
+    /// The system default is another device now. May be reported more than once.
+    fn moved(&self) {
+        // Read now: by the time the report is handled the output may have started.
+        let unasked = self.moves_itself.load(Ordering::SeqCst)
+            && !self.progress.started.load(Ordering::Relaxed);
+        let f = self.moved.lock().unwrap_or_else(|e| e.into_inner());
+        f(unasked);
+    }
+
+    /// The device followed is gone and the system names another: never the output's own doing.
+    #[cfg(target_os = "macos")]
+    fn successor(&self) {
+        let f = self.moved.lock().unwrap_or_else(|e| e.into_inner());
+        f(false);
+    }
+
+    /// The device is not held any more: a default that moves now is the user's doing.
+    fn given_up(&self) {
+        self.moves_itself.store(false, Ordering::SeqCst);
+    }
+
+    /// From now on a default reported before the device asks for sound may be its own doing.
+    fn system_moves_default(&self) {
+        self.moves_itself.store(true, Ordering::SeqCst);
+    }
+}
+
+/// The system default as last seen. Not having one is no output to move to, but the next one is
+/// news then, even if it is the one from before.
+#[cfg(any(windows, target_os = "linux", test))]
+struct Seen<T>(Option<T>);
+
+#[cfg(any(windows, target_os = "linux", test))]
+impl<T: PartialEq> Seen<T> {
+    fn moves_to(&mut self, now: Option<T>) -> bool {
+        let moves = now.is_some() && now != self.0;
+        self.0 = now;
+        moves
+    }
 }
 
 pub struct AudioFeed {
     consumer: rtrb::Consumer<AudioItem>,
     recycle: rtrb::Producer<Vec<f32>>,
     generation: Arc<AtomicU64>,
+    progress: Arc<Progress>,
     clock: PlaybackClock,
     lost: Arc<Lost>,
 }
+
+/// Shared without locks between the writer and the device callback.
+struct Progress {
+    /// The oldest generation whose sound the current one goes on from.
+    follows: AtomicU64,
+    /// The generation `played_us` belongs to, `UNSET` while the callback changes them.
+    played: AtomicU64,
+    /// Source time where the sound given to the device ends.
+    played_us: AtomicI64,
+    /// The device has asked for sound.
+    started: AtomicBool,
+}
+
+const UNSET: u64 = u64::MAX;
 
 pub struct AudioWriter {
     producer: rtrb::Producer<AudioItem>,
     recycled: rtrb::Consumer<Vec<f32>>,
     generation: Arc<AtomicU64>,
+    progress: Arc<Progress>,
+    speed: f64,
 }
 
 impl AudioFeed {
@@ -165,30 +234,77 @@ impl AudioFeed {
         // One slot more than the item ring so that returning a buffer never fails.
         let (recycle, recycled) = rtrb::RingBuffer::new(capacity + 1);
         let generation = Arc::new(AtomicU64::new(0));
+        let progress = Arc::new(Progress {
+            follows: AtomicU64::new(0),
+            played: AtomicU64::new(UNSET),
+            played_us: AtomicI64::new(0),
+            started: AtomicBool::new(false),
+        });
         (
             AudioWriter {
                 producer,
                 recycled,
                 generation: generation.clone(),
+                progress: progress.clone(),
+                speed: 1.0,
             },
             AudioFeed {
                 consumer,
                 recycle,
                 generation,
+                progress: progress.clone(),
                 clock,
                 lost: Arc::new(Lost {
+                    progress,
+                    moves_itself: AtomicBool::new(false),
                     callback: Mutex::new(on_lost),
                     fired: AtomicBool::new(false),
+                    moved: Mutex::new(Box::new(|_| {})),
                 }),
             },
         )
     }
 }
 
+impl AudioFeed {
+    /// For an output on the system default. Called on the backend's or a system thread, with
+    /// true when the output itself may have moved the default: the system can do that, and the
+    /// device had not asked for sound.
+    pub fn on_default_moved(&mut self, moved: Box<dyn Fn(bool) + Send>) {
+        *self.lost.moved.lock().unwrap_or_else(|e| e.into_inner()) = moved;
+    }
+}
+
 impl AudioWriter {
     /// Items older than this are discarded by the device callback without blocking.
-    pub fn set_generation(&self, generation: u64) {
+    pub fn set_generation(&mut self, generation: u64) {
+        // First: the callback reads the generation before this.
+        self.progress.follows.store(generation, Ordering::SeqCst);
         self.generation.store(generation, Ordering::Release);
+    }
+
+    /// Like `set_generation`, but the new sound goes on from what was played last: the device
+    /// is ahead of the clock, so what it had already is skipped and not played twice.
+    pub fn continue_generation(&mut self, generation: u64) {
+        self.generation.store(generation, Ordering::Release);
+    }
+
+    /// Source time in microseconds where the sound given to the device ends, if new sound goes on
+    /// from it. A device with a long latency is far ahead of the clock.
+    pub fn played_to(&self) -> Option<i64> {
+        let of = self.progress.played.load(Ordering::SeqCst);
+        let at = self.progress.played_us.load(Ordering::SeqCst);
+        let same = of != UNSET && of == self.progress.played.load(Ordering::SeqCst);
+        (same && of >= self.progress.follows.load(Ordering::SeqCst)).then_some(at)
+    }
+
+    pub fn started(&self) -> bool {
+        self.progress.started.load(Ordering::Relaxed)
+    }
+
+    /// How fast the sound pushed from now on goes through the source.
+    pub fn set_speed(&mut self, speed: f64) {
+        self.speed = speed;
     }
 
     pub fn push(
@@ -201,6 +317,8 @@ impl AudioWriter {
             .push(AudioItem {
                 media_time,
                 generation,
+                follows: self.progress.follows.load(Ordering::SeqCst),
+                speed: self.speed,
                 samples,
             })
             .map_err(|rtrb::PushError::Full(item)| item.samples)
@@ -216,13 +334,13 @@ impl AudioWriter {
     }
 }
 
-struct Shared {
+pub(crate) struct Shared {
     volume: AtomicU32,
     muted: AtomicBool,
 }
 
 impl Shared {
-    fn new() -> Arc<Shared> {
+    pub(crate) fn new() -> Arc<Shared> {
         Arc::new(Shared {
             volume: AtomicU32::new(1.0f32.to_bits()),
             muted: AtomicBool::new(false),
@@ -247,24 +365,88 @@ impl Shared {
     }
 }
 
-struct Rendered {
+pub(crate) struct Rendered {
+    pub(crate) generation: u64,
+    pub(crate) media_time: Timestamp,
+    /// What the device held before it.
+    queued: Queued,
+}
+
+/// The sound given to the device last.
+#[derive(Clone, Copy)]
+struct Played {
     generation: u64,
-    media_time: Timestamp,
+    /// Source time where it ends, in samples.
+    end: i64,
+    queued: Queued,
+    /// The clock was told that all of it has been heard.
+    heard: bool,
+}
+
+const QUEUED_PARTS: usize = 8;
+
+/// What the device was given last, by the speed it goes through the source: silence at zero.
+/// The device can still hold several speeds. Oldest first; the sound before the first part is
+/// taken to have had its speed.
+#[derive(Clone, Copy)]
+struct Queued {
+    parts: [(f64, usize); QUEUED_PARTS],
+    len: usize,
+}
+
+impl Queued {
+    fn new(speed: f64) -> Queued {
+        let mut parts = [(0.0, 0); QUEUED_PARTS];
+        parts[0].0 = speed;
+        Queued { parts, len: 1 }
+    }
+
+    fn add(&mut self, speed: f64, frames: usize) {
+        let last = &mut self.parts[self.len - 1];
+        if last.0 == speed {
+            last.1 = last.1.saturating_add(frames);
+            return;
+        }
+        if self.len == QUEUED_PARTS {
+            // The two oldest become one that covers as much source.
+            let [(a, n), (b, m)] = [self.parts[0], self.parts[1]];
+            let frames = n.saturating_add(m);
+            let source = a * n as f64 + b * m as f64;
+            self.parts.copy_within(1.., 0);
+            self.parts[0] = (source / frames.max(1) as f64, frames);
+            self.len -= 1;
+        }
+        self.parts[self.len] = (speed, frames);
+        self.len += 1;
+    }
+
+    /// Seconds of source in the last `latency` given to the device.
+    fn source_secs(&self, latency: Duration, rate: u32) -> f64 {
+        let mut left = latency.as_secs_f64();
+        let mut source = 0.0;
+        for (speed, frames) in self.parts[..self.len].iter().rev() {
+            let secs = left.min(*frames as f64 / rate as f64);
+            source += secs * speed;
+            left -= secs;
+        }
+        source + left * self.parts[0].0
+    }
 }
 
 /// Runs on the device callback: no locks held across calls, no allocation, no blocking.
-struct Renderer {
+pub(crate) struct Renderer {
     feed: AudioFeed,
     shared: Arc<Shared>,
     channels: usize,
     rate: u32,
     current: Option<(AudioItem, usize)>,
+    played: Option<Played>,
     gain: f32,
     coef: f32,
 }
 
 impl Renderer {
-    fn new(feed: AudioFeed, shared: Arc<Shared>, format: AudioFormat) -> Renderer {
+    pub(crate) fn new(feed: AudioFeed, shared: Arc<Shared>, format: AudioFormat) -> Renderer {
         let gain = shared.target();
         Renderer {
             feed,
@@ -272,6 +454,7 @@ impl Renderer {
             channels: format.channels.max(1) as usize,
             rate: format.sample_rate,
             current: None,
+            played: None,
             gain,
             coef: 1.0 - (-1.0 / (format.sample_rate as f32 * GAIN_TIME_CONSTANT_SECS)).exp(),
         }
@@ -283,9 +466,29 @@ impl Renderer {
         let _ = self.feed.recycle.push(samples);
     }
 
+    fn source_ticks(&self, t: Timestamp) -> i64 {
+        t.rescale(Rational::new(1, self.rate as i32)).pts
+    }
+
+    /// The last sound, if `item` is the first of a newer generation that goes on from it.
+    fn followed(&self, item: &AudioItem) -> Option<Played> {
+        self.played
+            .filter(|p| item.generation > p.generation && item.follows <= p.generation)
+    }
+
+    /// Samples at the start of `item` that the device was already given.
+    fn overlap(&self, item: &AudioItem) -> usize {
+        let Some(last) = self.followed(item) else {
+            return 0;
+        };
+        let twice = last.end - self.source_ticks(item.media_time);
+        let frames = (twice.max(0) as f64 / item.speed).ceil() as usize;
+        (frames * self.channels).min(item.samples.len())
+    }
+
     fn fill(&mut self, out: &mut [f32]) -> Option<Rendered> {
+        self.feed.progress.started.store(true, Ordering::Relaxed);
         let current_gen = self.feed.generation.load(Ordering::Acquire);
-        let speed = self.feed.clock.speed();
         let mut first = None;
         let mut filled = 0;
         while filled < out.len() {
@@ -301,35 +504,88 @@ impl Renderer {
                         self.retire(item);
                         continue;
                     }
-                    Ok(item) => self.current = Some((item, 0)),
+                    Ok(item) => {
+                        let start = self.overlap(&item);
+                        self.current = Some((item, start));
+                    }
                     Err(_) => break,
                 }
             }
-            let Some((item, pos)) = self.current.as_mut() else {
+            let Some((item, pos)) = &self.current else {
                 break;
             };
-            let n = (out.len() - filled).min(item.samples.len() - *pos);
-            if first.is_none() && n > 0 {
-                let base = item.media_time.rescale(Rational::new(1, self.rate as i32));
-                // Tempo-stretched audio covers `speed` seconds of source per second played.
-                let offset = ((*pos / self.channels) as f64 * speed).round() as i64;
-                first = Some(Rendered {
+            let (pos, speed) = (*pos, item.speed);
+            let n = (out.len() - filled).min(item.samples.len() - pos);
+            if n > 0 {
+                let base = self.source_ticks(item.media_time);
+                let source = |samples: usize| {
+                    let offset = ((samples / self.channels) as f64 * speed).round() as i64;
+                    base.saturating_add(offset)
+                };
+                let mut queued = match self.played {
+                    Some(p) if p.generation == item.generation => p.queued,
+                    _ => self.followed(item).map_or(Queued::new(speed), |p| p.queued),
+                };
+                first.get_or_insert(Rendered {
                     generation: item.generation,
-                    media_time: Timestamp::new(base.pts.saturating_add(offset), base.tb),
+                    media_time: Timestamp::new(source(pos), Rational::new(1, self.rate as i32)),
+                    queued,
+                });
+                queued.add(speed, n / self.channels);
+                self.played = Some(Played {
+                    generation: item.generation,
+                    end: source(pos + n),
+                    queued,
+                    heard: false,
                 });
             }
-            out[filled..filled + n].copy_from_slice(&item.samples[*pos..*pos + n]);
+            out[filled..filled + n].copy_from_slice(&item.samples[pos..pos + n]);
             filled += n;
-            *pos += n;
-            if *pos >= item.samples.len()
-                && let Some((item, _)) = self.current.take()
-            {
-                self.retire(item);
+            if let Some((item, at)) = self.current.take() {
+                if at + n >= item.samples.len() {
+                    self.retire(item);
+                } else {
+                    self.current = Some((item, at + n));
+                }
             }
         }
         out[filled..].fill(0.0);
+        if let Some(p) = &mut self.played {
+            if filled < out.len() {
+                p.queued.add(0.0, (out.len() - filled) / self.channels);
+            }
+            let shared = &self.feed.progress;
+            if first.is_some() {
+                let end = Timestamp::new(p.end, Rational::new(1, self.rate as i32));
+                shared.played.store(UNSET, Ordering::SeqCst);
+                shared
+                    .played_us
+                    .store(end.rescale(MICROS).pts, Ordering::SeqCst);
+                shared.played.store(p.generation, Ordering::SeqCst);
+            }
+        }
         self.apply_gain(out);
         first
+    }
+
+    /// Nothing new is played, but the sound before it is still being heard: the clock follows it
+    /// to its end, whatever speed is set now.
+    fn report_rest(&mut self, before: Played, latency: Duration) {
+        let generation = self.feed.generation.load(Ordering::Acquire);
+        let goes_on = self.feed.progress.follows.load(Ordering::SeqCst) <= before.generation;
+        if before.heard || !goes_on {
+            return;
+        }
+        let behind = before.queued.source_secs(latency, self.rate);
+        let ticks = (behind * self.rate as f64).round() as i64;
+        let at = Timestamp::new(
+            before.end.saturating_sub(ticks),
+            Rational::new(1, self.rate as i32),
+        );
+        self.feed.clock.audio_progress(generation, at);
+        if let Some(p) = &mut self.played {
+            p.heard = ticks == 0;
+        }
     }
 
     fn apply_gain(&mut self, out: &mut [f32]) {
@@ -346,22 +602,27 @@ impl Renderer {
     }
 
     /// `latency` is how long until `out` is heard.
-    fn fill_report(&mut self, out: &mut [f32], latency: Duration) -> Option<Rendered> {
+    pub(crate) fn fill_report(&mut self, out: &mut [f32], latency: Duration) -> Option<Rendered> {
+        let before = self.played;
         let mut rendered = self.fill(out);
         if let Some(r) = rendered.as_mut() {
-            let behind = latency.as_secs_f64() * self.feed.clock.speed();
+            let behind = r.queued.source_secs(latency, self.rate);
             let tb = r.media_time.tb;
             let ticks = (behind * tb.den as f64 / tb.num as f64).round() as i64;
             r.media_time = Timestamp::new(r.media_time.pts.saturating_sub(ticks), tb);
         }
         if let Some(r) = &rendered {
             self.feed.clock.audio_progress(r.generation, r.media_time);
+        } else if let Some(before) = before {
+            self.report_rest(before, latency);
         }
         rendered
     }
 }
 
 pub trait AudioBackend: Send {
+    /// On the system default a failed open goes on listening: `AudioFeed::on_default_moved` is
+    /// called until the next `open` or `close`.
     fn open(
         &mut self,
         settings: &AudioSettings,
@@ -370,7 +631,13 @@ pub trait AudioBackend: Send {
     fn set_volume(&mut self, v: f32);
     fn set_muted(&mut self, muted: bool);
     fn close(&mut self);
+    /// Ends an `open` that waits for the system, for good and from any thread.
+    fn interrupter(&self) -> Interrupter {
+        Box::new(|| {})
+    }
 }
+
+pub type Interrupter = Box<dyn Fn() + Send + Sync>;
 
 #[derive(Clone, Debug)]
 pub struct NullEntry {
@@ -382,6 +649,10 @@ pub struct NullBackend {
     shared: Arc<Shared>,
     log: Arc<Mutex<Vec<NullEntry>>>,
     lost: Option<Arc<Lost>>,
+    stillborn: bool,
+    fails: bool,
+    moving: bool,
+    moves_itself: bool,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -398,8 +669,39 @@ impl NullBackend {
             shared: Shared::new(),
             log: Arc::new(Mutex::new(Vec::new())),
             lost: None,
+            stillborn: false,
+            fails: false,
+            moving: false,
+            moves_itself: false,
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
+        }
+    }
+
+    /// Devices opened from now on are gone before they take any sound.
+    pub fn lose_on_open(&mut self) {
+        self.stillborn = true;
+    }
+
+    /// From now on no device opens. `move_default` still reports, as a listener left behind does.
+    pub fn fail_on_open(&mut self) {
+        self.fails = true;
+    }
+
+    /// Devices opened from now on report a moved default before they ask for sound.
+    pub fn move_on_open(&mut self) {
+        self.moving = true;
+    }
+
+    /// Devices opened from now on can move the default by being taken, as a hog on macOS does.
+    pub fn moves_default_itself(&mut self) {
+        self.moves_itself = true;
+    }
+
+    /// The system default changes while the device stays.
+    pub fn move_default(&self) {
+        if let Some(lost) = &self.lost {
+            lost.moved();
         }
     }
 
@@ -430,6 +732,19 @@ impl AudioBackend for NullBackend {
         let stop = self.stop.clone();
         let log = self.log.clone();
         let lost = feed.lost.clone();
+        if self.stillborn {
+            lost.fire();
+        }
+        if self.moves_itself {
+            lost.system_moves_default();
+        }
+        if self.moving {
+            lost.moved();
+        }
+        if self.fails {
+            lost.given_up();
+            return Err(MessageKey::AudioNoDevice);
+        }
         let mut renderer = Renderer::new(feed, self.shared.clone(), format);
         self.thread = Some(thread::spawn(move || {
             let start = Instant::now();
@@ -501,6 +816,14 @@ pub fn recover_devices(journal: &Path) {
     let _ = journal;
 }
 
+/// Without a sound server ALSA lists every plugin of every card, most of them
+/// unusable, so there is only the default.
+#[cfg(target_os = "linux")]
+pub fn list_devices() -> Vec<DeviceInfo> {
+    pulse::list_devices()
+}
+
+#[cfg(not(target_os = "linux"))]
 pub fn list_devices() -> Vec<DeviceInfo> {
     let host = cpal::default_host();
     let driver = platform_driver();
@@ -600,6 +923,22 @@ fn resolve_device<D>(
     }
 }
 
+/// Why no output opened.
+struct Failed {
+    key: MessageKey,
+    /// Reports a moved default until it is dropped, on the thread that made it.
+    listener: Option<Box<dyn Any>>,
+}
+
+impl From<MessageKey> for Failed {
+    fn from(key: MessageKey) -> Failed {
+        Failed {
+            key,
+            listener: None,
+        }
+    }
+}
+
 /// Plays through the system mixer. The stream is kept on the thread that made it
 /// because `cpal::Stream` is not `Send` on every platform.
 trait Mixer: Send + Sync {
@@ -608,45 +947,123 @@ trait Mixer: Send + Sync {
         device: Option<&str>,
         feed: AudioFeed,
         shared: Arc<Shared>,
-    ) -> Result<(Box<dyn Any>, OpenedAudio), MessageKey>;
+    ) -> Result<(Box<dyn Any>, OpenedAudio), Failed>;
+    fn interrupter(&self) -> Interrupter {
+        Box::new(|| {})
+    }
 }
 
-struct CpalMixer;
+struct CpalMixer {
+    #[cfg(target_os = "linux")]
+    line: Arc<pulse::Line>,
+}
+
+impl CpalMixer {
+    fn new() -> CpalMixer {
+        CpalMixer {
+            #[cfg(target_os = "linux")]
+            line: Arc::new(pulse::Line::new()),
+        }
+    }
+}
+
+/// Through cpal, on the device it calls the default, or on one by name.
+fn open_cpal(
+    name: Option<&str>,
+    feed: AudioFeed,
+    shared: Arc<Shared>,
+) -> Result<(cpal::Stream, OpenedAudio), MessageKey> {
+    let host = cpal::default_host();
+    let device = resolve_device(name, host.default_output_device(), |name| {
+        host.output_devices()
+            .ok()?
+            .find(|d| device_name(d).as_deref() == Some(name))
+    })?;
+    let default = device
+        .default_output_config()
+        .map_err(|_| MessageKey::AudioOpenFailed)?;
+    let depth = BitDepth::from_cpal(default.sample_format()).ok_or(MessageKey::AudioOpenFailed)?;
+    let config = default.config();
+    let format = AudioFormat {
+        sample_rate: config.sample_rate,
+        channels: config.channels,
+    };
+    let lost = feed.lost.clone();
+    let renderer = Renderer::new(feed, shared, format);
+    let stream = match default.sample_format() {
+        SampleFormat::I16 => build_stream::<i16>(&device, &config, renderer, lost),
+        SampleFormat::I24 => build_stream::<cpal::I24>(&device, &config, renderer, lost),
+        SampleFormat::I32 => build_stream::<i32>(&device, &config, renderer, lost),
+        _ => build_stream::<f32>(&device, &config, renderer, lost),
+    }
+    .map_err(|_| MessageKey::AudioOpenFailed)?;
+    stream.play().map_err(|_| MessageKey::AudioOpenFailed)?;
+    Ok((stream, OpenedAudio::shared(format, depth)))
+}
 
 impl Mixer for CpalMixer {
+    #[cfg(target_os = "linux")]
     fn open(
         &self,
         name: Option<&str>,
         feed: AudioFeed,
         shared: Arc<Shared>,
-    ) -> Result<(Box<dyn Any>, OpenedAudio), MessageKey> {
-        let host = cpal::default_host();
-        let device = resolve_device(name, host.default_output_device(), |name| {
-            host.output_devices()
-                .ok()?
-                .find(|d| device_name(d).as_deref() == Some(name))
-        })?;
-        let default = device
-            .default_output_config()
-            .map_err(|_| MessageKey::AudioOpenFailed)?;
-        let depth =
-            BitDepth::from_cpal(default.sample_format()).ok_or(MessageKey::AudioOpenFailed)?;
-        let config = default.config();
-        let format = AudioFormat {
-            sample_rate: config.sample_rate,
-            channels: config.channels,
-        };
-        let lost = feed.lost.clone();
-        let renderer = Renderer::new(feed, shared, format);
-        let stream = match default.sample_format() {
-            SampleFormat::I16 => build_stream::<i16>(&device, &config, renderer, lost),
-            SampleFormat::I24 => build_stream::<cpal::I24>(&device, &config, renderer, lost),
-            SampleFormat::I32 => build_stream::<i32>(&device, &config, renderer, lost),
-            _ => build_stream::<f32>(&device, &config, renderer, lost),
+    ) -> Result<(Box<dyn Any>, OpenedAudio), Failed> {
+        match self.line.begin() {
+            Some(client) => return pulse::open(&self.line, client, name, feed, shared),
+            None if !self.line.in_use() => return Err(MessageKey::AudioOpenFailed.into()),
+            None => {}
         }
-        .map_err(|_| MessageKey::AudioOpenFailed)?;
-        stream.play().map_err(|_| MessageKey::AudioOpenFailed)?;
-        Ok((Box::new(stream), OpenedAudio::shared(format, depth)))
+        let (stream, opened) = open_cpal(name, feed, shared)?;
+        Ok((Box::new(stream), opened))
+    }
+
+    // cpal stops a stream on the default device without a word when that device goes away, and
+    // keeps it there when the default moves.
+    #[cfg(target_os = "macos")]
+    fn open(
+        &self,
+        name: Option<&str>,
+        feed: AudioFeed,
+        shared: Arc<Shared>,
+    ) -> Result<(Box<dyn Any>, OpenedAudio), Failed> {
+        let watch = coreaudio::watch_output(name, feed.lost.clone());
+        match open_cpal(name, feed, shared) {
+            Ok((stream, opened)) => Ok((Box::new((watch, stream)), opened)),
+            Err(key) => Err(Failed {
+                key,
+                listener: (watch.filter(|_| name.is_none()))
+                    .map(|w| -> Box<dyn Any> { Box::new(w.without_stream()) }),
+            }),
+        }
+    }
+
+    // cpal keeps the stream on the device that was the default when it was opened.
+    #[cfg(windows)]
+    fn open(
+        &self,
+        name: Option<&str>,
+        feed: AudioFeed,
+        shared: Arc<Shared>,
+    ) -> Result<(Box<dyn Any>, OpenedAudio), Failed> {
+        let watch = match name {
+            None => wasapi::watch_default(feed.lost.clone()),
+            Some(_) => None,
+        };
+        match open_cpal(name, feed, shared) {
+            // The stream goes first: the watch may take COM down with it.
+            Ok((stream, opened)) => Ok((Box::new((stream, watch)), opened)),
+            Err(key) => Err(Failed {
+                key,
+                listener: watch.map(|w| -> Box<dyn Any> { Box::new(w) }),
+            }),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn interrupter(&self) -> Interrupter {
+        let line = self.line.clone();
+        Box::new(move || line.quit())
     }
 }
 
@@ -721,19 +1138,19 @@ fn open_output(
     settings: &AudioSettings,
     mut feed: AudioFeed,
     shared: Arc<Shared>,
-) -> Result<(Box<dyn Any>, OpenedAudio), MessageKey> {
+) -> Result<(Box<dyn Any>, OpenedAudio), Failed> {
     let mut fallback = None;
-    if settings.exclusive {
-        match driver {
-            Some(driver) => match open_exclusive(driver, settings, feed, &shared) {
-                Ok((stream, opened)) => return Ok((Box::new(stream), opened)),
-                Err(refused) => {
-                    let (back, why) = *refused;
-                    feed = back.ok_or(MessageKey::AudioOpenFailed)?;
-                    fallback = Some(why);
-                }
-            },
-            None => fallback = Some(MessageKey::AudioExclusiveFailed),
+    // Without a driver the setting is not shown, so a stored one is not worth a notice.
+    if settings.exclusive
+        && let Some(driver) = driver
+    {
+        match open_exclusive(driver, settings, feed, &shared) {
+            Ok((stream, opened)) => return Ok((Box::new(stream), opened)),
+            Err(refused) => {
+                let (back, why) = *refused;
+                feed = back.ok_or(MessageKey::AudioOpenFailed)?;
+                fallback = Some(why);
+            }
         }
     }
     let (stream, mut opened) = mixer.open(settings.device.as_deref(), feed, shared)?;
@@ -757,7 +1174,7 @@ impl Default for CpalBackend {
 
 impl CpalBackend {
     pub fn new() -> CpalBackend {
-        CpalBackend::with(Arc::new(CpalMixer), platform_driver())
+        CpalBackend::with(Arc::new(CpalMixer::new()), platform_driver())
     }
 
     fn with(mixer: Arc<dyn Mixer>, driver: Option<Arc<dyn HwDriver>>) -> CpalBackend {
@@ -772,7 +1189,7 @@ impl CpalBackend {
 }
 
 impl AudioBackend for CpalBackend {
-    /// The stream is created and dropped on its own thread.
+    /// The stream, or the listener a failed open leaves, is created and dropped on its own thread.
     fn open(
         &mut self,
         settings: &AudioSettings,
@@ -792,26 +1209,18 @@ impl AudioBackend for CpalBackend {
                     let _ = close_rx.recv();
                     drop(stream);
                 }
-                Err(e) => {
-                    let _ = result_tx.send(Err(e));
+                Err(Failed { key, listener }) => {
+                    let _ = result_tx.send(Err(key));
+                    if let Some(listener) = listener {
+                        let _ = close_rx.recv();
+                        drop(listener);
+                    }
                 }
             }
         });
-        match result_rx.recv() {
-            Ok(Ok(opened)) => {
-                self.close_tx = Some(close_tx);
-                self.thread = Some(thread);
-                Ok(opened)
-            }
-            Ok(Err(e)) => {
-                let _ = thread.join();
-                Err(e)
-            }
-            Err(_) => {
-                let _ = thread.join();
-                Err(MessageKey::AudioOpenFailed)
-            }
-        }
+        self.close_tx = Some(close_tx);
+        self.thread = Some(thread);
+        result_rx.recv().unwrap_or(Err(MessageKey::AudioOpenFailed))
     }
 
     fn set_volume(&mut self, v: f32) {
@@ -829,6 +1238,10 @@ impl AudioBackend for CpalBackend {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+    }
+
+    fn interrupter(&self) -> Interrupter {
+        self.mixer.interrupter()
     }
 }
 
@@ -882,13 +1295,136 @@ mod tests {
     fn output_latency_is_taken_off_the_reported_media_time() {
         for (speed, want) in [(1.0, 800), (2.0, 600)] {
             let (mut writer, mut r) = renderer(4);
-            r.feed.clock.set_speed(speed);
+            writer.set_speed(speed);
             writer.push(at_ms(1000), 0, vec![0.0; 960]).unwrap();
             let got = r
                 .fill_report(&mut [0.0; 96], Duration::from_millis(200))
                 .unwrap();
             assert_eq!(got.media_time.rescale(Rational::new(1, 1000)).pts, want);
         }
+    }
+
+    /// Renders `ms` of sound and returns the source time it starts at.
+    fn play_ms(r: &mut Renderer, ms: usize, latency: u64) -> i64 {
+        let mut out = vec![0.0; ms * 48 * 2];
+        let got = r.fill_report(&mut out, Duration::from_millis(latency));
+        got.unwrap().media_time.rescale(Rational::new(1, 1000)).pts
+    }
+
+    #[test]
+    fn sound_goes_on_where_it_was_after_a_speed_change() {
+        let (mut writer, mut r) = renderer(8);
+        writer.push(at_ms(1000), 0, vec![0.0; 9600]).unwrap();
+        assert_eq!(play_ms(&mut r, 60, 0), 1000);
+        // The clock was behind what the device already had: the new sound starts there.
+        writer.continue_generation(1);
+        writer.set_speed(2.0);
+        for start in [1020, 1040, 1060] {
+            writer.push(at_ms(start), 1, vec![0.0; 960]).unwrap();
+        }
+        assert_eq!(play_ms(&mut r, 5, 0), 1060);
+        assert_eq!(play_ms(&mut r, 5, 0), 1070);
+    }
+
+    #[test]
+    fn sound_after_a_seek_or_a_pause_starts_where_it_was_sent() {
+        let (mut writer, mut r) = renderer(8);
+        writer.push(at_ms(1000), 0, vec![0.0; 9600]).unwrap();
+        assert_eq!(play_ms(&mut r, 60, 0), 1000);
+        writer.set_generation(1);
+        writer.continue_generation(2);
+        writer.push(at_ms(500), 2, vec![0.0; 960]).unwrap();
+        assert_eq!(play_ms(&mut r, 5, 0), 500);
+    }
+
+    #[test]
+    fn a_new_speed_does_not_move_the_time_of_sound_made_at_the_old_one() {
+        let (mut writer, mut r) = renderer(8);
+        writer.push(at_ms(1000), 0, vec![0.0; 9600]).unwrap();
+        assert_eq!(play_ms(&mut r, 20, 0), 1000);
+        r.feed.clock.set_speed(2.0);
+        assert_eq!(play_ms(&mut r, 20, 10), 1010);
+        // 30 ms of latency are 10 ms of the new speed and 20 ms of the old.
+        writer.continue_generation(1);
+        writer.set_speed(2.0);
+        writer.push(at_ms(1040), 1, vec![0.0; 9600]).unwrap();
+        assert_eq!(play_ms(&mut r, 10, 30), 1010);
+        assert_eq!(play_ms(&mut r, 10, 30), 1020);
+    }
+
+    /// The clock starts generation `generation` at `ms`, as a speed change does.
+    fn restart(writer: &mut AudioWriter, r: &Renderer, generation: u64, ms: i64, speed: f64) {
+        r.feed.clock.set_speed(speed);
+        r.feed.clock.reset(at_ms(ms), generation);
+        r.feed.clock.play();
+        writer.continue_generation(generation);
+        writer.set_speed(speed);
+    }
+
+    fn heard_ms(r: &Renderer) -> Option<i64> {
+        let at = r.feed.clock.audio_heard()?;
+        Some(at.rescale(Rational::new(1, 1000)).pts)
+    }
+
+    #[test]
+    fn every_speed_the_device_still_holds_counts() {
+        let (mut writer, mut r) = renderer(8);
+        let latency = Duration::from_millis(200);
+        restart(&mut writer, &r, 0, 0, 4.0);
+        writer.push(at_ms(0), 0, vec![0.0; 300 * 96]).unwrap();
+        r.fill_report(&mut [0.0; 300 * 96], latency);
+        restart(&mut writer, &r, 1, 400, 2.0);
+        writer.push(at_ms(1200), 1, vec![0.0; 10 * 96]).unwrap();
+        r.fill_report(&mut [0.0; 10 * 96], latency);
+        assert_eq!(heard_ms(&r), Some(400));
+        restart(&mut writer, &r, 2, 440, 1.0);
+        writer.push(at_ms(1220), 2, vec![0.0; 300 * 96]).unwrap();
+        r.fill_report(&mut [0.0; 10 * 96], latency);
+        // 190 ms at 4x, 10 ms at 2x.
+        assert_eq!(heard_ms(&r), Some(1220 - 760 - 20));
+        r.fill_report(&mut [0.0; 100 * 96], latency);
+        assert_eq!(heard_ms(&r), Some(1230 - 720 - 20 - 10));
+    }
+
+    #[test]
+    fn more_speeds_than_parts_still_cover_the_same_source() {
+        let mut queued = Queued::new(1.0);
+        let mut source = 0.0;
+        for i in 0..20 {
+            let speed = [1.0, 4.0, 0.0, 0.5][i % 4];
+            queued.add(speed, 480);
+            source += speed * 0.01;
+        }
+        let got = queued.source_secs(Duration::from_millis(200), 48_000);
+        assert!((got - source).abs() < 1e-9, "{got} {source}");
+    }
+
+    #[test]
+    fn the_clock_follows_the_sound_still_in_the_device_to_its_end() {
+        let (mut writer, mut r) = renderer(8);
+        let latency = Duration::from_millis(200);
+        restart(&mut writer, &r, 0, 0, 4.0);
+        writer.push(at_ms(0), 0, vec![0.0; 300 * 96]).unwrap();
+        r.fill_report(&mut [0.0; 300 * 96], latency);
+        // Slowed down at the end of the file: no sound follows.
+        restart(&mut writer, &r, 1, 400, 0.25);
+        let mut heard = Vec::new();
+        for _ in 0..5 {
+            assert!(r.fill_report(&mut [0.0; 50 * 96], latency).is_none());
+            heard.push(heard_ms(&r).unwrap());
+        }
+        assert_eq!(heard, [400, 600, 800, 1000, 1200]);
+        // From there it runs on by itself, and a seek is not disturbed by the old sound.
+        restart(&mut writer, &r, 2, 1200, 0.25);
+        r.fill_report(&mut [0.0; 50 * 96], latency);
+        assert_eq!(heard_ms(&r), None);
+        writer.push(at_ms(1200), 2, vec![0.0; 50 * 96]).unwrap();
+        r.fill_report(&mut [0.0; 50 * 96], latency);
+        writer.set_generation(3);
+        r.feed.clock.reset(at_ms(100), 3);
+        r.feed.clock.play();
+        r.fill_report(&mut [0.0; 50 * 96], latency);
+        assert_eq!(heard_ms(&r), None);
     }
 
     #[test]
@@ -978,6 +1514,18 @@ mod tests {
     struct FakeMixer {
         log: Log,
         feed: Arc<Mutex<Option<AudioFeed>>>,
+        /// Fails and leaves a listener.
+        fails: bool,
+    }
+
+    /// COM and the listeners of a system want to be let go of where they were made.
+    struct Listening(Log, thread::ThreadId);
+
+    impl Drop for Listening {
+        fn drop(&mut self) {
+            assert_eq!(thread::current().id(), self.1);
+            note(&self.0, "deaf");
+        }
     }
 
     impl Mixer for FakeMixer {
@@ -986,9 +1534,16 @@ mod tests {
             _: Option<&str>,
             feed: AudioFeed,
             _: Arc<Shared>,
-        ) -> Result<(Box<dyn Any>, OpenedAudio), MessageKey> {
+        ) -> Result<(Box<dyn Any>, OpenedAudio), Failed> {
             note(&self.log, "mix");
             *self.feed.lock().unwrap() = Some(feed);
+            if self.fails {
+                let listener = Listening(self.log.clone(), thread::current().id());
+                return Err(Failed {
+                    key: MessageKey::AudioNoDevice,
+                    listener: Some(Box::new(listener)),
+                });
+            }
             let format = AudioFormat {
                 sample_rate: 44_100,
                 channels: 2,
@@ -1005,12 +1560,17 @@ mod tests {
     }
 
     fn fake(driver: FakeDriver) -> Fake {
+        fake_with(driver, false)
+    }
+
+    fn fake_with(driver: FakeDriver, fails: bool) -> Fake {
         let log = driver.log.clone();
         let source = driver.source.clone();
         let mixed = Arc::new(Mutex::new(None));
         let mixer = FakeMixer {
             log: log.clone(),
             feed: mixed.clone(),
+            fails,
         };
         Fake {
             backend: CpalBackend::with(Arc::new(mixer), Some(Arc::new(driver))),
@@ -1057,6 +1617,33 @@ mod tests {
         assert!(!got.exclusive);
         assert_eq!(got.fallback, None);
         assert_eq!(log_of(&f), ["mix"]);
+    }
+
+    #[test]
+    fn a_failed_open_listens_until_the_next_open_or_close() {
+        let mut f = fake_with(FakeDriver::default(), true);
+        let settings = AudioSettings::default();
+        let got = f.backend.open(&settings, feed().1);
+        assert_eq!(got, Err(MessageKey::AudioNoDevice));
+        assert_eq!(log_of(&f), ["mix"]);
+        assert!(f.backend.open(&settings, feed().1).is_err());
+        assert_eq!(log_of(&f), ["mix", "deaf", "mix"]);
+        f.backend.close();
+        assert_eq!(log_of(&f), ["mix", "deaf", "mix", "deaf"]);
+        assert!(f.backend.open(&settings, feed().1).is_err());
+        drop(f.backend);
+        assert_eq!(f.log.lock().unwrap().last().unwrap(), "deaf");
+    }
+
+    #[test]
+    fn a_default_is_news_after_there_was_none() {
+        let mut seen = Seen(Some(1));
+        let news: Vec<bool> = [Some(1), None, None, Some(1), Some(1), Some(2), Some(1)]
+            .into_iter()
+            .map(|now| seen.moves_to(now))
+            .collect();
+        assert_eq!(news, [false, false, false, true, false, true, true]);
+        assert!(Seen(None).moves_to(Some(1)));
     }
 
     #[test]
@@ -1134,6 +1721,21 @@ mod tests {
         let got = f.backend.open(&exclusive(None, None), feed().1).unwrap();
         assert_eq!(got.fallback, Some(MessageKey::AudioExclusiveFailed));
         assert_eq!(log_of(&f).last().unwrap(), "mix");
+    }
+
+    #[test]
+    fn a_stored_override_plays_shared_without_a_notice_where_it_is_unsupported() {
+        let log = Log::default();
+        let mixer = FakeMixer {
+            log: log.clone(),
+            feed: Arc::default(),
+            fails: false,
+        };
+        let mut backend = CpalBackend::with(Arc::new(mixer), None);
+        let got = backend.open(&exclusive(None, None), feed().1).unwrap();
+        assert!(!got.exclusive);
+        assert_eq!(got.fallback, None);
+        assert_eq!(*log.lock().unwrap(), ["mix"]);
     }
 
     fn rendered(f: &Fake, value: f32) -> Vec<f32> {

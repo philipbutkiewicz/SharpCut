@@ -73,6 +73,7 @@ pub struct DialogModel {
     pub wheel_step_ms: u32,
     pub wheel_reverse: bool,
     pub cache_limit_percent: u32,
+    pub history_mb: u32,
     pub disk: CacheDisk,
 }
 
@@ -90,8 +91,10 @@ pub fn renderers() -> &'static [Renderer] {
 pub fn resolved_renderer(_: Renderer) -> Renderer {
     if cfg!(target_os = "windows") {
         Renderer::Dx12
-    } else {
+    } else if cfg!(target_os = "macos") {
         Renderer::Metal
+    } else {
+        Renderer::Auto
     }
 }
 
@@ -158,6 +161,7 @@ impl DialogModel {
             wheel_step_ms: stored.wheel_step_ms,
             wheel_reverse: stored.wheel_reverse,
             cache_limit_percent: stored.cache_limit_percent,
+            history_mb: stored.history_mb,
             disk: CacheDisk::default(),
         };
         model.drop_unsupported();
@@ -408,6 +412,28 @@ impl DialogModel {
         }
     }
 
+    pub const HISTORY_MB: [u32; 5] = [128, 256, 512, 1024, 2048];
+
+    pub fn history_labels() -> Vec<String> {
+        Self::HISTORY_MB
+            .iter()
+            .map(|&mb| size_text(u64::from(mb) << 20))
+            .collect()
+    }
+
+    pub fn history_index(&self) -> usize {
+        Self::HISTORY_MB
+            .iter()
+            .position(|&mb| mb == self.history_mb)
+            .unwrap_or(2)
+    }
+
+    pub fn select_history(&mut self, index: usize) {
+        if let Some(&mb) = Self::HISTORY_MB.get(index) {
+            self.history_mb = mb;
+        }
+    }
+
     pub fn color_scheme_index(&self) -> usize {
         ColorScheme::ALL
             .iter()
@@ -507,6 +533,7 @@ impl DialogModel {
             wheel_step_ms: self.wheel_step_ms,
             wheel_reverse: self.wheel_reverse,
             cache_limit_percent: self.cache_limit_percent,
+            history_mb: self.history_mb,
             video_scaling: self.scaling,
             video_filtering: self.filtering,
             renderer: self.renderer,
@@ -949,6 +976,20 @@ mod tests {
         );
         assert_eq!(m.renderer_index(), 0);
     }
+    #[test]
+    fn history_options_are_the_five_sizes_and_the_choice_is_stored() {
+        let mut m = DialogModel::new(Vec::new(), &Settings::default());
+        assert_eq!(
+            DialogModel::history_labels(),
+            ["128 MB", "256 MB", "512 MB", "1.0 GB", "2.0 GB"]
+        );
+        assert_eq!(m.history_index(), 2);
+        m.select_history(4);
+        assert_eq!(m.apply_to(&Settings::default()).history_mb, 2048);
+        m.select_history(9);
+        assert_eq!(m.history_index(), 4);
+    }
+
     #[test]
     fn cache_options_are_percentages_with_the_size_they_give() {
         const GB: u64 = 1 << 30;

@@ -186,6 +186,8 @@ fn export_keys() -> Vec<MessageKey> {
         ExportChaptersSkipped { container: s("a") },
         ExportAvOffset { ms: 12 },
         ExportHdrNotice,
+        ExportCropShows { container: s("a") },
+        ExportRotationLost { container: s("a") },
         ExportContainerChanged {
             wanted: s("a"),
             used: s("b"),

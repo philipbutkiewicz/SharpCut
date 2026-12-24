@@ -11,7 +11,7 @@ use objc2_metal::{
 };
 use slint::wgpu_30::wgpu;
 
-use super::yuv::YuvPass;
+use super::yuv::{Extent, YuvPass};
 use super::{Gpu, Importer};
 
 /// A reference-counted hardware frame, kept alive while the GPU may still read its IOSurface.
@@ -227,6 +227,7 @@ impl Importer for MetalImporter {
         }
         let (y, c, ten_bit, full) = plane_formats(pix)?;
         let (w, h) = held.size();
+        let (offset, picture) = sharpcut_media::shown_area(frame);
         // SAFETY: the surface pointer was just checked and lives as long as the held frame.
         let surface = unsafe { &*surface };
         // SAFETY: the wgpu device is the Metal backend, whose hal device outlives this call.
@@ -248,8 +249,12 @@ impl Importer for MetalImporter {
                 &cv,
                 ten_bit,
                 full,
-                sharpcut_media::uses_bt709(h),
-                (w, h),
+                sharpcut_media::frame_uses_bt709(frame),
+                Extent {
+                    texture: (w, h),
+                    picture,
+                    offset,
+                },
             )
             .0)
     }

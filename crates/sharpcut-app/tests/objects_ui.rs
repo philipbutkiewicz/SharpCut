@@ -474,6 +474,7 @@ fn advanced_numbers_are_checked_and_the_choice_is_remembered() {
     b.click("Advanced");
     assert!(b.views().get_objects());
     assert!(b.shown("NMS overlap (%)"));
+    assert_eq!(b.shown("Run on"), sharpcut_engine::ml::HAS_ACCELERATOR);
     assert!(b.detect().get_model_info().contains("32×32"));
     let sent = b.sent.lock().unwrap().clone();
     assert!(

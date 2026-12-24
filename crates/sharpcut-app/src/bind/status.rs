@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 use sharpcut_engine::messages::MessageKey;
@@ -9,7 +10,7 @@ use sharpcut_engine::session::SessionEvent;
 use sharpcut_media::remote;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use super::export_progress::reveal_command;
+use super::export_progress::reveal;
 use super::state;
 use crate::app::AppHandle;
 use crate::message_text::message_text;
@@ -19,8 +20,12 @@ const INFO_TIME: Duration = Duration::from_secs(4);
 const ERROR_TIME: Duration = Duration::from_secs(10);
 const MAX_TOASTS: usize = 3;
 
+/// Builds a toast's text in the current language.
+type Build = Rc<dyn Fn(&MainWindow) -> SharedString>;
+
 thread_local! {
     static TIMERS: RefCell<HashMap<i32, Timer>> = RefCell::default();
+    static BUILDS: RefCell<HashMap<i32, Build>> = RefCell::default();
     static NEXT: Cell<i32> = const { Cell::new(0) };
 }
 
@@ -36,12 +41,32 @@ fn dismiss(win: &MainWindow, id: i32) {
     }
 }
 
-/// A message already shown restarts its time instead of stacking.
-pub(crate) fn toast(win: &MainWindow, text: SharedString, error: bool) {
-    show(win, text, error, SharedString::new());
+/// A message already shown restarts its time instead of stacking. `build` runs again when the language changes while the toast is up.
+pub(crate) fn toast(
+    win: &MainWindow,
+    build: impl Fn(&MainWindow) -> SharedString + 'static,
+    error: bool,
+) {
+    show(win, Rc::new(build), error, SharedString::new());
 }
 
-fn show(win: &MainWindow, text: SharedString, error: bool, reveal: SharedString) {
+/// Rebuilds the text of the toasts on screen.
+pub(crate) fn retranslate(win: &MainWindow) {
+    let model = state(win).get_toasts();
+    let Some(rows) = rows(&model) else { return };
+    for i in 0..rows.row_count() {
+        let Some(mut row) = rows.row_data(i) else {
+            continue;
+        };
+        if let Some(build) = BUILDS.with_borrow(|b| b.get(&row.id).cloned()) {
+            row.text = build(win);
+            rows.set_row_data(i, row);
+        }
+    }
+}
+
+fn show(win: &MainWindow, build: Build, error: bool, reveal: SharedString) {
+    let text = build(win);
     let s = state(win);
     if rows(&s.get_toasts()).is_none() {
         s.set_toasts(ModelRc::new(VecModel::<ToastRow>::default()));
@@ -73,6 +98,10 @@ fn show(win: &MainWindow, text: SharedString, error: bool, reveal: SharedString)
         t.retain(|id, _| rows.iter().any(|r| r.id == *id));
         t.insert(id, timer);
     });
+    BUILDS.with_borrow_mut(|b| {
+        b.retain(|id, _| rows.iter().any(|r| r.id == *id));
+        b.insert(id, build);
+    });
 }
 
 pub fn bind_status(win: &MainWindow, _app: &AppHandle) {
@@ -82,7 +111,7 @@ pub fn bind_status(win: &MainWindow, _app: &AppHandle) {
         let model = state(&win).get_toasts();
         let path = rows(&model).and_then(|r| r.iter().find(|t| t.id == id).map(|t| t.reveal));
         if let Some(path) = path.filter(|p| !p.is_empty()) {
-            let _ = reveal_command(Path::new(path.as_str())).spawn();
+            reveal(Path::new(path.as_str()));
             dismiss(&win, id);
         }
     });
@@ -97,16 +126,27 @@ pub fn bind_status(win: &MainWindow, _app: &AppHandle) {
 pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     match event {
         SessionEvent::Rejected(key) | SessionEvent::Player(Event::Error(key)) => {
-            toast(win, message_text(key), true);
+            let key = key.clone();
+            toast(win, move |_| message_text(&key), true);
         }
-        SessionEvent::Player(Event::Notice(key)) => toast(win, message_text(key), false),
+        SessionEvent::Player(Event::Notice(key)) => {
+            let key = key.clone();
+            toast(win, move |_| message_text(&key), false);
+        }
         SessionEvent::Captured(path) => {
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let text = message_text(&MessageKey::CaptureSaved { name });
-            show(win, text, false, path.to_string_lossy().as_ref().into());
+            let build = move |_: &MainWindow| {
+                message_text(&MessageKey::CaptureSaved { name: name.clone() })
+            };
+            show(
+                win,
+                Rc::new(build),
+                false,
+                path.to_string_lossy().as_ref().into(),
+            );
         }
         SessionEvent::ProjectState(info) => {
             let title = info

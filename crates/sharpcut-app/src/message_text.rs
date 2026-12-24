@@ -268,6 +268,7 @@ mod tests {
             AudioExclusiveFailed,
             PlayerHwFallback,
             PlayerAudioDeviceLost,
+            PlayerAudioUnplayable { channels: 9 },
             PlayerOpenFailed,
             PlayerNoVideo,
             PlayerBadPlaylist,
@@ -275,6 +276,7 @@ mod tests {
             SessionBusyOpening,
             SessionProjectUnreadable,
             SessionAutosaveFailed,
+            SessionRecoveryFailed,
             SessionSaveFailed,
             SessionSettingsSaveFailed,
             SessionAddFailed,
@@ -345,6 +347,8 @@ mod tests {
             ExportChaptersSkipped { container: s("a") },
             ExportAvOffset { ms: 12 },
             ExportHdrNotice,
+            ExportCropShows { container: s("a") },
+            ExportRotationLost { container: s("a") },
             ExportContainerChanged {
                 wanted: s("a"),
                 used: s("b"),
@@ -385,6 +389,10 @@ mod tests {
             ToolEstimateTooLarge,
             ToolNoVideo { name: s("a") },
             ToolHiddenFrames { name: s("a") },
+            ToolCropShows {
+                name: s("a"),
+                container: s("a"),
+            },
             ToolClockRestart { name: s("a") },
             ToolNotCarried { name: s("a") },
             ToolChaptersNotCarried { name: s("a") },
@@ -402,7 +410,18 @@ mod tests {
                 name: s("a"),
                 container: s("a"),
             },
+            ToolTransformInterlaced { name: s("a") },
+            ToolRotationIgnored {
+                name: s("a"),
+                container: s("b"),
+                player: s("c"),
+            },
+            ToolCropIgnored {
+                name: s("a"),
+                player: s("c"),
+            },
             ToolDolbyVisionLost { name: s("a") },
+            ToolSecondViewLost { name: s("a") },
             ToolToneMapped { name: s("a") },
             ToolPixelFormat {
                 name: s("a"),
@@ -495,6 +514,7 @@ mod tests {
             AudioExclusiveFailed => 154,
             PlayerHwFallback => 38,
             PlayerAudioDeviceLost => 39,
+            PlayerAudioUnplayable { .. } => 170,
             PlayerOpenFailed => 40,
             PlayerNoVideo => 41,
             MediaNotFound => 42,
@@ -505,6 +525,7 @@ mod tests {
             SessionBusyOpening => 45,
             SessionProjectUnreadable => 46,
             SessionAutosaveFailed => 47,
+            SessionRecoveryFailed => 171,
             SessionSaveFailed => 48,
             SessionSettingsSaveFailed => 49,
             SessionAddFailed => 52,
@@ -541,6 +562,8 @@ mod tests {
             ExportChaptersSkipped { .. } => 71,
             ExportAvOffset { .. } => 72,
             ExportHdrNotice => 73,
+            ExportCropShows { .. } => 168,
+            ExportRotationLost { .. } => 175,
             ExportContainerChanged { .. } => 160,
             ExportDone { .. } => 74,
             ExportUnsupportedMedia => 75,
@@ -583,12 +606,17 @@ mod tests {
             JobFailed { .. } => 119,
             ToolContainerLoses { .. } => 120,
             ToolShapeUnsupported { .. } => 121,
+            ToolTransformInterlaced { .. } => 172,
+            ToolRotationIgnored { .. } => 173,
+            ToolCropIgnored { .. } => 174,
             ToolNoVideo { .. } => 122,
             ToolHiddenFrames { .. } => 123,
+            ToolCropShows { .. } => 169,
             ToolClockRestart { .. } => 124,
             ToolNotCarried { .. } => 125,
             ToolChaptersNotCarried { .. } => 126,
             ToolDolbyVisionLost { .. } => 127,
+            ToolSecondViewLost { .. } => 176,
             ToolToneMapped { .. } => 128,
             ToolPixelFormat { .. } => 129,
             ToolAudioResampled { .. } => 130,
@@ -627,7 +655,7 @@ mod tests {
     fn the_key_list_covers_every_variant_once() {
         let mut slots: Vec<usize> = all_keys().iter().map(variant_slot).collect();
         slots.sort_unstable();
-        assert_eq!(slots, (0..168).collect::<Vec<_>>());
+        assert_eq!(slots, (0..177).collect::<Vec<_>>());
     }
 
     #[test]

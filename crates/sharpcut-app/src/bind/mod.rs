@@ -40,7 +40,7 @@ pub mod opening;
 pub mod precache;
 pub mod previews;
 mod project;
-pub use project::drop_files;
+pub use project::{add_window_hook, drop_files};
 mod segments;
 mod settings;
 pub mod settings_export;
@@ -57,6 +57,17 @@ pub use menu::{bind_keys, bind_menu, set_keymap};
 pub use status::bind_status;
 pub use timeline::bind_timeline;
 pub use transport::bind_transport;
+
+/// The extensions of a filter in an open dialog.
+fn filter_extensions(extensions: &[&str]) -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    return extensions
+        .iter()
+        .map(|e| crate::linux::any_case(e))
+        .collect();
+    #[cfg(not(target_os = "linux"))]
+    extensions.iter().map(|e| e.to_string()).collect()
+}
 
 /// The open dialog now holds something that closing it would lose.
 fn mark_edited(win: &MainWindow) {
@@ -111,8 +122,8 @@ pub fn watch_focus(win: &MainWindow) {
 }
 
 /// Text that was built in one language and stays on screen is rebuilt in the new one.
-/// Toasts are left to expire.
 fn retranslate(win: &MainWindow) {
+    status::retranslate(win);
     tools::retranslate_jobs();
     project::refresh_title(win);
     settings_export::retranslate(win);

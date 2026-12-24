@@ -14,8 +14,9 @@ use windows::Win32::Devices::FunctionDiscovery::{
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{
     AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_SHAREMODE_EXCLUSIVE,
-    AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, IAudioClient, IAudioClock,
-    IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator,
+    AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE, DEVICE_STATE_ACTIVE, EDataFlow, ERole,
+    IAudioClient, IAudioClock, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator,
+    IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator,
     PKEY_AudioEngine_DeviceFormat, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
     eConsole, eRender,
 };
@@ -31,10 +32,11 @@ use windows::Win32::System::Threading::{
     WaitForSingleObject,
 };
 use windows::Win32::System::Variant::{VT_BLOB, VT_LPWSTR};
-use windows::core::w;
+use windows::core::{PCWSTR, implement, w};
 
 use super::device::{HwDevice, HwDriver, HwError, HwStream, SharedSource};
 use super::format::{HwFormat, SampleLayout, encode};
+use super::{Lost, Seen};
 
 const RATES: [u32; 10] = [
     44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000,
@@ -126,6 +128,109 @@ fn find(wanted: Option<&str>) -> Result<IMMDevice, HwError> {
             .find(|d| name(d).as_deref() == Some(wanted))
             .ok_or(HwError::NotFound)
     }
+}
+
+/// Told by the system, on a thread of its own, which device is the default.
+#[implement(IMMNotificationClient)]
+struct DefaultClient(Arc<Follower>);
+
+struct Follower {
+    /// The id of the default, at first the one that the stream is opened on.
+    seen: Mutex<Seen<String>>,
+    lost: Arc<Lost>,
+}
+
+impl Follower {
+    /// No id means no device is left. The stream reports that itself.
+    fn now(&self, id: Option<String>) {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let moved = seen.moves_to(id);
+        drop(seen);
+        if moved {
+            self.lost.moved();
+        }
+    }
+}
+
+/// A callback must not block or call into the device API: it compares and sends a message.
+impl IMMNotificationClient_Impl for DefaultClient_Impl {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDeviceAdded(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDeviceRemoved(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnDefaultDeviceChanged(
+        &self,
+        flow: EDataFlow,
+        role: ERole,
+        id: &PCWSTR,
+    ) -> windows::core::Result<()> {
+        if flow == eRender && role == eConsole {
+            let id = (!id.is_null()).then(|| unsafe { id.to_string() }.ok());
+            self.0.now(id.flatten());
+        }
+        Ok(())
+    }
+
+    fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+fn default_id(enumerator: &IMMDeviceEnumerator) -> Option<String> {
+    unsafe {
+        let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        let id = device.GetId().ok()?;
+        let out = id.to_string().ok();
+        CoTaskMemFree(Some(id.0.cast_const().cast()));
+        out
+    }
+}
+
+/// Reports when the default is another device, also without a stream. Drop it after the stream
+/// it watches for.
+pub(super) struct DefaultWatch {
+    enumerator: IMMDeviceEnumerator,
+    client: IMMNotificationClient,
+    // Last: after the objects above.
+    _com: Com,
+}
+
+impl Drop for DefaultWatch {
+    fn drop(&mut self) {
+        let _ = unsafe {
+            self.enumerator
+                .UnregisterEndpointNotificationCallback(&self.client)
+        };
+    }
+}
+
+/// Made before the stream picks its device, so that no change falls between the two.
+pub(super) fn watch_default(lost: Arc<Lost>) -> Option<DefaultWatch> {
+    let com = Com::new();
+    let enumerator: IMMDeviceEnumerator =
+        unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok()?;
+    let follower = Arc::new(Follower {
+        seen: Mutex::new(Seen(default_id(&enumerator))),
+        lost,
+    });
+    let client: IMMNotificationClient = DefaultClient(follower.clone()).into();
+    unsafe { enumerator.RegisterEndpointNotificationCallback(&client) }.ok()?;
+    let watch = DefaultWatch {
+        enumerator,
+        client,
+        _com: com,
+    };
+    // A change before the registration is not told.
+    follower.now(default_id(&watch.enumerator));
+    Some(watch)
 }
 
 fn activate(device: &IMMDevice) -> Result<IAudioClient, HwError> {
@@ -376,6 +481,7 @@ impl Drop for Playing {
 struct Stream {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    _watch: Option<DefaultWatch>,
 }
 
 impl HwStream for Stream {}
@@ -436,6 +542,15 @@ impl HwDriver for Wasapi {
         format: HwFormat,
         source: SharedSource,
     ) -> Result<Box<dyn HwStream>, HwError> {
+        let watch = match wanted {
+            None => watch_default(
+                source
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .lost_handle(),
+            ),
+            Some(_) => None,
+        };
         let wanted = wanted.map(str::to_owned);
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
@@ -461,6 +576,7 @@ impl HwDriver for Wasapi {
         let mut stream = Stream {
             stop,
             thread: Some(thread),
+            _watch: watch,
         };
         match started.recv() {
             Ok(Ok(())) => Ok(Box::new(stream)),

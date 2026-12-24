@@ -6,6 +6,8 @@ export component ScrollArea inherits Rectangle {
     in property <length> content-height;
     // Off where dragging inside means something else than scrolling.
     in property <bool> drag-pan: true;
+    // Touch pans even without `drag-pan`.
+    in property <bool> touch-pan: true;
     property <length> gutter: 12px;
     property <bool> overflowing: content-height > self.height + 0.5px;
     property <length> thumb-height: max(24px, self.height * self.height / max(content-height, 1px));
@@ -15,6 +17,7 @@ export component ScrollArea inherits Rectangle {
         width: root.width - root.gutter;
         content-width: self.width;
         content-height: root.content-height;
+        interactive: root.touch-pan;
         mouse-drag-pan-enabled: root.drag-pan;
         @children
     }

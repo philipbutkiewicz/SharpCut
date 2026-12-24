@@ -9,6 +9,7 @@ use std::process::Command;
 use export_rig::*;
 use sharpcut_engine::export::types::*;
 use sharpcut_engine::messages::MessageKey;
+use sharpcut_media::export::containers::all_containers;
 use sharpcut_media::export::index::scan_packets;
 use sharpcut_media::export::{Container, CutMode};
 use sharpcut_media::probe;
@@ -295,6 +296,70 @@ fn a_mislabelled_extension_is_judged_by_its_streams() {
         wanted: "AVI".into(),
         used: "MKV".into(),
     }));
+}
+
+/// Measured with a real copy into each container, next to what the plan says.
+#[test]
+fn which_copies_lose_the_rotation() {
+    if !x264_or_skip() {
+        return;
+    }
+    use Container::*;
+    let vp8: &[&str] = &["-c:v", "libvpx", "-b:v", "500k"];
+    let mut tried = Vec::new();
+    for (name, video, containers) in [
+        (
+            "h264",
+            X264,
+            &[Mp4, Mov, Mkv, MpegTs, M2ts, Avi, Flv, Asf][..],
+        ),
+        ("mpeg2", MPEG2, &[MpegPs]),
+        ("vp8", vp8, &[WebM, Ogg]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ext = if name == "vp8" { "mkv" } else { "mp4" };
+        let flat = dir.path().join(format!("flat.{ext}"));
+        let turned = dir.path().join(format!("turned.{ext}"));
+        let ffmpeg = |args: &[&str], out: &std::path::Path| {
+            let mut cmd = Command::new(ffmpeg_bin());
+            cmd.args(["-v", "error", "-y"]).args(args).arg(out);
+            assert!(cmd.status().unwrap().success(), "{args:?}");
+        };
+        let source = "testsrc2=size=160x120:rate=25:duration=2";
+        let gop = ["-g", "5", "-bf", "0"];
+        ffmpeg(
+            &[&["-f", "lavfi", "-i", source], video, &gop].concat(),
+            &flat,
+        );
+        let input = ["-display_rotation", "90", "-i", flat.to_str().unwrap()];
+        ffmpeg(&[&input[..], &["-c", "copy"]].concat(), &turned);
+        assert_eq!(probe(&turned).unwrap().video.unwrap().rotation, 270);
+        for (path, is_turned) in [(flat, false), (turned, true)] {
+            let copies = tempfile::tempdir().unwrap();
+            let mut rig = Rig::open(copies, vec![path]);
+            rig.mark(0, 10, 40);
+            for &container in containers {
+                let req = request(ExportMode::Separate, CutMode::Keyframe, container);
+                let (plan, report) = rig.run(&req);
+                let rotation = probe(&report.outputs[0].path)
+                    .unwrap()
+                    .video
+                    .unwrap()
+                    .rotation;
+                let lost = is_turned && container.loses_rotation();
+                let wanted = if is_turned && !lost { 270 } else { 0 };
+                assert_eq!(rotation, wanted, "{name} {container:?}");
+                let message = MessageKey::ExportRotationLost {
+                    container: container.label().into(),
+                };
+                assert_eq!(plan.warnings.contains(&message), lost, "{container:?}");
+                tried.push(container);
+            }
+        }
+    }
+    for container in all_containers() {
+        assert!(tried.contains(container), "{container:?}");
+    }
 }
 
 #[test]

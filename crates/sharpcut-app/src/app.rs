@@ -1,15 +1,17 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sharpcut_engine::MessageKey;
 use sharpcut_engine::audio::{AudioBackend, NullBackend};
 use sharpcut_engine::disposal::{Keep, Removal};
 use sharpcut_engine::export::types::{ExportReport, PartResult};
+use sharpcut_engine::messages::SOURCE_SHORT;
 use sharpcut_engine::player::{Event, PresentedFrame, VideoSink};
 use sharpcut_engine::session::{
-    DisposalCommand, DisposalEvent, Session, SessionDeps, SessionEvent, UiCommand,
+    DisposalCommand, DisposalEvent, RecoveryAnswer, Session, SessionDeps, SessionEvent, UiCommand,
 };
 use sharpcut_engine::settings::{AfterMode, Settings, config_dir};
 
@@ -46,6 +48,12 @@ pub struct AppHandle {
     data_dir: Arc<PathBuf>,
     tap: Arc<Mutex<Option<CommandTap>>>,
     unsaved: Arc<AtomicBool>,
+    /// Counts the commands that replace or close the project.
+    replaced: Arc<AtomicU64>,
+    /// The address of the last answer to a server's prompt, until it is delivered.
+    answer: Arc<Mutex<Option<PathBuf>>>,
+    /// An answer was delivered and the Session has not been heard from about it.
+    answering: Arc<AtomicBool>,
     /// A command that waits for the answer about unsaved changes.
     held: Arc<Mutex<Option<UiCommand>>>,
     ask: Arc<Mutex<Option<Ask>>>,
@@ -56,7 +64,10 @@ type Ask = Arc<dyn Fn() + Send + Sync>;
 /// Commands that drop the open project.
 fn replaces(cmd: &UiCommand) -> bool {
     match cmd {
-        UiCommand::OpenMedia(_) | UiCommand::OpenProject(_) | UiCommand::Close => true,
+        UiCommand::OpenMedia(_)
+        | UiCommand::OpenProject(_)
+        | UiCommand::Recover(RecoveryAnswer::Restore)
+        | UiCommand::Close => true,
         UiCommand::OpenFolder { files, add, .. } => !add && !files.is_empty(),
         UiCommand::OpenUrl { add, .. } => !add,
         _ => false,
@@ -86,6 +97,9 @@ impl AppHandle {
             data_dir,
             tap: Arc::default(),
             unsaved: Arc::default(),
+            replaced: Arc::default(),
+            answer: Arc::default(),
+            answering: Arc::default(),
             held: Arc::default(),
             ask: Arc::default(),
         }
@@ -106,6 +120,27 @@ impl AppHandle {
 
     pub fn set_unsaved(&self, unsaved: bool) {
         self.unsaved.store(unsaved, Ordering::Relaxed);
+    }
+
+    pub fn replaced(&self) -> u64 {
+        self.replaced.load(Ordering::Relaxed)
+    }
+
+    pub fn answering(&self) -> bool {
+        self.answering.load(Ordering::Relaxed)
+    }
+
+    pub fn answer_heard(&self) {
+        self.answering.store(false, Ordering::Relaxed);
+    }
+
+    /// `send` for an open that answers a server's prompt: it goes on with the open already
+    /// waiting, so it does not count as another one.
+    pub fn send_answer(&self, cmd: UiCommand) {
+        if let UiCommand::OpenUrl { url, .. } = &cmd {
+            *self.answer.lock().unwrap() = Some(url.clone());
+        }
+        self.send(cmd);
     }
 
     pub fn unsaved(&self) -> bool {
@@ -136,16 +171,43 @@ impl AppHandle {
 
     /// Sends without asking; `save` writes the project first and drops `cmd` if that fails.
     pub fn deliver(&self, cmd: UiCommand, save: bool) {
+        self.pass_on(cmd, |cmd| {
+            if save {
+                UiCommand::SaveThen(Box::new(cmd))
+            } else {
+                cmd
+            }
+        });
+    }
+
+    /// `deliver` after a Discard: the session drops the changes only if `cmd` drops the project.
+    pub fn deliver_discarding(&self, cmd: UiCommand) {
+        self.pass_on(cmd, |cmd| UiCommand::DiscardThen {
+            cmd: Box::new(cmd),
+            edits: None,
+        });
+    }
+
+    fn pass_on(&self, cmd: UiCommand, wrap: impl FnOnce(UiCommand) -> UiCommand) {
+        let answers = matches!(&cmd, UiCommand::OpenUrl { url, .. }
+            if self.answer.lock().unwrap().take_if(|a| a == url).is_some());
+        if answers {
+            self.answering.store(true, Ordering::Relaxed);
+        } else if replaces(&cmd) {
+            self.replaced.fetch_add(1, Ordering::Relaxed);
+        }
         crate::bind::previews::sending(&cmd);
         let tap = self.tap.lock().unwrap().clone();
-        if let Some(tap) = tap {
-            tap(&cmd);
+        let tapped = tap.as_ref().map(|_| cmd.clone());
+        let cmd = wrap(cmd);
+        if let (Some(tap), Some(tapped)) = (tap, tapped) {
+            // The tests see a discard, not the save before an open.
+            tap(if matches!(cmd, UiCommand::DiscardThen { .. }) {
+                &cmd
+            } else {
+                &tapped
+            });
         }
-        let cmd = if save {
-            UiCommand::SaveThen(Box::new(cmd))
-        } else {
-            cmd
-        };
         if let Some(s) = self.session.lock().unwrap().as_ref() {
             s.send(cmd);
         }
@@ -219,6 +281,10 @@ pub struct Exported {
     pub outputs: Vec<PathBuf>,
     /// What happened to the sources, when asked to do something with them.
     pub after: Option<String>,
+    /// A source is damaged or cut off.
+    pub damaged: Option<String>,
+    /// The crop and rotation that the copy loses.
+    pub losses: Vec<String>,
 }
 
 /// `--export`: opens `project` without a window and exports its segments with the saved
@@ -301,6 +367,22 @@ fn export_project(
     let ids: Vec<_> = segments.iter().map(|s| s.id).collect();
     let clip_ids: Vec<_> = clips.iter().map(|c| c.id).collect();
     options.apply(&mut request, &export, &ids, &clip_ids, config)?;
+    // A start that goes well reports no plan, so it is asked for first.
+    app.send(UiCommand::ExportPrepare(request.clone()));
+    let losses = wait(events, |e| match e {
+        SessionEvent::ExportPlan(plan) => {
+            let losses = plan.warnings.iter().filter(|w| {
+                matches!(
+                    w,
+                    MessageKey::ExportCropShows { .. }
+                        | MessageKey::ExportRotationLost { .. }
+                        | MessageKey::ToolSecondViewLost { .. }
+                )
+            });
+            Some(Ok(losses.map(|w| message_text(w).into()).collect()))
+        }
+        _ => None,
+    })?;
     app.send(UiCommand::ExportStart(request));
     // An open source is never deleted, and there is no editor here to keep it open in.
     let exported = finished(events, || {
@@ -311,6 +393,9 @@ fn export_project(
     let exported = exported.and_then(|mut e| {
         if options.after != AfterMode::Keep && e.result.success() {
             e.after = Some(dispose(app, events)?);
+        }
+        if e.result.ok > 0 {
+            e.losses = losses;
         }
         Ok(e)
     });
@@ -392,6 +477,11 @@ fn finished(events: &Receiver<SessionEvent>, mut queued: impl FnMut()) -> Result
                 result,
                 outputs,
                 after: None,
+                damaged: report
+                    .warnings
+                    .contains(&SOURCE_SHORT)
+                    .then(|| message_text(&SOURCE_SHORT).into()),
+                losses: Vec::new(),
             }))
         }
         _ => None,

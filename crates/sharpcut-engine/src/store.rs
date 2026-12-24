@@ -13,7 +13,7 @@ use crate::segments::ClipId;
 const RECENTS_CAP: usize = 12;
 
 /// FNV-1a, 64 bit. Hand-rolled because the key must never change across runs, platforms or Rust versions.
-fn fnv1a(parts: &[&[u8]]) -> String {
+pub(crate) fn fnv1a(parts: &[&[u8]]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
         for &b in *part {

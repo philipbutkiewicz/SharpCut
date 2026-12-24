@@ -16,12 +16,15 @@ dirs = "6"
 slint = { version = "=1.19.1", features = ["unstable-wgpu-30", "unstable-winit-030", "renderer-femtovg-wgpu"] }
 rfd = "0.18.0"
 sys-locale = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"
+# Touch events, which `slint` does not make public.
+i-slint-core = { version = "=1.19.1", default-features = false }
 tempfile = "3"
 sharpcut-testmedia = { path = "../sharpcut-testmedia" }
 png = "0.18"
@@ -33,6 +36,12 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-metal = { version = "0.3", features = ["objc2-io-surface"] }
 objc2-io-surface = "0.3"
 pollster = "1.0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The version wgpu-hal exposes.
+ash = "0.38"
+libc = "0.2"
+zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
@@ -50,4 +59,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+pollster = "1.0.3"
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
 pollster = "1.0.3"

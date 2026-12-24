@@ -282,6 +282,22 @@ fn a_url_input_survives_a_pause_longer_than_the_stall_timeout() {
 #[cfg(target_os = "macos")]
 #[test]
 fn videotoolbox_resumes_after_a_long_pause() {
+    resumes_after_a_long_pause("h264_videotoolbox");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn vaapi_resumes_after_a_long_pause() {
+    let found = sharpcut_media::transcode::detect_encoders(true);
+    if !found.iter().any(|e| e.name == "h264_vaapi") {
+        println!("SKIPPED: no h264_vaapi");
+        return;
+    }
+    resumes_after_a_long_pause("h264_vaapi");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn resumes_after_a_long_pause(encoder: &str) {
     let _alone = alone();
     let secs = std::env::var("SHARPCUT_PAUSE_SECS")
         .ok()
@@ -290,7 +306,7 @@ fn videotoolbox_resumes_after_a_long_pause() {
     let dir = tempfile::tempdir().unwrap();
     let input = source(dir.path(), 60);
     let mut rig = Rig::new();
-    let job = transcode(&input, dir.path(), "h264_videotoolbox", true);
+    let job = transcode(&input, dir.path(), encoder, true);
     let id = rig.queue.push(job);
     rig.started();
     rig.queue.pause(id);

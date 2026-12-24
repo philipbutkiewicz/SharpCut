@@ -77,10 +77,13 @@ fn edges(win: &MainWindow, label: &str) -> Option<(f32, f32, f32, f32)> {
         })
 }
 
-const ACTION: [DialogId; 7] = [
+const ACTION: [DialogId; 10] = [
     DialogId::Merge,
     DialogId::Remux,
     DialogId::Transcode,
+    DialogId::Rotate,
+    DialogId::Crop,
+    DialogId::Resize,
     DialogId::Detect,
     DialogId::Objects,
     DialogId::Settings,
@@ -194,7 +197,7 @@ fn toasts_sit_top_right_of_the_video_clear_of_the_segments_panel() {
 
 #[test]
 fn toasts_cover_no_dialog_header_or_footer() {
-    for (width, height) in [(960, 600), (1440, 900)] {
+    for (width, height) in [(960, 460), (1440, 900)] {
         let b = bound(width, height);
         toast(&b.win);
         let toast_bottom = edges(&b.win, "Dismiss").unwrap().3 + 8.0;

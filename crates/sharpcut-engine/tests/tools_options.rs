@@ -34,6 +34,7 @@ fn audio_stream(index: usize, bit_rate: i64) -> SourceStream {
         extradata: Vec::new(),
         hdr: false,
         display: display(),
+        beside: Default::default(),
     }
 }
 
@@ -43,6 +44,7 @@ fn display() -> DisplayParams {
         sar: (1, 1),
         color: [0; 4],
         hdr: Vec::new(),
+        crop: Default::default(),
     }
 }
 

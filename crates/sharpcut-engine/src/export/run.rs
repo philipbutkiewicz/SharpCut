@@ -24,7 +24,7 @@ use super::outputs::OutputSet;
 use super::types::*;
 use crate::job::JobCtx;
 use crate::jobs::Protected;
-use crate::messages::MessageKey;
+use crate::messages::{MessageKey, SOURCE_SHORT};
 use crate::store::MediaIdentity;
 use crate::tools::TranscodeOptions;
 use crate::tools::options::size_for;
@@ -96,6 +96,9 @@ impl ExportExecutor for MediaExecutor {
             match written {
                 Ok(written) => {
                     result.path = written.path;
+                    if written.short && !report.warnings.contains(&SOURCE_SHORT) {
+                        report.warnings.push(SOURCE_SHORT);
+                    }
                     result.bytes = written.bytes;
                     result.parts = output
                         .parts
@@ -270,6 +273,8 @@ struct Written {
     bytes: u64,
     /// Audio offset per part.
     offsets: Vec<i64>,
+    /// A source is damaged or cut off within a part.
+    short: bool,
 }
 
 fn source(plan: &ExportPlan, part: &PartPlan) -> Result<SourcePlan, MediaError> {
@@ -428,14 +433,14 @@ fn tail_us(src: &SourcePlan, part: &PartPlan) -> i64 {
     us.div_ceil(tb.den as u64) as i64
 }
 
-/// Returns the audio offset of the part.
+/// Returns the audio offset of the part, and whether its source is damaged or cut off there.
 fn write_part(
     plan: &ExportPlan,
     part: &PartPlan,
     muxer: &mut Muxer,
     clock: &mut StreamClock,
     meter: &mut Meter,
-) -> Result<i64, Error> {
+) -> Result<(i64, bool), Error> {
     let src = source(plan, part)?;
     unchanged_source(&src)?;
     let stream = |i: usize| {
@@ -506,12 +511,13 @@ fn write_part(
     let stats = copy_part(&mut reader, &copy, muxer, clock, &cancel, &mut |n| {
         meter.add(n)
     })?;
-    Ok(stats
+    let offset = stats
         .audio_offset_us
         .iter()
         .map(|o| o.1)
         .max_by_key(|o| o.unsigned_abs())
-        .unwrap_or(0))
+        .unwrap_or(0);
+    Ok((offset, stats.source_short))
 }
 
 /// Whether the old file may be replaced, refusing what may not be written.
@@ -561,6 +567,7 @@ fn write_output(
     let mut files = OutputSet::new();
     let part_path = files.part_path(&output.path)?;
     let mut offsets = Vec::with_capacity(output.parts.len());
+    let mut short = false;
     let bytes;
     let length;
     {
@@ -568,12 +575,13 @@ fn write_output(
             Muxer::create_with_metadata(&part_path, plan.container, &specs, &chapters, &metadata)?;
         let mut clock = StreamClock::default();
         for (n, part) in output.parts.iter().enumerate() {
-            let offset =
+            let (offset, cut_off) =
                 write_part(plan, part, &mut muxer, &mut clock, meter).map_err(|error| Failure {
                     part: Some(n),
                     error,
                 })?;
             offsets.push(offset);
+            short |= cut_off;
         }
         meter.phase(Phase::Finalizing);
         length = clock.position();
@@ -593,6 +601,7 @@ fn write_output(
         path,
         bytes,
         offsets,
+        short,
     })
 }
 
@@ -724,6 +733,7 @@ fn write_reencoded(
             filters: options.filters.clone(),
             auto_deinterlace: options.auto_deinterlace,
             display: options.display,
+            stretch: false,
         },
         audio: options.audio.clone(),
         subtitles: true,
@@ -742,6 +752,7 @@ fn write_reencoded(
                 .map(|s| s.0)
                 .collect(),
         ),
+        planned: None,
     };
     meter.phase(Phase::Reencoding);
     let ctx = meter.ctx;
@@ -749,7 +760,7 @@ fn write_reencoded(
     // The encoder reports through a shared closure.
     let shared = std::cell::RefCell::new(&mut *meter);
     let result = transcode(&job, &|f| shared.borrow_mut().encoded(f), &cancel);
-    result.map_err(|e| match e {
+    let stats = result.map_err(|e| match e {
         TranscodeError::Encoder { name, .. } => {
             Error::Key(MessageKey::ToolEncoderFailed { encoder: name })
         }
@@ -768,6 +779,7 @@ fn write_reencoded(
         path,
         bytes,
         offsets: vec![0; output.parts.len()],
+        short: stats.source_short,
     })
 }
 

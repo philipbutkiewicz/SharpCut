@@ -18,6 +18,7 @@ fn done(sources: &[&Path], outputs: &[&Path]) -> Outcome {
         sources: sources.iter().map(|p| p.to_path_buf()).collect(),
         outputs: outputs.iter().map(|p| p.to_path_buf()).collect(),
         ok: true,
+        damaged: false,
     }
 }
 
@@ -41,8 +42,8 @@ struct Fake {
 }
 
 impl Trasher for Fake {
-    fn available(&self, _: &Path) -> bool {
-        !self.no_trash
+    fn available(&self, _: &Path) -> Option<bool> {
+        Some(!self.no_trash)
     }
 
     fn trash(&self, path: &Path) -> io::Result<()> {
@@ -82,6 +83,17 @@ fn a_failed_job_keeps_its_sources() {
     let a = assess(&[job], &World::default());
     assert!(a.candidates.is_empty());
     assert_eq!(kept(&a, &src), Some(Keep::Unfinished));
+}
+
+#[test]
+fn a_job_that_met_damage_keeps_its_sources() {
+    let d = tempfile::tempdir().unwrap();
+    let (src, out) = (file(d.path(), "a.mp4", 10), file(d.path(), "o.mp4", 5));
+    let mut job = done(&[&src], &[&out]);
+    job.damaged = true;
+    let a = assess(&[done(&[&src], &[&out]), job], &World::default());
+    assert!(a.candidates.is_empty());
+    assert_eq!(kept(&a, &src), Some(Keep::Damaged));
 }
 
 #[test]
@@ -248,7 +260,7 @@ fn unicode_and_spaces_survive_list_and_removal() {
     let text = fs::read_to_string(list).unwrap();
     assert_eq!(text, format!("{}\n", src.display()));
     let trash = Fake::default();
-    let r = remove(&a.candidates, &World::default(), &trash);
+    let r = remove(&a.candidates, &[], &World::default(), &trash);
     assert_eq!(r[0].result, Removal::Trashed);
     assert!(!src.exists());
 }
@@ -315,7 +327,7 @@ fn removal_trashes_each_file_and_reports_per_file() {
     let (s1, s2) = (file(d.path(), "a.mp4", 4), file(d.path(), "b.mp4", 4));
     let a = assess(&[done(&[&s1, &s2], &[&out])], &World::default());
     let trash = Fake::default();
-    let r = remove(&a.candidates, &World::default(), &trash);
+    let r = remove(&a.candidates, &[], &World::default(), &trash);
     assert!(r.iter().all(|r| r.result == Removal::Trashed));
     assert!(!s1.exists() && !s2.exists());
     assert!(out.exists());
@@ -336,26 +348,125 @@ fn one_failure_does_not_stop_the_others() {
         fail: vec![s2.clone()],
         ..Fake::default()
     };
-    let r = remove(&a.candidates, &World::default(), &trash);
+    let r = remove(&a.candidates, &[], &World::default(), &trash);
     assert_eq!(r[0].result, Removal::Trashed);
     assert!(matches!(r[1].result, Removal::Failed(_)));
     assert_eq!(r[2].result, Removal::Trashed);
     assert!(s2.exists() && !s1.exists() && !s3.exists());
 }
 
-#[test]
-fn a_failed_trash_on_a_volume_with_a_trash_never_deletes_for_good() {
+/// Refuses every move to the trash, and does `meanwhile` to the file before it answers.
+struct Refusing {
+    available: Option<bool>,
+    meanwhile: fn(&Path),
+    undeletable: bool,
+    deleted: Mutex<Vec<PathBuf>>,
+}
+
+impl Refusing {
+    fn new(available: Option<bool>, meanwhile: fn(&Path)) -> Refusing {
+        Refusing {
+            available,
+            meanwhile,
+            undeletable: false,
+            deleted: Mutex::default(),
+        }
+    }
+}
+
+impl Trasher for Refusing {
+    fn available(&self, _: &Path) -> Option<bool> {
+        self.available
+    }
+
+    fn trash(&self, path: &Path) -> io::Result<()> {
+        (self.meanwhile)(path);
+        Err(io::Error::other("refused"))
+    }
+
+    fn delete(&self, path: &Path) -> io::Result<()> {
+        self.deleted.lock().unwrap().push(path.into());
+        if self.undeletable {
+            return Err(io::Error::other("cannot delete"));
+        }
+        fs::remove_file(path)
+    }
+}
+
+/// The source after a removal that the trash refused, in its own temp folder.
+fn refused(trash: &Refusing) -> (Removal, PathBuf, tempfile::TempDir) {
     let d = tempfile::tempdir().unwrap();
     let out = file(d.path(), "o.mp4", 3);
     let src = file(d.path(), "a.mp4", 4);
     let a = assess(&[done(&[&src], &[&out])], &World::default());
-    let trash = Fake {
-        fail: vec![src.clone()],
-        ..Fake::default()
+    let r = remove(&a.candidates, &[], &World::default(), trash);
+    assert!(out.exists());
+    (r[0].result.clone(), src, d)
+}
+
+#[test]
+fn a_file_the_trash_refuses_is_deleted_and_says_so() {
+    let trash = Refusing::new(Some(true), |_| {});
+    let (result, src, _d) = refused(&trash);
+    assert_eq!(result, Removal::Deleted);
+    assert!(!src.exists());
+    assert_eq!(*trash.deleted.lock().unwrap(), vec![src]);
+}
+
+#[test]
+fn a_refused_file_that_cannot_be_deleted_either_is_failed() {
+    let trash = Refusing {
+        undeletable: true,
+        ..Refusing::new(Some(true), |_| {})
     };
-    remove(&a.candidates, &World::default(), &trash);
+    let (result, src, _d) = refused(&trash);
+    assert_eq!(result, Removal::Failed("cannot delete".into()));
     assert!(src.exists());
-    assert!(trash.deleted.lock().unwrap().is_empty());
+}
+
+fn kept_after_refusal(meanwhile: fn(&Path), why: Keep) {
+    for available in [Some(true), Some(false), None] {
+        let trash = Refusing::new(available, meanwhile);
+        let (result, _, _d) = refused(&trash);
+        assert_eq!(result, Removal::Kept(why.clone()), "{available:?}");
+        assert!(trash.deleted.lock().unwrap().is_empty(), "{available:?}");
+    }
+}
+
+#[test]
+fn a_file_resized_during_the_refused_move_is_not_deleted() {
+    kept_after_refusal(
+        |p| fs::write(p, b"longer content now").unwrap(),
+        Keep::Changed,
+    );
+}
+
+#[test]
+fn a_file_rewritten_during_the_refused_move_is_not_deleted() {
+    let later = |p: &Path| {
+        let f = fs::File::options().write(true).open(p).unwrap();
+        let t = f.metadata().unwrap().modified().unwrap();
+        f.set_modified(t + std::time::Duration::from_secs(5))
+            .unwrap();
+    };
+    kept_after_refusal(later, Keep::Changed);
+}
+
+#[test]
+fn a_file_gone_during_the_refused_move_is_not_deleted() {
+    kept_after_refusal(
+        |p| fs::rename(p, p.with_extension("moved")).unwrap(),
+        Keep::Missing,
+    );
+}
+
+#[test]
+fn what_took_the_files_place_during_the_refused_move_is_not_deleted() {
+    let folder = |p: &Path| {
+        fs::remove_file(p).unwrap();
+        fs::create_dir(p).unwrap();
+    };
+    kept_after_refusal(folder, Keep::NotAFile);
 }
 
 #[test]
@@ -368,10 +479,82 @@ fn without_a_trash_the_file_is_deleted_and_says_so() {
         no_trash: true,
         ..Fake::default()
     };
-    let r = remove(&a.candidates, &World::default(), &trash);
+    let r = remove(&a.candidates, &[], &World::default(), &trash);
     assert_eq!(r[0].result, Removal::Deleted);
     assert!(!src.exists());
     assert_eq!(trash.deleted.lock().unwrap().len(), 1);
+}
+
+/// Answers the dialog, then the removal.
+struct Changing {
+    answers: Mutex<Vec<Option<bool>>>,
+    works: bool,
+    tried: Mutex<usize>,
+}
+
+impl Trasher for Changing {
+    fn available(&self, _: &Path) -> Option<bool> {
+        self.answers.lock().unwrap().remove(0)
+    }
+
+    fn trash(&self, path: &Path) -> io::Result<()> {
+        *self.tried.lock().unwrap() += 1;
+        if !self.works {
+            return Err(io::Error::other("refused"));
+        }
+        fs::remove_file(path)
+    }
+
+    fn delete(&self, path: &Path) -> io::Result<()> {
+        fs::remove_file(path)
+    }
+}
+
+/// The result, and whether the trash was tried.
+fn removed(dialog: Option<bool>, now: Option<bool>, works: bool) -> (Removal, bool) {
+    let d = tempfile::tempdir().unwrap();
+    let out = file(d.path(), "o.mp4", 3);
+    let src = file(d.path(), "a.mp4", 4);
+    let a = assess(&[done(&[&src], &[&out])], &World::default());
+    let trash = Changing {
+        answers: Mutex::new(vec![dialog, now]),
+        works,
+        tried: Mutex::default(),
+    };
+    let permanent = if trash.available(&src) == Some(true) {
+        vec![]
+    } else {
+        vec![src.clone()]
+    };
+    let r = remove(&a.candidates, &permanent, &World::default(), &trash);
+    assert_eq!(src.exists(), matches!(r[0].result, Removal::Failed(_)));
+    (r[0].result.clone(), *trash.tried.lock().unwrap() > 0)
+}
+
+#[test]
+fn a_trash_the_dialog_promised_is_tried_whatever_the_check_says_now() {
+    for now in [None, Some(false), Some(true)] {
+        assert_eq!(removed(Some(true), now, true), (Removal::Trashed, true));
+        assert_eq!(removed(Some(true), now, false), (Removal::Deleted, true));
+    }
+}
+
+#[test]
+fn a_failed_check_still_tries_the_trash() {
+    for dialog in [None, Some(false)] {
+        assert!(removed(dialog, None, true).1);
+        assert_eq!(removed(dialog, None, false), (Removal::Deleted, true));
+    }
+}
+
+#[test]
+fn without_a_trash_as_the_dialog_said_nothing_is_tried() {
+    for dialog in [None, Some(false)] {
+        assert_eq!(
+            removed(dialog, Some(false), true),
+            (Removal::Deleted, false)
+        );
+    }
 }
 
 #[test]
@@ -385,7 +568,7 @@ fn a_failed_permanent_delete_is_reported() {
         fail: vec![src.clone()],
         ..Fake::default()
     };
-    let r = remove(&a.candidates, &World::default(), &trash);
+    let r = remove(&a.candidates, &[], &World::default(), &trash);
     assert!(matches!(r[0].result, Removal::Failed(_)));
     assert!(src.exists());
 }
@@ -397,7 +580,7 @@ fn a_file_changed_after_the_dialog_opened_is_kept() {
     let src = file(d.path(), "a.mp4", 4);
     let a = assess(&[done(&[&src], &[&out])], &World::default());
     fs::write(&src, b"longer content now").unwrap();
-    let r = remove(&a.candidates, &World::default(), &Fake::default());
+    let r = remove(&a.candidates, &[], &World::default(), &Fake::default());
     assert_eq!(r[0].result, Removal::Kept(Keep::Changed));
     assert!(src.exists());
 }
@@ -409,7 +592,7 @@ fn a_file_already_gone_is_reported_not_failed() {
     let src = file(d.path(), "a.mp4", 4);
     let a = assess(&[done(&[&src], &[&out])], &World::default());
     fs::remove_file(&src).unwrap();
-    let r = remove(&a.candidates, &World::default(), &Fake::default());
+    let r = remove(&a.candidates, &[], &World::default(), &Fake::default());
     assert_eq!(r[0].result, Removal::Kept(Keep::Missing));
 }
 
@@ -423,7 +606,7 @@ fn a_file_opened_while_the_dialog_waited_is_kept() {
         open: vec![src.clone()],
         ..World::default()
     };
-    let r = remove(&a.candidates, &now, &Fake::default());
+    let r = remove(&a.candidates, &[], &now, &Fake::default());
     assert_eq!(r[0].result, Removal::Kept(Keep::Open));
     assert!(src.exists());
 }
@@ -438,7 +621,7 @@ fn a_read_only_file_is_still_a_candidate_and_goes_to_the_trash() {
     fs::set_permissions(&src, fs::Permissions::from_mode(0o444)).unwrap();
     let a = assess(&[done(&[&src], &[&out])], &World::default());
     assert_eq!(paths(&a), vec![src.clone()]);
-    let r = remove(&a.candidates, &World::default(), &Fake::default());
+    let r = remove(&a.candidates, &[], &World::default(), &Fake::default());
     assert_eq!(r[0].result, Removal::Trashed);
 }
 
@@ -463,9 +646,60 @@ fn the_system_trash_takes_a_file_in_the_home_folder() {
     fs::write(&src, b"x").unwrap();
     let out = file(&home, "sharpcut-disposal-test-out.mp4", 3);
     let a = assess(&[done(&[&src], &[&out])], &World::default());
-    assert!(SystemTrash.available(&src));
-    let r = remove(&a.candidates, &World::default(), &SystemTrash);
+    assert_eq!(SystemTrash.available(&src), Some(true));
+    let r = remove(&a.candidates, &[], &World::default(), &SystemTrash);
     fs::remove_file(out).unwrap();
     assert_eq!(r[0].result, Removal::Trashed, "{r:?}");
     assert!(!src.exists());
+}
+
+/// Run with XDG_DATA_HOME set to an empty folder, so the real trash stays out of it.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs SHARPCUT_TRASH_VOLUME, a writable folder on another volume"]
+fn what_the_dialog_says_happens_on_another_volume() {
+    use sharpcut_engine::disposal::SystemTrash;
+    let data = std::path::PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
+    let volume = std::path::PathBuf::from(std::env::var_os("SHARPCUT_TRASH_VOLUME").unwrap());
+    let src = volume.join("sharpcut disposal Ü.mp4");
+    fs::write(&src, b"x").unwrap();
+    let out = file(&volume, "sharpcut-disposal-out.mp4", 3);
+    let a = assess(&[done(&[&src], &[&out])], &World::default());
+    let available = SystemTrash.available(&src).unwrap();
+    let permanent = if available { vec![] } else { vec![src.clone()] };
+    let r = remove(&a.candidates, &permanent, &World::default(), &SystemTrash);
+    fs::remove_file(out).unwrap();
+    println!("available: {available}, {r:?}");
+    let expected = if available {
+        Removal::Trashed
+    } else {
+        Removal::Deleted
+    };
+    assert_eq!(r[0].result, expected);
+    assert!(!src.exists());
+    // Never copied across volumes.
+    assert!(!data.join("Trash").exists());
+}
+
+/// Run with XDG_DATA_HOME set to an empty folder: on that volume, or elsewhere to try a link.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs SHARPCUT_TRASH_VOLUME, a writable folder on another volume"]
+fn a_home_trash_on_another_volume_takes_its_files() {
+    use sharpcut_engine::disposal::SystemTrash;
+    let data = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
+    let volume = PathBuf::from(std::env::var_os("SHARPCUT_TRASH_VOLUME").unwrap());
+    if !data.starts_with(&volume) {
+        let real = volume.join("linked trash");
+        fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(real, data.join("Trash")).unwrap();
+    }
+    let src = file(&volume, "sharpcut home trash.mp4", 4);
+    let out = file(&volume, "sharpcut-home-trash-out.mp4", 3);
+    let a = assess(&[done(&[&src], &[&out])], &World::default());
+    assert_eq!(SystemTrash.available(&src), Some(true));
+    let r = remove(&a.candidates, &[], &World::default(), &SystemTrash);
+    fs::remove_file(out).unwrap();
+    assert_eq!(r[0].result, Removal::Trashed);
+    assert!(data.join("Trash/files/sharpcut home trash.mp4").exists());
 }

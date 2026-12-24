@@ -1,19 +1,43 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use slint_build::{CompilerConfiguration, DefaultTranslationContext};
 
 // Slint looks for `<dir>/<lang>/LC_MESSAGES/<crate>.po`; the catalogs live flat in i18n/.
+// slint-build watches the copies and their folders: with the time of this run on them, they
+// would build the app again at the next one. So they keep the time of the catalog.
 fn bundle_dir() -> PathBuf {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("i18n");
     let src = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../i18n");
+    let mut newest = None;
     for lang in ["en", "de", "es", "fr", "it", "ja", "ko", "pl", "zh-Hans"] {
         let dir = out.join(lang).join("LC_MESSAGES");
         std::fs::create_dir_all(&dir).unwrap();
         let po = src.join(format!("{lang}.po"));
         println!("cargo:rerun-if-changed={}", po.display());
-        std::fs::copy(&po, dir.join("sharpcut-app.po")).unwrap();
+        let copy = dir.join("sharpcut-app.po");
+        std::fs::write(&copy, std::fs::read(&po).unwrap()).unwrap();
+        let time = std::fs::metadata(&po).unwrap().modified().unwrap();
+        // Where a time cannot be set the build only takes longer.
+        if let Ok(copy) = std::fs::File::options().write(true).open(&copy) {
+            let _ = copy.set_modified(time);
+        }
+        for dir in [&dir, &out.join(lang)] {
+            keep_time(dir, time);
+        }
+        newest = newest.max(Some(time));
+    }
+    if let Some(time) = newest {
+        keep_time(&out, time);
     }
     out
+}
+
+/// Windows does not open a folder like this, and leaves it at that.
+fn keep_time(dir: &Path, time: SystemTime) {
+    if let Ok(dir) = std::fs::File::open(dir) {
+        let _ = dir.set_modified(time);
+    }
 }
 
 // Icon and version of the .exe, compiled with the Windows SDK's rc.exe.

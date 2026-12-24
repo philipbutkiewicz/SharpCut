@@ -12,44 +12,56 @@ Open items and unverified behaviour.
 ## Player and audio
 
 - Output latency: only what cpal reports is compensated, not a Bluetooth device's own delay.
+- Back steps: the cache holds about 15 frames at 4K and about 3 at 8K (512 MB bound), so a cold decode still comes about every 64 back steps at 1080p and every 15 at 4K. The depth is sized from the clip header, not the decoded picture size.
+- Windows: H.264 with open groups (broadcast recordings) may show damaged pictures in hardware after a seek, as macOS and Linux did (`OpenGroups` in `hw.rs`). To measure.
+- macOS: scrubbing decodes past the keyframe; stopping there, as on Linux, took a third of the time in a test (`delays_pictures`).
+- Scrubbing shows only keyframes that decode within about 16 ms: a new seek drops the one before. 4K H.264 at 720 Mbit/s took about 35 ms on a Radeon 780M.
+- Back steps on Windows hardware (pooled surfaces) keep 16 cached frames and miss every 16 steps; raising it needs a larger EXTRA_HW_FRAMES.
 
-## Seek and stepping
-
-- A back step past the last 16 frames (fewer above 1080p) still decodes from the keyframe: about 0.2 s in software and 0.6 s in hardware deep in a 250-frame 1080p GOP.
-- MPEG-TS at about 1 fps, or across a large timestamp gap, can still give the wrong previous frame before the frame list is ready.
-- Before the frame list is ready `leaves_clip` uses the average frame period (`seek.rs`, `Pipeline::leaves_clip`), so on variable frame rate files a forward step a few frames before a clip end can skip frames.
+- A flip in the display matrix (mirrored files) is not shown: the player, thumbnails and `sample_pictures` only turn. Transcode, Rotate, Crop and Resize keep it, and the pictures of those dialogs mirror it.
 
 ## Multi-clip
 
 - Audio decoders open about 0.9 s before a boundary; a corrupt payload after a valid demux shows only at play time.
 
 - Gaps under 40 ms are butt-joined. A first clip without audio runs on the free clock.
-- After undoing an add the stale two-clip implicit project stays until the next change.
 
 ## UI
 
 - `ModalQueue` drops modals beyond 8 waiting plus the active one. Intended cap, kept: drops and file actions are refused while a dialog is open, so it is hardly reachable.
 
+## URL cache
+
+- URL cache: two copies of the program (the app and `--export`) share it, but not the list of open files. If one evicts a file the other has open, the other's last map can end up beside a new, partly filled file. By reading, not seen.
+
 ## GPU and Windows
 
 - A 4K RGBA texture (about 33 MB) is allocated per software frame, no pooling.
 - Windows: releasing the title bar within about 1 s of a paint stall can leave the picture still for about 4 s (Windows refuses frames). Audio continues.
-- Windows: a paused first frame that the GPU refuses for 5 s is given up: the open ends with no picture until the next seek.
-- Windows: odd-sized hardware video shows a 1 px padding edge (`gpu/hw_win.rs`, `gpu/yuv.rs`).
-- A hardware decoder change applies only at the next open while the project has unsaved changes, files are still arriving, a server is being asked or a file is opening (`bind/settings.rs`).
+- Windows: a container crop on a hardware frame (`gpu/hw_win.rs`) was written by reading and has never run on a real decoder. It compiles.
+- Windows: the hardware crop for odd-sized video is unverified on a real decoder: the last chroma row of a picture inside a padded texture (for example 1080 in 1088) can blend about 25 percent from the padding row if the padding holds garbage (`gpu/yuv.rs`).
+
+## Disposal (owner decision)
+
+- A file whose volume check fails still goes to the trash if it can, and is deleted for good if that fails. Decided: keep it that way.
+
+## Damaged sources
+
+- Not noticed, so the source can be deleted after a job: MPEG-TS, MPEG-PS and fragmented MP4 without a stated length that are cut off; a hole in MPEG-PS or fragmented MP4; an FLV without sound that is cut off; pictures the decoder drops one by one while re-encoding. MP4 and MOV with overwritten stretches keep all their samples: a copy holds the same damage.
 
 ## i18n
 
 - All non-English catalogs are machine drafts, unreviewed by native speakers.
-- A toast on screen during a language switch stays in the old language until it expires (10 s at most). Native menu refresh on a switch unverified.
+- Native menu refresh on a language switch unverified.
 
 - `scripts/i18n.sh` has no Windows equivalent.
 
 ## Tests
 
-- About 155 `sleep` calls in player tests make them timing dependent.
+- About 78 `sleep` calls remain in `player_*.rs` tests (`player_audio.rs` has 30) and 57 in `session*.rs` tests. What is left is the poll interval inside deadline loops, negative windows (nothing more arrives), real-time pacing or rate measurement, and settles with nothing to observe.
 - Weak: boundary tests under load.
-- Windows (one machine): `download::nothing_is_listening_means_offline` (sharpcut-train) fails with a timeout.
+- Windows: `download::nothing_is_listening_means_offline` (sharpcut-train) timed out; test changed to allow Windows' slow refusal, unverified on Windows until run there.
+- `transcode::two_pass_hits_bitrate_within_10pct_and_removes_stats` fails only in full runs under load; not reproduced on the Mac.
 - No UI test drives a real window on macOS or Windows.
 
 ## Export
@@ -63,11 +75,9 @@ Parked:
 - Dolby Vision, TS output, segment with no keyframe after its start: libav misses the RPU of the file's last frame (the end of sequence follows it).
 - Dolby Vision, MP4 or MKV output later rewrapped to TS: the last re-encoded frame's RPU moves past the end of sequence.
 - HEVC exact cut output is not readable by dovi_tool or hdr10plus_tool: their parser needs consecutive PPS ids, ours start at 15.
-- A HEVC part copied from a CRA after a copied part in an export merge is not blocked (only H.264 is).
 - Open-GOP merge joins: blocked (`MergeIncompatible`).
-- Disk-full: untested.
-- NFS and ZFS detection gaps.
-- `next_cut_location` can return the automatic duration end; v1 parity unverified.
+- NFS and ZFS: no real NFS or ZFS volume tried on macOS or Windows; only the classifier is unit tested.
+- Next and previous cut stop at explicit segment ends only. v1 stopped at the automatic duration end of an unfinished segment; v2 skips it. Decided: keep v2.
 
 Later:
 
@@ -78,20 +88,26 @@ Later:
 - Merge: MKV attachments and data streams not carried (warned). Silence fill: no HE-AAC, TrueHD, DTS, Vorbis; Copy cannot fill silence.
 - Merge: A/V error up to half a packet per join. Clock restarts fail the job, not the preview.
 - Merge: MKV source chapters lost (warned). HDR and URL inputs untested.
-- Remux to TS: chapters, tags, titles and dispositions lost (warned). MP4 chapter text track skipped. TS with rotation unsupported.
+- Remux: pictures that an edit list hides (the start and end of an exact MP4 or MOV cut) show in other containers, without a warning. Merge refuses such files.
+- Remux to TS: chapters, tags, titles and dispositions lost (warned). MP4 chapter text track skipped. A turned file is refused in TS, M2TS, MPG, AVI, FLV, WMV and OGV, which cannot keep the rotation; Export warns. A container's crop is lost (warned): the cut off edges show again. Also in FLV, WMV, MPG, AVI and OGV (warned).
 - Tone mapping tested only with the own build. Dolby Vision warning untested.
-- NVENC, QSV and Windows hardware encoders untested.
+- VideoToolbox HEVC files are 2 to 5 times the size of libx265 ones at quality 70 (H.264: 1.7 to 2.5 times libx264), measured on generated test clips only. Left as is; Media Foundation not measured.
+- NVENC, QSV and Windows hardware encoders untested. NVENC on Linux: offered when the card and driver are found, untested.
+- VAAPI tested on AMD only. Speed has no effect: drivers number their quality levels differently. Encoders an Intel GPU has only in low-power mode are not offered. With several GPUs the first one that has the encoder is used: tested with one GPU only.
+- AV1 through VAAPI on AMD: some heights come out larger (1080 as 1082), cropped by the file. Players that ignore the crop show the extra rows.
 - Range subtitles look back 60 s only. bwdif runs before rotation.
 - Windows: low priority does not reach encoder threads.
 - Quality-mode estimates are approximate (`~`). Estimate falls below the fold in short windows.
 - Tab does nothing in the Remux and Export dialogs: not reproduced headless (tests walk both), unchecked in a real window.
 - Quit with a live queue: exercised on macOS only.
+- Linux: a real logout with unsaved changes has not been tried (the recovery copy is tested with a killed process).
+- `--export` on the command line: Ctrl+C or SIGTERM leaves its part file (macOS and Linux).
 
 ## Not built
 
 - Floating panels.
 - Windows ARM.
-- The app on Linux.
+- Linux: the AppImage and the 24.04 `.deb` have not been tried on a desktop; the AppImage ran on Fedora, Debian, Arch and openSUSE in containers only; nothing is released.
 - Notarisation and signing.
 
 ## Parked
@@ -104,7 +120,19 @@ Later:
 Verified on one Windows machine (AMD integrated GPU, 150 percent scaling): clean start and shutdown, 1080p H.264, 4K H.264 and 4K HEVC 10-bit with correct colours and no dropped frames, clock tracks real time, Japanese and Polish glyphs, keyboard shortcuts.
 
 - Windows: audible audio, D3D11VA on a second GPU, 125 percent scaling.
+- Release workflow: never run on GitHub. Its Windows and arm64 steps have not run anywhere.
 - Audio device switching, Test button with a second device, Bluetooth latency.
+- Linux audio: a real suspend, USB and Bluetooth devices, ALSA without a sound server.
+- A sound output that goes away: unplugging on macOS and Windows (shared and exclusive), and on Linux hardware; tried with stand-ins and null sinks only.
+- Sound that comes back with the next default after a failed open: tried with stand-ins only, on Linux with null sinks.
+- macOS exclusive: when an open fails and the system moves the default only later, that counts as the user's change, so playback could reopen in rounds. Only a device can show it.
+- A changed default output: macOS and Windows, shared and exclusive; tried with stand-ins only, the Windows listener only type-checked.
 - Tab focus rings, dropdown keyboard handling, tooltip flip on macOS.
 - macOS: About icon at small sizes, window size restore, dock icon.
 - Windows taskbar icon.
+- Linux arm64: containers only; the window opens and shows a video on a software Vulkan driver. No desktop, GPU or sound tried.
+- Linux: hardware decoding and zero-copy video on Intel and NVIDIA GPUs and after a suspend (seen on one AMD GPU, GNOME on Wayland); two GPUs; a Vulkan adapter that cannot present to the window (Slint panics there).
+- macOS: back steps with many held IOSurfaces (4K HEVC 10-bit, Intel Macs, several players); the hardware history is bytes-bound only.
+- Windows: app shutdown sometimes takes about 2 s (12 to 190 ms otherwise); not investigated.
+- Windows: audio during a title-bar drag in playback, and whether the odd-size VP9 clip used the hardware decoder, were not confirmed.
+- A file whose video starts after its audio (for example first frame at 0.009 s) puts In at 00:00:00.009 on the first frame, and the timeline cannot go earlier. Decided: leave it, and leave old project files as they are.

@@ -90,11 +90,11 @@ fn a_fresh_copy_is_not_fetched_again_and_a_changed_one_is() {
     let url = serve(&server, "/again.bin", pattern(MB, 2));
     let file = get(&url).unwrap();
     remote::release(&url);
-    let bytes = server.sent.load(Ordering::SeqCst);
+    let before = server.requests().len();
     assert_eq!(get(&url).unwrap(), file);
     assert_eq!(
-        server.sent.load(Ordering::SeqCst),
-        bytes + 1,
+        server.requests()[before..],
+        ["GET /again.bin bytes=0-0"],
         "only a check"
     );
     remote::release(&url);
@@ -118,9 +118,10 @@ fn attach_uses_a_copy_and_survives_a_server_that_cannot_be_asked() {
     assert_eq!(remote::local_copy(&url), Some(file));
     assert_eq!(remote::local_identity(&url).unwrap().0, MB as u64);
     remote::release(&url);
-    drop(server);
-    std::thread::sleep(Duration::from_millis(100));
+    server.hang_up.store(true, Ordering::SeqCst);
+    let asked = server.requests().len();
     assert_eq!(remote::attach(&url, None), Ok(true));
+    assert_eq!(server.requests().len(), asked, "nothing was answered");
     remote::release(&url);
 }
 
@@ -199,6 +200,32 @@ fn a_cut_connection_leaves_a_part_that_resumes_from_where_it_stopped() {
         "not from the start"
     );
     remote::release(&url);
+}
+
+/// After a power loss a file can have its length but not the last of its bytes.
+#[test]
+fn a_part_longer_than_what_was_synced_is_resumed_from_there() {
+    let server = Server::http();
+    let data = pattern(3 * MB, 31);
+    let url = serve(&server, "/power.mp4", data.clone());
+    server.cut_after.store(MB as u64, Ordering::SeqCst);
+    assert_eq!(get(&url), Err(RemoteError::Unreachable));
+    server.cut_after.store(0, Ordering::SeqCst);
+    let part = fs::read_dir(cache().join("downloads"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().contains("power") && p.extension().unwrap() == "part")
+        .unwrap();
+    let have = fs::metadata(&part).unwrap().len();
+    assert!(have > 0);
+    let file = fs::OpenOptions::new().write(true).open(&part).unwrap();
+    file.set_len(have + MB as u64).unwrap();
+    let sent = server.sent.load(Ordering::SeqCst);
+    let file = get(&url).unwrap();
+    assert!(fs::read(file).unwrap() == data, "zeros in the file");
+    let sent = server.sent.load(Ordering::SeqCst) - sent;
+    assert_eq!(sent, data.len() as u64 - have, "resumed");
 }
 
 #[test]

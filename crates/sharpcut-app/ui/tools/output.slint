@@ -1,0 +1,125 @@
+import { Icons } from "../icons.slint";
+import { Theme } from "../theme.slint";
+import { AfterField } from "../controls/after-field.slint";
+import { Button } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TemplateField } from "../controls/template-field.slint";
+
+export component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+export component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+// Where the files go, how they are named and what happens to the sources.
+// Scrolls in short windows, where the list above keeps its minimum.
+export component OutputFields inherits ScrollArea {
+    // 0 next to source, 1 folder.
+    in-out property <int> destination;
+    in property <string> folder;
+    in-out property <string> template;
+    in property <string> template-default;
+    in property <string> first-output;
+    in property <string> last-output;
+    // 0 add a number, 1 overwrite.
+    in-out property <int> on-exists;
+    in-out property <bool> write-log;
+    in-out property <int> after;
+    callback changed();
+    callback pick-folder();
+
+    vertical-stretch: 1;
+    min-height: 0px;
+    preferred-height: output.preferred-height;
+    max-height: output.preferred-height;
+    content-height: output.preferred-height;
+
+    output := VerticalLayout {
+        alignment: start;
+        spacing: 8px;
+
+        Field {
+            label: @tr("Save to");
+            Dropdown {
+                label: @tr("Save to");
+                model: [@tr("Next to source"), @tr("Folder")];
+                current-index <=> root.destination;
+                selected => {
+                    root.changed();
+                }
+            }
+        }
+        if root.destination == 1: HorizontalLayout {
+            spacing: 8px;
+            Note {
+                text: root.folder != "" ? root.folder : @tr("Choose an output folder");
+                color: root.folder != "" ? Theme.text-secondary : Theme.warning;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                wrap: TextWrap.no-wrap;
+                overflow: TextOverflow.elide;
+            }
+            Button {
+                text: @tr("Choose folder…");
+                has-icon: true;
+                icon: Icons.folder-open;
+                clicked => {
+                    root.pick-folder();
+                }
+            }
+        }
+        TemplateField {
+            label: @tr("Name template");
+            text <=> root.template;
+            default-text: root.template-default;
+            preview-first: root.first-output;
+            preview-last: root.last-output;
+            edited => {
+                root.changed();
+            }
+            revert => {
+                root.template = root.template-default;
+                root.changed();
+            }
+        }
+        Field {
+            label: @tr("Existing files");
+            Dropdown {
+                label: @tr("Existing files");
+                model: [@tr("Add a number"), @tr("Overwrite")];
+                current-index <=> root.on-exists;
+                selected => {
+                    root.changed();
+                }
+            }
+        }
+        Field {
+            label: "";
+            Checkbox {
+                text: @tr("Write log");
+                checked <=> root.write-log;
+                toggled => {
+                    root.changed();
+                }
+            }
+        }
+        AfterField {
+            mode <=> root.after;
+        }
+    }
+}

@@ -14,7 +14,7 @@ use super::common::replaced;
 use super::presets::Presets;
 use super::{
     InputInfo, InspectError, Planned, ToolCommand, ToolEnv, ToolEvent, ToolIssue, ToolRequest,
-    ToolSpec, TranscodeOptions, inspect, merge, remux, transcode,
+    ToolSpec, TranscodeOptions, inspect, merge, remux, transcode, transform,
 };
 use crate::export::types::OnExists;
 use crate::fs_detect::system_probe;
@@ -360,7 +360,7 @@ impl ToolsService {
                         reencode: Some(_),
                         ..
                     }
-            );
+            ) || transform::encodes(&req.spec, &inputs);
             let encoders = if encodes {
                 detect_encoders(settings.hardware_encode)
             } else {
@@ -377,6 +377,7 @@ impl ToolsService {
                 ToolSpec::Remux { .. } => remux::plan(&req, &inputs, &env),
                 ToolSpec::Merge { .. } => merge::plan(&req, &inputs, &env),
                 ToolSpec::Transcode { .. } => transcode::plan(&req, &inputs, &env),
+                ToolSpec::Transform { .. } => transform::plan(&req, &inputs, &env),
             };
             // Not part of the job's warnings.
             let replaced = replaced(&req, &planned.preview.outputs);

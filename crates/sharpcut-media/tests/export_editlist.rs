@@ -2,13 +2,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ffmpeg_next as ff;
+use sharpcut_media::export::containers::{Compat, check_stream};
 use sharpcut_media::export::cutplan::{AudioCut, VideoCut, plan_audio_cut, plan_video_cut};
 use sharpcut_media::export::editlist::{
     LeadIn, patch_edit_list, prepare_edit_list_part, trim_edit_list,
 };
 use sharpcut_media::export::index::{PacketIndex, StreamIndex, scan_packets};
 use sharpcut_media::export::mux::{Muxer, OutputStreamSpec};
+use sharpcut_media::export::remux::{remux, remux_reshaped};
+use sharpcut_media::export::reshape::Reshape;
+use sharpcut_media::export::streams::{SourceStream, probe_streams};
 use sharpcut_media::export::{Container, CutMode, SnapMode, StreamType, VideoMethod};
+use sharpcut_media::transcode::Rotate;
 use sharpcut_media::{Rational, Timestamp, probe};
 use sharpcut_testmedia::{
     Cont, Facts, Kind, assert_clean, assert_frames, ffmpeg_bin, generate, inspect, x264_or_skip,
@@ -278,6 +283,139 @@ fn edit_list_duration_equals_segment_duration_within_one_frame() {
             e.seconds
         );
         check(&e, 45, last as u32);
+    }
+}
+
+#[test]
+fn a_copy_hides_the_same_pictures_at_the_end() {
+    if !x264_or_skip() {
+        return;
+    }
+    let fx = generate(Kind::BFrames, Cont::Mp4);
+    let dir = TempDir::new().unwrap();
+    let whole = |src: &Path, frames: std::ops::Range<u32>| {
+        let video = probe(src).unwrap().video.unwrap().index;
+        for to in [Container::Mp4, Container::Mov] {
+            let out = dir.path().join(format!("copy.{}", to.ext()));
+            remux(src, &out, to, &[], &|_| {}, &|| false).unwrap();
+            assert_frames(&inspect(&out), frames.clone());
+            let turn = Some((video, Reshape::Turn(Rotate::Half)));
+            remux_reshaped(src, &out, to, &[], turn, &|_| {}, &|| false).unwrap();
+            assert_eq!(inspect(&out).frame_counters.len(), frames.len(), "{to:?}");
+        }
+    };
+    for last in [98, 99, 100, 101, 102] {
+        let e = export(&fx.path, 45, last, Container::Mp4);
+        whole(&e.out, 45..last as u32);
+    }
+
+    // The video starts after the sound.
+    let late = dir.path().join("late.mp4");
+    let path = fx.path.to_str().unwrap();
+    let done = Command::new(ffmpeg_bin())
+        .args(["-v", "error", "-y", "-i", path, "-itsoffset", "0.5", "-i"])
+        .args([path, "-map", "1:v", "-map", "0:a", "-c", "copy", "-t", "4"])
+        .arg(&late)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    trim_edit_list(&late, 1, seconds_ts(2.0)).unwrap();
+    let frames = inspect(&late).frame_counters.len() as u32;
+    assert_eq!(frames, 60);
+    whole(&late, 0..frames);
+
+    // It hides pictures before the first one too. They show, as the edit starts at the first packet,
+    // but none is lost for it.
+    let l = elst(&late, 0);
+    assert_eq!(l.entries.len(), 2, "an empty edit first");
+    let (duration, media_time) = l.entries[1];
+    let hidden = 5 * i64::from(l.media_scale) / 30;
+    patch_edit_list(&late, 1, media_time + hidden, duration as i64).unwrap();
+    let shown = inspect(&late).frame_counters;
+    assert_eq!(shown.len(), 60);
+    for to in [Container::Mp4, Container::Mov] {
+        let out = dir.path().join(format!("copy.{}", to.ext()));
+        remux(&late, &out, to, &[], &|_| {}, &|| false).unwrap();
+        let copy = inspect(&out).frame_counters;
+        assert!(copy.ends_with(&shown), "{to:?}: {copy:?} for {shown:?}");
+    }
+}
+
+/// Puts the `n`th box of this name first in `moov`, which comes after the media.
+fn move_first(path: &Path, name: &[u8; 4], n: usize) {
+    let mut data = std::fs::read(path).unwrap();
+    let (from, to) = find(&data, b"moov")[0];
+    assert!(from > find(&data, b"mdat")[0].0);
+    let moov = &mut data[from..to];
+    let (a, b) = find(moov, name)[n];
+    moov[..b].rotate_right(b - (a - 8));
+    std::fs::write(path, data).unwrap();
+}
+
+#[test]
+fn the_end_is_hidden_whatever_comes_before_the_video() {
+    if !x264_or_skip() {
+        return;
+    }
+    let fx = generate(Kind::BFrames, Cont::Mp4);
+    let e = export(&fx.path, 45, 99, Container::Mov);
+    let dir = TempDir::new().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let ffmpeg = |args: &[&str], out: &Path| {
+        let mut c = Command::new(ffmpeg_bin());
+        c.args(["-v", "error", "-y"]).args(args).arg(out);
+        assert!(c.status().unwrap().success(), "{args:?}");
+    };
+    let picture = path("cover.png");
+    let one = "color=red:s=64x64:d=1:r=1";
+    ffmpeg(&["-f", "lavfi", "-i", one, "-frames:v", "1"], &picture);
+    let chapters = path("chapters.txt");
+    std::fs::write(
+        &chapters,
+        ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=1\ntitle=a\n",
+    )
+    .unwrap();
+    let source = e.out.to_str().unwrap();
+    let copy = ["-map", "0", "-c", "copy"];
+    let cover = [
+        &["-i", source, "-i", picture.to_str().unwrap()][..],
+        &["-map", "0", "-map", "1", "-c", "copy"],
+        &["-disposition:v:1", "attached_pic"],
+    ]
+    .concat();
+    let chapter = [
+        &["-i", source, "-i", chapters.to_str().unwrap()][..],
+        &["-map_chapters", "1"],
+        &copy,
+    ]
+    .concat();
+    let timecode = [&["-i", source][..], &copy, &["-timecode", "01:00:00:00"]].concat();
+    for (name, args, what, n) in [
+        ("cover.mp4", cover, b"udta", 0),
+        ("chapter.mov", chapter, b"trak", 2),
+        ("timecode.mov", timecode, b"trak", 2),
+        (
+            "sound.mov",
+            [&["-i", source][..], &copy].concat(),
+            b"trak",
+            1,
+        ),
+    ] {
+        let src = path(name);
+        ffmpeg(&args, &src);
+        move_first(&src, what, n);
+        let video = probe(&src).unwrap().video.unwrap().index;
+        assert!(video > 0, "{name}: the video is still first");
+        trim_edit_list(&src, 1, seconds_ts(1.0)).unwrap();
+        assert_eq!(inspect(&src).frame_counters.len(), 30, "{name}");
+        for to in [Container::Mp4, Container::Mov] {
+            let out = path(&format!("copy.{}", to.ext()));
+            let streams = probe_streams(&src).unwrap();
+            let unfit = |s: &&SourceStream| check_stream(to, s.kind, &s.params) != Compat::Ok;
+            let drop: Vec<usize> = streams.iter().filter(unfit).map(|s| s.index).collect();
+            remux(&src, &out, to, &drop, &|_| {}, &|| false).unwrap();
+            assert_frames(&inspect(&out), 45..75);
+        }
     }
 }
 

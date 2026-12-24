@@ -52,6 +52,14 @@ msgstr "32ビット浮動小数点"
 msgid "5 seconds"
 msgstr "5秒"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° left"
+msgstr "左に 90°"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° right"
+msgstr "右に 90°"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "A class needs its own name."
 msgstr "クラスには固有の名前が必要です。"
@@ -92,6 +100,10 @@ msgstr ""
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "動画の終端またはそれより後ろからセグメントを開始することはできません"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "A source is damaged or cut short"
+msgstr "元ファイルが破損しているか、途中で切れています"
 
 #: crates/sharpcut-engine/src/messages.rs (TemplateUnterminated)
 msgid "A variable in the file name template is not closed"
@@ -338,6 +350,10 @@ msgstr "自動"
 msgid "Back to lossless"
 msgstr "無劣化に戻す"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Back-step cache"
+msgstr "コマ戻しキャッシュ"
+
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Background class"
 msgstr "背景クラス"
@@ -403,6 +419,11 @@ msgstr "空白"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Blue/Green"
 msgstr "ブルー/グリーン"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Bottom"
+msgstr "下"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Box format"
@@ -572,7 +593,7 @@ msgstr ""
 msgid "Choose a working folder first"
 msgstr "先に作業フォルダを選択してください"
 
-#: crates/sharpcut-app/ui/tools/transcode.slint
+#: crates/sharpcut-app/ui/tools/output.slint
 msgid "Choose an output folder"
 msgstr "出力フォルダを選択してください"
 
@@ -709,6 +730,15 @@ msgstr "カバー画像"
 msgid "Create segments"
 msgstr "セグメントを作成"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Crop"
+msgstr "切り抜き"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Crop area"
+msgstr "切り抜き範囲"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop bottom"
 msgstr "下の切り抜き"
@@ -732,6 +762,14 @@ msgstr "上の切り抜き"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop top, bottom"
 msgstr "切り抜き 上・下"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportCropShows)
+msgid "Cropped edges will show in {container}"
+msgstr "{container} では切り抜かれた端が表示されます"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Crop…"
+msgstr "切り抜き…"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Current file"
@@ -1076,6 +1114,10 @@ msgstr "ファイル"
 msgid "Files at once"
 msgstr "同時処理ファイル数"
 
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Files the trash refuses are deleted permanently."
+msgstr "ゴミ箱に移動できないファイルは完全に削除されます。"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "全体に拡大"
@@ -1143,6 +1185,11 @@ msgstr "フレームレート"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Frame {} of {}"
 msgstr "フレーム {} / {}"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Free"
+msgstr "自由"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Frozen"
@@ -1462,6 +1509,11 @@ msgstr "先行部分は非表示、開始 {}"
 msgid "Learning: {}% done"
 msgstr "学習中: {}% 完了"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Left"
+msgstr "左"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "ライセンス"
@@ -1585,6 +1637,10 @@ msgstr "結合ファイルの名前テンプレート"
 #: crates/sharpcut-app/ui/tools/chapters.slint
 msgid "Merged timeline"
 msgstr "結合後のタイムライン"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Method"
+msgstr "方法"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Minimum seconds"
@@ -1781,6 +1837,12 @@ msgstr "セグメントはまだありません。"
 msgid "No segments yet. Press {} to insert a cut."
 msgstr "セグメントはまだありません。{} でカットを挿入します。"
 
+#: crates/sharpcut-engine/src/messages.rs (PlayerAudioUnplayable)
+msgid ""
+"No sound: this audio track's channel count ({channels}) is not supported"
+msgstr ""
+"音声なし: この音声トラックのチャンネル数 ({channels}) には対応していません"
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "No source file qualified"
 msgstr "対象の元ファイルはありません"
@@ -1886,6 +1948,14 @@ msgstr "フレームごとに1枚"
 msgid "Online file"
 msgstr "オンラインのファイル"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only H.264 and HEVC can be cropped without re-encoding."
+msgstr "再エンコードなしで切り抜けるのは H.264 と HEVC だけです。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only MP4, MOV and MKV can be rotated without re-encoding."
+msgstr "再エンコードなしで回転できるのは MP4、MOV、MKV だけです。"
+
 #: crates/sharpcut-engine/src/messages.rs (UrlUnsupported)
 msgid "Only http, https and ftp addresses are supported"
 msgstr "対応しているのは http、https、ftp のアドレスのみです"
@@ -1963,6 +2033,11 @@ msgstr "ファイルを開いています… {}%"
 msgid "Opening media…"
 msgstr "メディアを開いています…"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Original"
+msgstr "元の比率"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "元のサイズ"
@@ -2039,6 +2114,10 @@ msgstr "すべて一時停止"
 msgid "Paused"
 msgstr "一時停止中"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Percent"
+msgstr "パーセント"
+
 #: crates/sharpcut-app/ui/controls/panel.slint
 msgid "Pin panel"
 msgstr "パネルを固定"
@@ -2090,6 +2169,10 @@ msgstr "プリセット名"
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Press a key"
 msgstr "キーを押してください"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Preview"
+msgstr "プレビュー"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Previous Cut"
@@ -2308,6 +2391,15 @@ msgstr "すべてリセット"
 msgid "Resize"
 msgstr "リサイズ"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Resize"
+msgstr "サイズ変更"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Resize…"
+msgstr "サイズ変更…"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Resolution"
 msgstr "解像度"
@@ -2315,6 +2407,14 @@ msgstr "解像度"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Restart required"
 msgstr "再起動が必要"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore"
+msgstr "復元"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore the unsaved changes to {0} from {1}?"
+msgstr "{0} の未保存の変更（{1}）を復元しますか？"
 
 #: crates/sharpcut-app/ui/tools/jobs.slint
 msgid "Resume"
@@ -2340,9 +2440,23 @@ msgstr "元に戻す"
 msgid "Review"
 msgstr "確認"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Right"
+msgstr "右"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Rotate"
 msgstr "回転"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Rotate"
+msgstr "回転"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Rotate…"
+msgstr "回転…"
 
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "Run in Background"
@@ -2607,6 +2721,14 @@ msgstr "設定…"
 msgctxt "tab"
 msgid "Setup"
 msgstr "セットアップ"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Setup is already running in another window."
+msgstr "セットアップは別のウィンドウですでに実行中です。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Shape"
+msgstr "形"
 
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "SharpCut"
@@ -3047,6 +3169,10 @@ msgstr "最初のチャプターが0:00から始まっていません"
 msgid "The frame could not be read"
 msgstr "フレームを読み取れませんでした"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "The hidden edges stay in the file and can be recovered."
+msgstr "隠した端はファイルに残り、復元できます。"
+
 #: crates/sharpcut-engine/src/messages.rs (EditLastSegmentOpen)
 msgid "The last segment has no end yet, set its end first"
 msgstr ""
@@ -3196,6 +3322,10 @@ msgstr "プロジェクトファイルを読み込めませんでした"
 msgid "The project was converted without problems"
 msgstr "プロジェクトは問題なく変換されました"
 
+#: crates/sharpcut-engine/src/messages.rs (SessionRecoveryFailed)
+msgid "The recovery copy could not be written"
+msgstr "復元用コピーを書き込めませんでした"
+
 #: crates/sharpcut-engine/src/messages.rs (AudioDeviceNotFound)
 msgid "The selected audio output device was not found"
 msgstr "選択した音声出力デバイスが見つかりません"
@@ -3276,6 +3406,10 @@ msgstr "メディアファイルを読み取る権限がありません"
 msgid "There is no video to edit"
 msgstr "編集する動画がありません"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "These files cannot be cropped without re-encoding."
+msgstr "これらのファイルは再エンコードなしでは切り抜けません。"
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "They are moved to the trash."
 msgstr "ゴミ箱に移動します。"
@@ -3304,6 +3438,10 @@ msgstr "このメディアは書き出せません"
 msgid "This model is already installed."
 msgstr "このモデルはインストール済みです。"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "This takes longer and loses some quality."
+msgstr "時間がかかり、画質が少し落ちます。"
+
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Threshold"
 msgstr "しきい値"
@@ -3331,6 +3469,11 @@ msgstr "フルスクリーンを切り替え"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
 msgstr "ツール"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Top"
+msgstr "上"
 
 #: crates/sharpcut-app/ui/segments.slint
 msgid "Total"
@@ -3374,6 +3517,10 @@ msgid "Training is not supported on this computer."
 msgstr "このコンピューターでは学習できません。"
 
 #: crates/sharpcut-app/ui/training/training.slint
+msgid "Training is running in another window."
+msgstr "別のウィンドウで学習を実行中です。"
+
+#: crates/sharpcut-app/ui/training/training.slint
 msgid "Training needs its own copy of Python and PyTorch."
 msgstr "学習には専用の Python と PyTorch が必要です。"
 
@@ -3388,6 +3535,10 @@ msgstr "トランスコード"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Transcode…"
 msgstr "トランスコード…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Transformation"
+msgstr "変形"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Two corners"
@@ -3530,6 +3681,18 @@ msgstr "WebM"
 msgid "Width"
 msgstr "幅"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Will be re-encoded: {}."
+msgstr "再エンコードされます: {}。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding"
+msgstr "再エンコードなし"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding, only the right and bottom can be cropped here."
+msgstr "ここで再エンコードなしに切り抜けるのは右と下だけです。"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Working Folder…"
 msgstr "作業フォルダ…"
@@ -3618,6 +3781,11 @@ msgstr "ステレオ"
 msgid "{0} (auto-saved)"
 msgstr "{0} (自動保存)"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "{0} and {n} more"
+msgid_plural "{0} and {n} more"
+msgstr[0] "{0}、ほか {n} 件"
+
 #: crates/sharpcut-app/ui/dialogs_project.slint
 msgid ""
 "{0} has changed since the project was saved, so the segments may no longer "
@@ -3669,6 +3837,10 @@ msgstr "{clip} は最初のファイルに合わせて変換されます"
 #: crates/sharpcut-engine/src/messages.rs (ExportDownmixed)
 msgid "{clip}: {from}-channel audio will be downmixed to {to}"
 msgstr "{clip}: {from} チャンネル音声は {to} にダウンミックスされます"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportRotationLost)
+msgid "{container} cannot keep the rotation"
+msgstr "{container} は回転を保持できません"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportChaptersSkipped)
 msgid "{container} does not support chapters, they were left out"
@@ -3763,6 +3935,12 @@ msgstr ""
 "{name} はインターレースです。インターレース解除を有効にするか、サイズを変えず"
 "にソフトウェアエンコーダーを使用してください"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolTransformInterlaced)
+msgid "{name} is interlaced: use Transcode with Deinterlace"
+msgstr ""
+"{name} はインターレースです。トランスコードで「インターレース解除」を使ってく"
+"ださい"
+
 #: crates/sharpcut-engine/src/messages.rs (ChaptersTooShort)
 msgid "{name} is shorter than 10 seconds"
 msgstr "{name} は10秒未満です"
@@ -3791,6 +3969,10 @@ msgstr "{name}: 音声が異なるためコピーできません"
 msgid "{name}: audio will be resampled to {rate} Hz"
 msgstr "{name}: 音声は {rate} Hz にリサンプリングされます"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolCropShows)
+msgid "{name}: cropped edges will show in {container}"
+msgstr "{name}: {container} では切り抜かれた端が表示されます"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolDownmixed)
 msgid "{name}: extra audio channels are mixed down to {channels}"
 msgstr "{name}: 余分な音声チャンネルは {channels} にダウンミックスされます"
@@ -3803,9 +3985,24 @@ msgstr "{name}: チャプターは引き継がれません"
 msgid "{name}: markers could not be saved"
 msgstr "{name}: マーカーを保存できませんでした"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolRotationIgnored)
+msgid ""
+"{name}: some players, such as {player}, ignore the rotation in {container}"
+msgstr "{name}: {player} など一部のプレーヤーは {container} の回転を無視します"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolCropIgnored)
+msgid ""
+"{name}: some players, such as {player}, still show some of the cropped edges"
+msgstr ""
+"{name}: {player} など一部のプレーヤーでは、切り取った端の一部が表示されます"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolSubtitleStyles)
 msgid "{name}: subtitle styles differ from the first file and will not be kept"
 msgstr "{name}: 字幕のスタイルが最初のファイルと異なるため保持されません"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSecondViewLost)
+msgid "{name}: the second view or transparency will be lost"
+msgstr "{name}: 2 つ目の視点または透明度は失われます"
 
 #: crates/sharpcut-engine/src/messages.rs (ToolTooManyChannels)
 msgid "{name}: {codec} cannot hold this many channels"
@@ -3945,6 +4142,12 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}、元のサイズ"
+
+#~ msgid "Cropped edges will show in MPEG-TS"
+#~ msgstr "MPEG-TS では切り抜かれた端が表示されます"
+
+#~ msgid "{name}: cropped edges will show in MPEG-TS"
+#~ msgstr "{name}: MPEG-TS では切り抜かれた端が表示されます"
 
 #~ msgid "Playback reached the end"
 #~ msgstr "再生が終端に達しました"

@@ -91,8 +91,15 @@ fn text_already_on_screen_follows_a_language_switch() {
     };
     let english_issue = issue();
 
+    let toast_key = MessageKey::EditNoVideo;
+    on_event(&win, &SessionEvent::Rejected(toast_key.clone()));
+    let toast = || state.get_toasts().row_data(0).unwrap().text;
+    assert_eq!(toast().as_str(), message_text_in("en", &toast_key));
+
     on_event(&win, &language("pl"));
 
+    assert_eq!(state.get_toasts().row_count(), 1);
+    assert_eq!(toast().as_str(), message_text_in("pl", &toast_key));
     let row = jobs.get_rows().row_data(0).unwrap();
     assert_eq!(row.error.as_str(), message_text_in("pl", &failure));
     assert_eq!(row.warnings.as_str(), message_text_in("pl", &warning));

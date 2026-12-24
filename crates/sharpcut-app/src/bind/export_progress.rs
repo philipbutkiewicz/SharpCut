@@ -78,12 +78,20 @@ pub fn bind_export_progress(win: &MainWindow, app: &AppHandle) {
     });
 
     s.on_export_reveal(|| {
-        if let Some(path) = VIEW.with_borrow(|v| v.reveal.clone())
-            && let Ok(mut child) = reveal_command(&path).spawn()
-        {
-            std::thread::spawn(move || child.wait());
+        if let Some(path) = VIEW.with_borrow(|v| v.reveal.clone()) {
+            reveal(&path);
         }
     });
+}
+
+/// Shows a file in the system's file manager.
+pub fn reveal(path: &Path) {
+    #[cfg(target_os = "linux")]
+    crate::linux::show_in_folder(path);
+    #[cfg(not(target_os = "linux"))]
+    if let Ok(mut child) = reveal_command(path).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -102,6 +110,7 @@ pub fn reveal_command(path: &Path) -> Command {
     c
 }
 
+/// Only for a desktop without a file manager on the bus: cannot select the file.
 #[cfg(not(any(target_os = "macos", windows)))]
 pub fn reveal_command(path: &Path) -> Command {
     let mut c = Command::new("xdg-open");
@@ -191,7 +200,8 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             });
             if hidden {
                 let failed = report.error.is_some();
-                return super::status::toast(win, summary(report).into(), failed);
+                let report = report.clone();
+                return super::status::toast(win, move |_| summary(&report).into(), failed);
             }
             VIEW.with_borrow_mut(|v| {
                 v.job = None;

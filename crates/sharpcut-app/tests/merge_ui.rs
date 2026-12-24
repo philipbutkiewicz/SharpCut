@@ -93,6 +93,7 @@ fn stream(index: usize, kind: StreamType, codec: &str, language: &str) -> Source
         extradata: Vec::new(),
         hdr: false,
         display: Default::default(),
+        beside: Default::default(),
     }
 }
 

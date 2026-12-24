@@ -4,13 +4,14 @@ use ff::format::Pixel;
 use ff::software::scaling;
 use ffmpeg_next as ff;
 
+use crate::crop::PictureDecoder;
 use crate::demux::Packet;
 use crate::error::MediaError;
 
 const JPEG_QSCALE: i32 = 6;
 
 pub struct ThumbDecoder {
-    decoder: ff::decoder::Video,
+    decoder: PictureDecoder,
     height: u32,
     rotation: u16,
 }
@@ -24,12 +25,12 @@ impl ThumbDecoder {
     pub fn new(params: ff::codec::Parameters, height: u32) -> Result<ThumbDecoder, MediaError> {
         crate::probe::init();
         let rotation = crate::probe::rotation(&params);
-        let mut ctx =
-            ff::codec::context::Context::from_parameters(params).map_err(|_| MediaError::Decode)?;
+        let mut ctx = ff::codec::context::Context::from_parameters(params.clone())
+            .map_err(|_| MediaError::Decode)?;
         ctx.set_threading(ff::threading::Config::count(1));
         let decoder = ctx.decoder().video().map_err(|_| MediaError::Decode)?;
         Ok(ThumbDecoder {
-            decoder,
+            decoder: PictureDecoder::new(decoder, &params),
             height,
             rotation,
         })

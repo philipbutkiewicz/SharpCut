@@ -4,9 +4,12 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use sharpcut_engine::MessageKey;
 use sharpcut_engine::folder::list_videos;
 use sharpcut_engine::session::UiCommand;
-use sharpcut_engine::tools::{InputInfo, InspectError, ToolCommand, ToolEvent, ToolIssue};
+use sharpcut_engine::tools::{
+    InputInfo, InspectError, ToolCommand, ToolEvent, ToolIssue, ToolPreview,
+};
 use sharpcut_media::remote::{self, Credentials};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
@@ -20,6 +23,7 @@ pub enum Tool {
     Merge,
     Remux,
     Transcode,
+    Transform,
     Detect,
 }
 
@@ -48,6 +52,8 @@ struct View {
     tool: Option<Tool>,
     items: Vec<Item>,
     last_id: u64,
+    /// Transform only: the file whose picture is shown.
+    selected: Option<u64>,
     // Bumped on close, so that a late file dialog adds nothing.
     session: u64,
     rows: Rc<VecModel<InputRow>>,
@@ -73,18 +79,25 @@ pub fn open(tool: Tool, prefill: Vec<PathBuf>) {
 
 /// Inputs read so far, in list order.
 pub fn ids() -> Vec<u64> {
-    infos().iter().map(|i| i.id).collect()
+    with_infos(|infos| infos.iter().map(|i| i.id).collect())
 }
 
 pub fn infos() -> Vec<InputInfo> {
+    with_infos(|infos| infos.iter().map(|i| (*i).clone()).collect())
+}
+
+/// As `infos`, without copies. `f` must not come back here.
+pub fn with_infos<R>(f: impl FnOnce(&[&InputInfo]) -> R) -> R {
     VIEW.with_borrow(|v| {
-        v.items
+        let infos: Vec<&InputInfo> = v
+            .items
             .iter()
             .filter_map(|i| match &i.phase {
-                Phase::Ready(info) => Some((**info).clone()),
+                Phase::Ready(info) => Some(&**info),
                 _ => None,
             })
-            .collect()
+            .collect();
+        f(&infos)
     })
 }
 
@@ -98,6 +111,85 @@ pub fn on_change(f: impl Fn() + 'static) {
     VIEW.with_borrow_mut(|v| v.listeners.push(Rc::new(f)));
 }
 
+/// The row that is chosen, whether or not its file is read.
+pub fn selected() -> Option<u64> {
+    VIEW.with_borrow(|v| v.selected)
+}
+
+fn select(id: u64) {
+    let new = VIEW.with_borrow_mut(|v| {
+        v.items.iter().any(|i| i.id == id) && v.selected.replace(id) != Some(id)
+    });
+    if new {
+        changed();
+    }
+}
+
+/// Chooses the first row of this file, if it is listed.
+pub fn select_path(path: &Path) {
+    let id = VIEW.with_borrow(|v| v.items.iter().find(|i| i.path == path).map(|i| i.id));
+    if let Some(id) = id {
+        select(id);
+    }
+}
+
+/// The preview's errors and warnings that are not on an input's row.
+pub fn general_issues(preview: &ToolPreview) -> (Vec<SharedString>, Vec<SharedString>) {
+    let infos = infos();
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    let mut said = Vec::new();
+    for issue in &preview.issues {
+        let text = message_text(&issue.message);
+        said.push(text.clone());
+        if issue.input.is_none() {
+            if issue.blocks {
+                errors.push(text);
+            } else {
+                warnings.push(text);
+            }
+        }
+    }
+    for d in &preview.dropped {
+        let Some(input) = infos.iter().find(|i| i.id == d.input) else {
+            continue;
+        };
+        let text = message_text(&MessageKey::ToolStreamDropped {
+            name: input.name.clone(),
+            stream: format!("#{} {}", d.stream, d.codec),
+        });
+        if !said.contains(&text) {
+            warnings.push(text);
+        }
+    }
+    (errors, warnings)
+}
+
+/// As in its row.
+pub fn name(info: &InputInfo) -> String {
+    if info.name.is_empty() {
+        path_name(&info.path)
+    } else {
+        info.name.clone()
+    }
+}
+
+/// An address without a file name is its own.
+fn path_name(path: &Path) -> String {
+    match remote::name(path).file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        None if remote::is_remote(path) => remote::display_url(path),
+        None => String::new(),
+    }
+}
+
+pub fn file_name(path: Option<&PathBuf>) -> SharedString {
+    path.and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .into()
+}
+
 fn edited() {
     if let Some(win) = window() {
         crate::bind::mark_edited(&win);
@@ -105,6 +197,12 @@ fn edited() {
 }
 
 fn changed() {
+    VIEW.with_borrow_mut(|v| {
+        // The first row takes over from one that is gone.
+        if !v.items.iter().any(|i| Some(i.id) == v.selected) {
+            v.selected = v.items.first().map(|i| i.id);
+        }
+    });
     render();
     for f in VIEW.with_borrow(|v| v.listeners.clone()) {
         f();
@@ -333,6 +431,7 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
     });
     s.on_add_url(|text| add_url(&text));
     s.on_remove(|id| remove(id as u64));
+    s.on_select(|id| select(id as u64));
     s.on_move(move_row);
     s.on_submit_login(submit_login);
     s.on_confirm(confirm);
@@ -382,7 +481,7 @@ fn set_issues(issues: &[ToolIssue]) {
 fn render() {
     let Some(win) = window() else { return };
     let s = win.global::<InputsState>();
-    let (rows, new, reorderable, login, confirm) = VIEW.with_borrow(|v| {
+    let (rows, new, reorderable, selectable, selected, login, confirm) = VIEW.with_borrow(|v| {
         let new: Vec<InputRow> = v.items.iter().map(row).collect();
         let first = |state| {
             new.iter()
@@ -391,7 +490,16 @@ fn render() {
         };
         let (login, confirm) = (first(2).0, first(3));
         let reorderable = v.tool == Some(Tool::Merge);
-        (v.rows.clone(), new, reorderable, login, confirm)
+        let selectable = v.tool == Some(Tool::Transform);
+        (
+            v.rows.clone(),
+            new,
+            reorderable,
+            selectable,
+            v.selected,
+            login,
+            confirm,
+        )
     });
     while rows.row_count() > new.len() {
         rows.remove(rows.row_count() - 1);
@@ -404,6 +512,8 @@ fn render() {
         }
     }
     s.set_reorderable(reorderable);
+    s.set_selectable(selectable);
+    s.set_selected(selected.map_or(-1, |id| id as i32));
     if s.get_login_id() != login {
         s.set_login_user("".into());
         s.set_login_password("".into());
@@ -422,10 +532,7 @@ fn row(item: &Item) -> InputRow {
     } else {
         String::new()
     };
-    let name = match remote::name(&item.path).file_name() {
-        Some(name) => name.to_string_lossy().into_owned(),
-        None => address.clone(),
-    };
+    let name = path_name(&item.path);
     let mut row = InputRow {
         id: item.id as i32,
         name: name.into(),

@@ -18,6 +18,11 @@ ureq = { version = "3", default-features = false }
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
 
+# ONNX Runtime has no prebuilt WebGPU build for Linux on arm64.
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["webgpu"] }
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["directml"] }
 

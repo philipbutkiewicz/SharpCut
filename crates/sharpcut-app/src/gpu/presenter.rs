@@ -253,4 +253,30 @@ mod tests {
         assert!(r.is_err());
         assert_eq!(f.held(), 0);
     }
+
+    struct NoImporter;
+
+    impl Importer for NoImporter {
+        fn import(
+            &self,
+            _: &ffmpeg_next::frame::Video,
+        ) -> Result<slint::wgpu_30::wgpu::Texture, String> {
+            Err("asked to import".into())
+        }
+    }
+
+    #[test]
+    fn a_software_picture_is_uploaded_without_the_importer() {
+        let presenter = FramePresenter::new(Weak::default(), Arc::new(NoImporter));
+        let picture = VideoPicture::Rgba {
+            width: 2,
+            height: 1,
+            data: vec![1, 2, 3, 255, 4, 5, 6, 255],
+        };
+        let Ok(Pixels::Cpu(buffer)) = presenter.import(&picture) else {
+            panic!("expected pixels in memory");
+        };
+        assert_eq!((buffer.width(), buffer.height()), (2, 1));
+        assert_eq!(buffer.as_bytes(), [1, 2, 3, 255, 4, 5, 6, 255]);
+    }
 }

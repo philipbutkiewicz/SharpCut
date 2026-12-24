@@ -27,7 +27,9 @@ fn run(dir: &Path, args: &[&str]) {
 }
 
 fn go(src: &Path, out: &Path, c: Container, drop: &[usize]) -> Result<(), MediaError> {
-    remux(src, out, c, drop, &|_| {}, &|| false)
+    let done = remux(src, out, c, drop, &|_| {}, &|| false)?;
+    assert!(!done.source_short, "{src:?} is whole");
+    Ok(())
 }
 
 /// Per stream: a hash of every packet payload, in file order.

@@ -1,6 +1,7 @@
 //! Speed, audio track, device change and loss. Kept apart from `mod.rs` so the
 //! seek protocol and these commands do not share hunks.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -12,8 +13,8 @@ use sharpcut_media::adec::AudioFormat;
 use sharpcut_media::{Demuxer, Packet, StreamKind, Timestamp};
 
 use super::{
-    AUDIO_RING_ITEMS, AudioFeed, AudioSettings, Control, CountGuard, Event, MICROS, MessageKey,
-    Pipeline, audio,
+    AUDIO_RING_ITEMS, AudioFeed, AudioSettings, AudioWriter, Control, CountGuard, Event, MICROS,
+    MessageKey, Msg, Pipeline, audio,
 };
 
 pub(super) const MIN_SPEED: f64 = 0.25;
@@ -42,6 +43,8 @@ pub(super) struct Shared {
     /// Selected by the last `SetAudioTrack`. Kept apart from the rewind so a
     /// seek that discards the rewind cannot lose the selection.
     track: Mutex<Option<usize>>,
+    /// Files and streams already reported as unplayable since the open.
+    reported: Mutex<Vec<(PathBuf, usize)>>,
 }
 
 impl Default for Shared {
@@ -58,6 +61,7 @@ impl Shared {
             selected: AtomicUsize::new(track.unwrap_or(usize::MAX)),
             rewind: Mutex::new(None),
             track: Mutex::new(None),
+            reported: Mutex::new(Vec::new()),
         }
     }
 }
@@ -164,6 +168,19 @@ impl Pipeline {
             .unwrap_or_else(|e| e.into_inner()) = Some(track);
     }
 
+    pub(super) fn report_unplayable(&self, path: &Path, stream: usize, channels: u16) {
+        let mut reported = self
+            .audio_ctl
+            .reported
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !reported.iter().any(|(p, s)| p == path && *s == stream) {
+            reported.push((path.to_path_buf(), stream));
+            let key = MessageKey::PlayerAudioUnplayable { channels };
+            let _ = self.events.send(Event::Notice(key));
+        }
+    }
+
     pub(super) fn scrubbing(&self) -> bool {
         let snap = self.gate.snapshot();
         snap.goal
@@ -212,7 +229,7 @@ impl Pipeline {
             if g.playing && !g.hold {
                 self.clock.play();
             }
-            self.set_audio_generation(g.epoch);
+            self.continue_audio_generation(g.epoch);
         });
     }
 
@@ -247,6 +264,20 @@ pub(super) fn spawn_worker(
     })
 }
 
+/// Whether the output in use ever asked for sound; `announced` ends then. `None` when there is
+/// none: the pipeline still has the writer of an earlier one.
+fn stop_feeding(pipeline: &Pipeline, announced: &mut bool) -> Option<bool> {
+    if !pipeline.link.enabled.swap(false, Ordering::AcqRel) {
+        return None;
+    }
+    let writer = pipeline.writer.as_ref();
+    let played = writer.is_some_and(|w| w.lock().unwrap_or_else(|e| e.into_inner()).started());
+    if played {
+        *announced = false;
+    }
+    Some(played)
+}
+
 impl Control {
     pub(super) fn set_speed(&mut self, speed: f64) {
         if !(MIN_SPEED..=MAX_SPEED).contains(&speed) {
@@ -269,8 +300,6 @@ impl Control {
         }
     }
 
-    /// Closes the device and opens it again at the current position. The clock
-    /// goes back to audio mode only once the new device is running.
     pub(super) fn announce_fallback(&self, opened: &OpenedAudio) {
         if let Some(key) = opened.fallback.clone() {
             let _ = self.events.send(Event::Notice(key));
@@ -285,12 +314,107 @@ impl Control {
         let Some(audio) = a.audio.as_mut() else {
             return;
         };
-        a.pipeline.link.enabled.store(false, Ordering::Release);
+        stop_feeding(&a.pipeline, &mut self.announced);
         if let Some(t) = audio.thread.take() {
             let _ = t.join();
         }
         self.backend.close();
         self.clock.use_system_clock();
+    }
+
+    pub(super) fn new_feed(&mut self) -> (AudioWriter, AudioFeed) {
+        self.output += 1;
+        self.failed_output = None;
+        self.unannounced = false;
+        self.opened_unasked = false;
+        let output = self.output;
+        // Only messages: reopening on the thread that reports deadlocks.
+        let tx = self.tx.clone();
+        let lost = move || {
+            let _ = tx.send(Msg::OutputLost(output));
+        };
+        let tx = self.tx.clone();
+        let moved = move |unasked| {
+            let _ = tx.send(Msg::DefaultMoved { output, unasked });
+        };
+        let (writer, mut feed) =
+            AudioFeed::new(self.clock.clone(), AUDIO_RING_ITEMS, Box::new(lost));
+        feed.on_default_moved(Box::new(moved));
+        (writer, feed)
+    }
+
+    /// The system default is followed to its successor without a word.
+    pub(super) fn output_lost(&mut self, output: u64) {
+        let Some(played) = self.give_up_output(output) else {
+            return;
+        };
+        // An output that never asked for sound is none, and reopening could go on for ever.
+        if self.audio_settings.device.is_none() {
+            if played {
+                if self.reopen_audio().is_err() {
+                    self.announce_lost_unless_followed();
+                }
+                return;
+            }
+            // Its watch is still there: the next default is tried.
+            self.failed_output = Some(output);
+        }
+        self.announce_lost();
+    }
+
+    pub(super) fn default_moved(&mut self, output: u64, unasked: bool) {
+        if self.audio_settings.device.is_some() || output != self.output {
+            return;
+        }
+        // One such change is followed. Following the next would go on for ever if the
+        // outputs move the default themselves.
+        if unasked && self.opened_unasked {
+            return;
+        }
+        // It moved while the output was being opened, which failed, or any time since.
+        let again = self.failed_output == Some(output) && !self.suspended;
+        if !again && self.give_up_output(output).is_none() {
+            return;
+        }
+        let announce = !again || self.unannounced;
+        let opened = self.reopen_audio();
+        self.opened_unasked = unasked;
+        if opened.is_err() && announce {
+            self.announce_lost_unless_followed();
+        }
+    }
+
+    /// Says so only once the reports sent during the failed open have had their turn.
+    pub(super) fn announce_lost_unless_followed(&mut self) {
+        self.unannounced = true;
+        let _ = self.tx.send(Msg::OutputFailed(self.output));
+    }
+
+    pub(super) fn output_failed(&mut self, output: u64) {
+        if self.failed_output == Some(output) && std::mem::take(&mut self.unannounced) {
+            self.announce_lost();
+        }
+    }
+
+    /// Stops feeding output number `output` and says whether it ever asked for sound.
+    /// `None` when it is not the one in use.
+    fn give_up_output(&mut self, output: u64) -> Option<bool> {
+        if output != self.output {
+            return None;
+        }
+        let a = self.active.as_ref()?;
+        let played = stop_feeding(&a.pipeline, &mut self.announced)?;
+        self.clock.use_system_clock();
+        Some(played)
+    }
+
+    fn announce_lost(&mut self) {
+        if std::mem::replace(&mut self.announced, true) {
+            return;
+        }
+        let _ = self
+            .events
+            .send(Event::Notice(MessageKey::PlayerAudioDeviceLost));
     }
 
     pub(super) fn set_audio_settings(&mut self, settings: AudioSettings) {
@@ -301,35 +425,41 @@ impl Control {
         if playing && settings.exclusive && settings == self.audio_settings {
             return;
         }
-        self.audio_settings = settings.clone();
+        if settings != self.audio_settings {
+            self.announced = false;
+        }
+        self.audio_settings = settings;
         if self.suspended {
             return;
         }
+        if let Err(key) = self.reopen_audio() {
+            self.announced = true;
+            self.error(key);
+        }
+    }
+
+    /// Opens the output that the settings name and goes on there from the current position.
+    fn reopen_audio(&mut self) -> Result<(), MessageKey> {
         let Some(a) = self.active.as_mut() else {
-            return;
+            return Ok(());
         };
         let Some(audio) = a.audio.as_mut() else {
-            return;
+            return Ok(());
         };
         let pipeline = a.pipeline.clone();
-        pipeline.link.enabled.store(false, Ordering::Release);
+        stop_feeding(&pipeline, &mut self.announced);
         if let Some(t) = audio.thread.take() {
             let _ = t.join();
         }
         self.backend.close();
-        let link = pipeline.link.clone();
-        let (writer, feed) = AudioFeed::new(
-            self.clock.clone(),
-            AUDIO_RING_ITEMS,
-            Box::new(move || link.lost()),
-        );
-        let opened = match self.backend.open(&settings, feed) {
-            Ok(o) => o,
-            Err(key) => {
+        let (mut writer, feed) = self.new_feed();
+        let opened = self
+            .backend
+            .open(&self.audio_settings, feed)
+            .inspect_err(|_| {
+                self.failed_output = Some(self.output);
                 self.clock.use_system_clock();
-                return self.error(key);
-            }
-        };
+            })?;
         self.backend.set_volume(self.volume);
         self.sync_mute();
         self.announce_fallback(&opened);
@@ -346,6 +476,7 @@ impl Control {
             audio.thread = Some(handle);
         }
         pipeline.request_audio_rewind();
+        Ok(())
     }
 
     pub(super) fn set_muted(&mut self, muted: bool) {

@@ -1,4 +1,4 @@
-//! Downloads about 250 MB (370 MB with the weights) into `SHARPCUT_TRAIN_E2E`,
+//! Downloads about 250 MB (370 MB with the weights; 120 MB more on Linux) into `SHARPCUT_TRAIN_E2E`,
 //! then trains on drawn pictures. `SHARPCUT_TRAIN_E2E_WEIGHTS=1` starts from COCO.
 
 use std::sync::atomic::AtomicBool;

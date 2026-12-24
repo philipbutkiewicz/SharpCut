@@ -4,6 +4,7 @@ use std::thread;
 use super::{Controller, Msg, SessionEvent};
 use crate::batch::{self, BatchOptions, BatchPlan};
 use crate::job::CancelToken;
+use crate::messages::MessageKey;
 
 #[derive(Clone, Debug)]
 pub enum BatchCommand {
@@ -18,6 +19,8 @@ pub enum BatchCommand {
         projects: Vec<PathBuf>,
         options: BatchOptions,
     },
+    /// Nothing of the last check is wanted any more.
+    CancelCheck,
     /// Queues the ready projects of a checked list.
     Start(Box<BatchPlan>),
 }
@@ -33,12 +36,26 @@ pub enum BatchEvent {
     Checked {
         request_id: u64,
         plan: Box<BatchPlan>,
+        /// `LossesRead` follows.
+        reading: bool,
+    },
+    /// The videos have been read.
+    LossesRead {
+        request_id: u64,
+        /// What copies will lose, once each.
+        warnings: Vec<MessageKey>,
     },
 }
 
 impl Controller {
     pub(super) fn batch_done(&mut self, event: BatchEvent) {
         (self.emit)(SessionEvent::Batch(event));
+    }
+
+    fn cancel_batch_check(&mut self) {
+        if let Some(check) = self.batch_check.take() {
+            check.cancel();
+        }
     }
 
     pub(super) fn batch(&mut self, cmd: BatchCommand) {
@@ -73,14 +90,29 @@ impl Controller {
                 thread::spawn(move || {
                     if let Some(plan) = batch::check_until(&projects, &options, &settings, &cancel)
                     {
+                        let videos = batch::loss_reading(&plan);
+                        let reading = !videos.is_empty();
+                        // The list is shown while the videos are read.
                         let _ = tx.send(Msg::Batch(BatchEvent::Checked {
                             request_id,
                             plan: Box::new(plan),
+                            reading,
                         }));
+                        if reading {
+                            let warnings = videos.read(&cancel);
+                            if !cancel.is_cancelled() {
+                                let _ = tx.send(Msg::Batch(BatchEvent::LossesRead {
+                                    request_id,
+                                    warnings,
+                                }));
+                            }
+                        }
                     }
                 });
             }
+            BatchCommand::CancelCheck => self.cancel_batch_check(),
             BatchCommand::Start(plan) => {
+                self.cancel_batch_check();
                 if self.settings.after.batch != plan.options.after {
                     let mut s = self.settings.clone();
                     s.after.batch = plan.options.after;

@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sharpcut_engine::MessageKey;
 use sharpcut_engine::batch::{self, BatchOptions, BatchPlan, BatchStatus};
 use sharpcut_engine::export::types::OutputLocation;
 use sharpcut_engine::fs_profile::FsProfile;
@@ -28,6 +29,8 @@ struct View {
     shown: Vec<PathBuf>,
     /// The answer to the last check, if it has arrived.
     plan: Option<BatchPlan>,
+    /// The last check has not said all it will: its videos may still be read.
+    pending: bool,
     request_id: u64,
     // Bumped on opening and Clear, so a late folder or file dialog adds nothing.
     list: u64,
@@ -95,6 +98,7 @@ fn open(win: &MainWindow) {
         v.projects.clear();
         v.shown.clear();
         v.plan = None;
+        v.pending = false;
         v.list += 1;
         v.listing = 0;
         v.request_id += 1;
@@ -116,6 +120,7 @@ fn open(win: &MainWindow) {
     s.set_cut_mode(i32::from(o.cut_mode == CutMode::Exact));
     s.set_consent(false);
     s.set_again(false);
+    s.set_copy_warning(SharedString::new());
     s.set_after(crate::bind::after::index(with(|v| v.settings.after.batch)));
     s.set_template(o.template.as_str().into());
     s.set_template_default(o.template.into());
@@ -136,6 +141,7 @@ fn close(win: &MainWindow) {
         v.request_id += 1;
         v.plan = None;
     });
+    cancel_check();
     s.set_shown(false);
     let app = state(win);
     app.set_tool_dialog_open(false);
@@ -198,7 +204,10 @@ fn invalidate(win: &MainWindow) {
         v.request_id += 1;
         v.plan = None;
     });
-    win.global::<BatchState>().set_can_start(false);
+    cancel_check();
+    let s = win.global::<BatchState>();
+    s.set_can_start(false);
+    s.set_copy_warning(SharedString::new());
     check_template(win);
 }
 
@@ -228,6 +237,12 @@ fn send(cmd: BatchCommand) {
     }
 }
 
+fn cancel_check() {
+    if with(|v| std::mem::take(&mut v.pending)) {
+        send(BatchCommand::CancelCheck);
+    }
+}
+
 fn send_check(win: &MainWindow) {
     let s = win.global::<BatchState>();
     let options = options(win);
@@ -241,6 +256,7 @@ fn send_check(win: &MainWindow) {
         return;
     }
     s.set_busy(true);
+    with(|v| v.pending = true);
     send(BatchCommand::Check {
         request_id,
         projects,
@@ -384,7 +400,10 @@ fn pick_files(win: &MainWindow) {
     let s = win.global::<BatchState>();
     let dialog = rfd::AsyncFileDialog::new()
         .set_title(s.get_add_title().as_str())
-        .add_filter(s.get_filter().as_str(), &["sharpcut"]);
+        .add_filter(
+            s.get_filter().as_str(),
+            &crate::bind::filter_extensions(&["sharpcut"]),
+        );
     pick(win, dialog.pick_files(), |win, paths| {
         add(win, paths.into_iter())
     });
@@ -409,7 +428,8 @@ fn pick_output(win: &MainWindow) {
 
 fn update_start(win: &MainWindow) {
     let s = win.global::<BatchState>();
-    let ready = with(|v| v.listing == 0 && v.plan.as_ref().is_some_and(|p| p.ready() > 0));
+    let ready =
+        with(|v| v.listing == 0 && !v.pending && v.plan.as_ref().is_some_and(|p| p.ready() > 0));
     let folder_missing = s.get_location() == 1 && s.get_folder().is_empty();
     let unasked = s.get_cut_mode() == 1 && !s.get_consent();
     s.set_can_start(
@@ -459,7 +479,7 @@ fn rows(plan: &BatchPlan) -> Vec<BatchRow> {
         .collect()
 }
 
-fn checked(win: &MainWindow, request_id: u64, plan: &BatchPlan) {
+fn checked(win: &MainWindow, request_id: u64, plan: &BatchPlan, reading: bool) {
     let s = win.global::<BatchState>();
     if !s.get_shown() || with(|v| v.request_id) != request_id {
         return;
@@ -469,6 +489,25 @@ fn checked(win: &MainWindow, request_id: u64, plan: &BatchPlan) {
     let listing = with(|v| {
         v.shown = plan.items.iter().map(|i| i.project.clone()).collect();
         v.plan = Some(plan.clone());
+        v.pending = reading;
+        v.listing > 0
+    });
+    s.set_busy(listing || reading);
+    update_start(win);
+}
+
+fn losses_read(win: &MainWindow, request_id: u64, warnings: &[MessageKey]) {
+    let s = win.global::<BatchState>();
+    if !s.get_shown() || with(|v| v.request_id) != request_id {
+        return;
+    }
+    let lines: Vec<String> = warnings
+        .iter()
+        .map(|w| message_text(w).to_string())
+        .collect();
+    s.set_copy_warning(lines.join("\n").into());
+    let listing = with(|v| {
+        v.pending = false;
         v.listing > 0
     });
     s.set_busy(listing);
@@ -499,8 +538,18 @@ pub fn on_session(win: &MainWindow, event: &SessionEvent) {
         }) => {
             listed(win, *token, projects.clone(), *incomplete);
         }
-        SessionEvent::Batch(BatchEvent::Checked { request_id, plan }) => {
-            checked(win, *request_id, plan);
+        SessionEvent::Batch(BatchEvent::Checked {
+            request_id,
+            plan,
+            reading,
+        }) => {
+            checked(win, *request_id, plan, *reading);
+        }
+        SessionEvent::Batch(BatchEvent::LossesRead {
+            request_id,
+            warnings,
+        }) => {
+            losses_read(win, *request_id, warnings);
         }
         _ => {}
     }

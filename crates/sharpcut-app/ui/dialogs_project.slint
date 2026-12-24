@@ -225,6 +225,33 @@ export component ProjectQuestions inherits Rectangle {
     }
 
     DialogFrame {
+        open: AppState.recovery-question;
+        title: @tr("Unsaved changes");
+        card-width: 480px;
+        secondary-text: @tr("Discard");
+        secondary-icon: Icons.trash;
+        primary-text: @tr("Restore");
+        primary-icon: Icons.undo;
+        accepted => {
+            AppState.recovery-answer(1);
+        }
+        secondary => {
+            AppState.recovery-answer(2);
+        }
+        cancelled => {
+            AppState.recovery-answer(0);
+        }
+        Text {
+            text: @tr("Restore the unsaved changes to {0} from {1}?", AppState.recovery-name, AppState.recovery-time);
+            color: Theme.text-primary;
+            font-size: Theme.fs-md;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+    }
+
+    DialogFrame {
         open: AppState.save-question;
         title: @tr("Unsaved changes");
         card-width: 480px;

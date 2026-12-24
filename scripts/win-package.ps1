@@ -47,6 +47,9 @@ if (-not $pkg) {
     # Windows ships a python.exe that only points at the Store.
     if ((cmd /c "python -c 1 >nul 2>&1 && echo ok") -ne 'ok') { throw 'missing tool: python (install Python 3 and put it on PATH)' }
     $pkg = "$root\pkg-stage"
+    # The licence list reads `cargo metadata --offline`, which wants dev-dependencies too: a build does not fetch them.
+    cargo fetch --manifest-path "$ws\Cargo.toml" --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE -ne 0) { throw 'cargo fetch failed' }
     python -I "$ws\scripts\third-party-licenses.py" x86_64-pc-windows-msvc "$pkg\RUST-CRATES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'third-party-licenses.py failed' }
     $commit = git -C $ws rev-parse --short HEAD
@@ -87,7 +90,7 @@ if ($ffversion -notmatch 'n8\.1\.4-24-ge1b5b997de-20261214') { throw "packaging\
 
 @"
 SharpCut needs the Microsoft Visual C++ runtime (x64), $($redist.Major).$($redist.Minor) or newer.
-If SharpCut does not start, install it: https://aka.ms/vs/17/release/vc_redist.x64.exe
+If SharpCut does not start, install it: https://aka.ms/vc14/vc_redist.x64.exe
 "@ | Set-Content "$stage\RUNTIME.txt"
 
 Compress-Archive -Path $stage -DestinationPath $zip

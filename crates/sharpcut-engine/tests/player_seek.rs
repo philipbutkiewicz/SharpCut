@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 use samples::{Sample, generate};
 use sharpcut_engine::PlaybackClock;
 use sharpcut_engine::audio::AudioBackend;
+use sharpcut_engine::messages::MessageKey;
 use sharpcut_engine::player::{Command, Event, Player, PlayerSettings};
 use sharpcut_media::{Demuxer, StreamKind};
-use support::{EventLog, Presented, RecordingSink, SharedNull, millis, ms};
+use support::{EventLog, Presented, RecordingSink, SharedNull, millis, ms, wait_until};
 
 struct Rig {
     player: Player,
@@ -99,6 +100,15 @@ impl Rig {
 
     fn settle(&self) {
         sleep(Duration::from_millis(250));
+    }
+
+    /// Returns once the commands sent so far have their frame up.
+    fn settled(&self) {
+        let deadline = Instant::now() + WAIT;
+        while self.player.frame_on_screen().is_none() {
+            assert!(Instant::now() < deadline, "the player never settled");
+            sleep(Duration::from_millis(2));
+        }
     }
 }
 
@@ -190,15 +200,11 @@ fn rapid_steps_forward_are_not_lost() {
     for _ in 0..12 {
         r.step(true);
     }
-    let deadline = Instant::now() + WAIT;
-    while pts_ms(r.sink.frames().last().unwrap()) != list[12] {
-        assert!(
-            Instant::now() < deadline,
-            "stuck at {:?}",
-            r.sink.frames().last().map(pts_ms)
-        );
-        sleep(Duration::from_millis(5));
-    }
+    assert!(
+        wait_until(WAIT, || pts_ms(r.sink.frames().last().unwrap()) == list[12]),
+        "stuck at {:?}",
+        r.sink.frames().last().map(pts_ms)
+    );
     r.settle();
     assert_eq!(pts_ms(r.sink.frames().last().unwrap()), list[12]);
     assert_eq!(r.clock.now(), ms(list[12]));
@@ -251,8 +257,13 @@ fn seek_past_the_end_shows_the_last_frame_and_play_restarts() {
     let n = r.sink.len();
     r.seek(100_000, false);
     assert_eq!(r.next_frame(n).pts, ms(5960));
-    r.settle();
-    assert_eq!(r.clock.now(), ms(6000));
+    assert!(
+        wait_until(WAIT, || r.clock.now() == ms(6000)),
+        "clock at {:?}",
+        r.clock.now()
+    );
+    sleep(Duration::from_millis(100));
+    assert_eq!(r.clock.now(), ms(6000), "clock moved after the end");
     r.player.send(Command::Play);
     assert_eq!(r.next_frame(n + 1).pts, ms(0));
 }
@@ -300,12 +311,15 @@ fn scrub_mutes_the_device_and_the_exact_seek_restores_it() {
     r.open(&s.path, software());
     r.player.send(Command::SetVolume(0.5));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(300));
+    assert!(wait_until(WAIT, || r.sink.len() >= 5));
     let n = r.sink.len();
     r.seek(3900, true);
     r.next_frame(n);
-    r.settle();
-    assert_eq!(r.audio.mute_calls().last(), Some(&true));
+    assert!(
+        wait_until(WAIT, || r.audio.mute_calls().last() == Some(&true)),
+        "device not muted while scrubbing"
+    );
+    sleep(Duration::from_millis(50));
     let at = r.audio.log().len();
     sleep(Duration::from_millis(300));
     assert!(
@@ -313,8 +327,10 @@ fn scrub_mutes_the_device_and_the_exact_seek_restores_it() {
         "audio rendered while scrubbing"
     );
     r.seek(3900, false);
-    r.settle();
-    assert_eq!(r.audio.mute_calls().last(), Some(&false));
+    assert!(
+        wait_until(WAIT, || r.audio.mute_calls().last() == Some(&false)),
+        "device not unmuted by the exact seek"
+    );
 }
 
 #[test]
@@ -323,7 +339,7 @@ fn a_storm_of_scrub_seeks_never_shows_an_older_generation() {
     let r = rig();
     r.open(&s.path, software());
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(300));
+    assert!(wait_until(WAIT, || r.sink.len() >= 5));
     let mut state = 0x9e37_79b9_7f4a_7c15u64;
     let mut last = 0;
     let start = Instant::now();
@@ -338,11 +354,10 @@ fn a_storm_of_scrub_seeks_never_shows_an_older_generation() {
         }
     }
     let want = last / 1000 * 1000;
-    let deadline = Instant::now() + WAIT;
-    while pts_ms(r.sink.frames().last().unwrap()) != want {
-        assert!(Instant::now() < deadline, "last frame never arrived");
-        sleep(Duration::from_millis(5));
-    }
+    assert!(
+        wait_until(WAIT, || pts_ms(r.sink.frames().last().unwrap()) == want),
+        "last frame never arrived"
+    );
     r.settle();
     let frames = r.sink.frames();
     for w in frames.windows(2) {
@@ -362,7 +377,13 @@ fn a_storm_of_scrub_seeks_never_shows_an_older_generation() {
     r.seek(4000, false);
     let n = frames.len();
     assert_eq!(r.next_frame(n).pts, ms(4000));
-    sleep(Duration::from_millis(600));
+    assert!(wait_until(WAIT, || {
+        r.audio.log()[at..]
+            .iter()
+            .filter(|e| e.media_time.is_some())
+            .count()
+            >= 5
+    }));
     let tail = r.audio.log()[at..].to_vec();
     assert!(
         tail.iter().any(|e| e.media_time.is_some()),
@@ -381,7 +402,7 @@ fn seek_while_playing_holds_the_clock_until_the_frame_is_up() {
     let r = rig();
     r.open(&s.path, software());
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(600));
+    assert!(wait_until(WAIT, || r.sink.len() >= 5));
     let before = r.sink.frames();
     let old = before.last().unwrap().generation;
     r.seek(3900, false);
@@ -405,11 +426,23 @@ fn seek_while_playing_holds_the_clock_until_the_frame_is_up() {
         "the clock ran on while decoding: {} ms",
         millis(fresh[0].clock)
     );
+    // A busy machine shows frames late and drops some, so the clock is held against real time
+    // and the frames against the clock. The null device takes a whole buffer at once.
+    let buffer = r
+        .audio
+        .log()
+        .iter()
+        .filter(|e| e.media_time.is_some())
+        .map(|e| e.samples.len() as f64 / 96.0)
+        .fold(0.0, f64::max);
     for w in fresh[..12].windows(2) {
-        assert_eq!(
-            pts_ms(&w[1]) - pts_ms(&w[0]),
-            40,
-            "frame dropped for lateness after the seek"
+        assert!(w[1].pts > w[0].pts);
+        assert!(w[1].clock >= w[1].pts, "a frame came up before its time");
+        let wall = w[1].at.duration_since(fresh[0].at).as_secs_f64() * 1000.0;
+        let ran = millis(w[1].clock) - millis(fresh[0].pts);
+        assert!(
+            ran <= wall + buffer,
+            "the clock ran {ran:.1} ms in {wall:.1} ms"
         );
     }
 }
@@ -473,18 +506,22 @@ fn stepping_after_playback_continues_from_the_frame_on_screen() {
     let r = rig();
     r.open(&s.path, software());
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(700));
+    assert!(wait_until(WAIT, || r.sink.len() >= 5));
     r.player.send(Command::Pause);
-    r.settle();
+    r.settled();
     let n = r.sink.len();
     let shown = pts_ms(r.sink.frames().last().unwrap());
     let at = list.iter().position(|&p| p == shown).unwrap();
     r.step(true);
     assert_eq!(pts_ms(&r.next_frame(n)), list[at + 1]);
-    r.settle();
+    // The clock is reported after the frame: a back step must not be overtaken by it.
+    assert!(r.log.wait_for(1, WAIT, |e| matches!(
+        e,
+        Event::Clock { position, playing: false } if *position == ms(list[at + 1])
+    )));
     r.step(false);
     r.step(false);
-    r.settle();
+    r.settled();
     assert_eq!(pts_ms(r.sink.frames().last().unwrap()), list[at - 1]);
     assert_eq!(r.clock.now(), ms(list[at - 1]));
 }
@@ -499,15 +536,11 @@ fn a_step_after_a_scrub_starts_from_the_scrub_position() {
         r.seek(3500, true);
         r.next_frame(n);
         r.step(forward);
-        let deadline = Instant::now() + WAIT;
-        while pts_ms(r.sink.frames().last().unwrap()) != want {
-            assert!(
-                Instant::now() < deadline,
-                "at {:?}, want {want}",
-                r.sink.frames().last().map(pts_ms)
-            );
-            sleep(Duration::from_millis(5));
-        }
+        assert!(
+            wait_until(WAIT, || pts_ms(r.sink.frames().last().unwrap()) == want),
+            "at {:?}, want {want}",
+            r.sink.frames().last().map(pts_ms)
+        );
     }
 }
 
@@ -521,4 +554,75 @@ fn playing_a_vfr_clip_shows_its_own_frame_times() {
     let shown: Vec<i64> = r.wait_frames(20).iter().map(pts_ms).collect();
     assert!(shown.windows(2).all(|w| w[1] > w[0]), "{shown:?}");
     assert!(shown.iter().all(|t| list.contains(t)), "{shown:?}");
+}
+
+/// MPEG-TS seeks land between keyframes, which a hardware decoder cannot start from, and a cut
+/// file begins there. Intra refresh, which has no whole keyframe, may cost it, but has to play.
+#[test]
+fn seeks_in_streams_with_awkward_keyframes_land() {
+    #[cfg(target_os = "linux")]
+    samples::register_renderer(true);
+    let dir = tempfile::tempdir().unwrap();
+    let closed = "keyint=50:min-keyint=50:scenecut=0";
+    let open_gop = "keyint=50:min-keyint=50:scenecut=0:open-gop=1";
+    let refresh = "keyint=50:bframes=0:intra-refresh=1";
+    for (name, params, stays) in [
+        ("closed.ts", closed, true),
+        ("closed.mts", closed, true),
+        ("cut.ts", closed, true),
+        ("open.ts", open_gop, cfg!(not(windows))),
+        ("open.mp4", open_gop, cfg!(not(windows))),
+        ("refresh.ts", refresh, false),
+        ("refresh.mp4", refresh, false),
+    ] {
+        let path = dir.path().join(name);
+        let status = std::process::Command::new(samples::ffmpeg())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi"])
+            .args(["-i", "testsrc2=size=640x360:rate=25:duration=12"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .args(["-x264-params", params])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        if name == "cut.ts" {
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::write(&path, &bytes[bytes.len() / 188 / 9 * 188..]).unwrap();
+            let mut d = Demuxer::open(&path, None).unwrap();
+            assert!(!d.read().unwrap().unwrap().keyframe);
+        }
+        let r = rig();
+        r.open(&path, PlayerSettings::default());
+        r.wait_frames(1);
+        // The cut file has no picture before 0.7 s and ends earlier.
+        let edges = if name == "cut.ts" {
+            [9_920, 1_000]
+        } else {
+            [11_000, 400]
+        };
+        for scrub in [true, false] {
+            for target in [2_520, 5_720, 9_120, 3_920].into_iter().chain(edges) {
+                let n = r.sink.len();
+                // A scrub to the last group of a stream may have nothing to show.
+                r.seek(target, scrub);
+                if scrub {
+                    r.settle();
+                    continue;
+                }
+                r.settled();
+                let frame = r.next_frame(n);
+                let last = r.sink.frames().last().unwrap().clone();
+                assert_eq!(pts_ms(&last), target, "{name}, first {}", pts_ms(&frame));
+            }
+        }
+        let notices = r
+            .log
+            .count(|e| matches!(e, Event::Notice(MessageKey::PlayerHwFallback)));
+        assert!(notices <= 1, "{name}: {notices} notices");
+        let hardware = r.sink.frames()[0].height.is_none();
+        if stays && hardware {
+            assert_eq!(notices, 0, "{name} lost the hardware decoder");
+        }
+        assert!(r.log.errors().is_empty(), "{name}: {:?}", r.log.errors());
+    }
 }

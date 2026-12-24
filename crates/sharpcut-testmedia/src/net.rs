@@ -18,6 +18,8 @@ pub struct State {
     pub stall: AtomicBool,
     /// Milliseconds slept before each 16 KiB of body.
     pub throttle_ms: AtomicU64,
+    /// Hangs up on everyone. Dropping the server instead frees its port for another one.
+    pub hang_up: AtomicBool,
     /// Body bytes sent.
     pub sent: AtomicU64,
     /// Close the connection after this many body bytes of a response; 0 is off.
@@ -89,10 +91,14 @@ impl State {
             if ms > 0 {
                 thread::sleep(Duration::from_millis(ms));
             }
-            if self.stop.load(Ordering::SeqCst) || out.write_all(chunk).is_err() {
+            if self.stop.load(Ordering::SeqCst) {
                 return false;
             }
+            // Ahead of the sending: a client can be done with it before the next line runs.
             self.sent.fetch_add(chunk.len() as u64, Ordering::SeqCst);
+            if out.write_all(chunk).is_err() {
+                return false;
+            }
         }
         whole
     }
@@ -131,6 +137,9 @@ impl Server {
                     break;
                 }
                 let Ok(stream) = stream else { continue };
+                if shared.hang_up.load(Ordering::SeqCst) {
+                    continue;
+                }
                 let state = shared.clone();
                 thread::spawn(move || serve(stream, &state));
             }
@@ -197,6 +206,9 @@ fn serve_http(stream: TcpStream, state: &State) {
                 break;
             }
             head.push(line.trim_end().to_string());
+        }
+        if state.hang_up.load(Ordering::SeqCst) {
+            return;
         }
         let header = |name: &str| {
             head.iter().find_map(|l| {

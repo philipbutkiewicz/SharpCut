@@ -53,6 +53,14 @@ msgstr "32 bitowy zmiennoprzecinkowy"
 msgid "5 seconds"
 msgstr "5 sekund"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° left"
+msgstr "90° w lewo"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° right"
+msgstr "90° w prawo"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "A class needs its own name."
 msgstr "Każda klasa musi mieć własną nazwę."
@@ -93,6 +101,10 @@ msgstr ""
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "Segment nie może zaczynać się na końcu filmu ani po nim"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "A source is damaged or cut short"
+msgstr "Plik źródłowy jest uszkodzony lub ucięty"
 
 #: crates/sharpcut-engine/src/messages.rs (TemplateUnterminated)
 msgid "A variable in the file name template is not closed"
@@ -343,6 +355,10 @@ msgstr "Automatyczny"
 msgid "Back to lossless"
 msgstr "Wróć do bezstratnego"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Back-step cache"
+msgstr "Pamięć kroków wstecz"
+
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Background class"
 msgstr "Klasa tła"
@@ -408,6 +424,11 @@ msgstr "Pusty obraz"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Blue/Green"
 msgstr "Niebiesko-zielony"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Bottom"
+msgstr "Z dołu"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Box format"
@@ -577,7 +598,7 @@ msgstr ""
 msgid "Choose a working folder first"
 msgstr "Najpierw wybierz folder roboczy"
 
-#: crates/sharpcut-app/ui/tools/transcode.slint
+#: crates/sharpcut-app/ui/tools/output.slint
 msgid "Choose an output folder"
 msgstr "Wybierz folder wyjściowy"
 
@@ -713,6 +734,15 @@ msgstr "Okładka"
 msgid "Create segments"
 msgstr "Utwórz segmenty"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Crop"
+msgstr "Przytnij"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Crop area"
+msgstr "Obszar przycięcia"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop bottom"
 msgstr "Przycięcie z dołu"
@@ -736,6 +766,14 @@ msgstr "Przycięcie z góry"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop top, bottom"
 msgstr "Przytnij góra, dół"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportCropShows)
+msgid "Cropped edges will show in {container}"
+msgstr "W {container} przycięte krawędzie będą widoczne"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Crop…"
+msgstr "Przytnij…"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Current file"
@@ -1080,6 +1118,10 @@ msgstr "Pliki"
 msgid "Files at once"
 msgstr "Pliki jednocześnie"
 
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Files the trash refuses are deleted permanently."
+msgstr "Pliki, których kosz nie przyjmie, zostaną trwale usunięte."
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "Wypełnij"
@@ -1147,6 +1189,11 @@ msgstr "Liczba klatek"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Frame {} of {}"
 msgstr "Klatka {} z {}"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Free"
+msgstr "Dowolny"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Frozen"
@@ -1467,6 +1514,11 @@ msgstr "Początek ukryty, start od {}"
 msgid "Learning: {}% done"
 msgstr "Nauka: ukończono {}%"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Left"
+msgstr "Z lewej"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "Licencje"
@@ -1590,6 +1642,10 @@ msgstr "Szablon nazwy scalonego pliku"
 #: crates/sharpcut-app/ui/tools/chapters.slint
 msgid "Merged timeline"
 msgstr "Scalona oś czasu"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Method"
+msgstr "Metoda"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Minimum seconds"
@@ -1784,6 +1840,13 @@ msgstr "Brak segmentów."
 msgid "No segments yet. Press {} to insert a cut."
 msgstr "Brak segmentów. Naciśnij {}, aby wstawić cięcie."
 
+#: crates/sharpcut-engine/src/messages.rs (PlayerAudioUnplayable)
+msgid ""
+"No sound: this audio track's channel count ({channels}) is not supported"
+msgstr ""
+"Brak dźwięku: liczba kanałów tej ścieżki dźwiękowej ({channels}) nie jest "
+"obsługiwana"
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "No source file qualified"
 msgstr "Żaden plik źródłowy nie kwalifikuje się"
@@ -1889,6 +1952,14 @@ msgstr "Jedna na klatkę"
 msgid "Online file"
 msgstr "Plik online"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only H.264 and HEVC can be cropped without re-encoding."
+msgstr "Bez ponownego kodowania można przyciąć tylko H.264 i HEVC."
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only MP4, MOV and MKV can be rotated without re-encoding."
+msgstr "Bez ponownego kodowania można obrócić tylko MP4, MOV i MKV."
+
 #: crates/sharpcut-engine/src/messages.rs (UrlUnsupported)
 msgid "Only http, https and ftp addresses are supported"
 msgstr "Obsługiwane są tylko adresy http, https i ftp"
@@ -1968,6 +2039,11 @@ msgstr "Otwieranie pliku… {}%"
 msgid "Opening media…"
 msgstr "Otwieranie multimediów…"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Original"
+msgstr "Oryginalny"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "Rozmiar oryginalny"
@@ -2044,6 +2120,10 @@ msgstr "Wstrzymaj wszystkie"
 msgid "Paused"
 msgstr "Wstrzymane"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Percent"
+msgstr "Procent"
+
 #: crates/sharpcut-app/ui/controls/panel.slint
 msgid "Pin panel"
 msgstr "Przypnij panel"
@@ -2095,6 +2175,10 @@ msgstr "Nazwa ustawienia"
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Press a key"
 msgstr "Naciśnij klawisz"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Preview"
+msgstr "Podgląd"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Previous Cut"
@@ -2313,6 +2397,15 @@ msgstr "Przywróć wszystkie"
 msgid "Resize"
 msgstr "Skalowanie"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Resize"
+msgstr "Zmień rozmiar"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Resize…"
+msgstr "Zmień rozmiar…"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Resolution"
 msgstr "Rozdzielczość"
@@ -2320,6 +2413,14 @@ msgstr "Rozdzielczość"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Restart required"
 msgstr "Wymagany restart"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore"
+msgstr "Przywróć"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore the unsaved changes to {0} from {1}?"
+msgstr "Przywrócić niezapisane zmiany w {0} z {1}?"
 
 #: crates/sharpcut-app/ui/tools/jobs.slint
 msgid "Resume"
@@ -2345,9 +2446,23 @@ msgstr "Przywróć"
 msgid "Review"
 msgstr "Przejrzyj"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Right"
+msgstr "Z prawej"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Rotate"
 msgstr "Obrót"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Rotate"
+msgstr "Obróć"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Rotate…"
+msgstr "Obróć…"
 
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "Run in Background"
@@ -2613,6 +2728,14 @@ msgstr "Ustawienia…"
 msgctxt "tab"
 msgid "Setup"
 msgstr "Instalacja"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Setup is already running in another window."
+msgstr "Instalacja trwa już w innym oknie."
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Shape"
+msgstr "Kształt"
 
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "SharpCut"
@@ -3054,6 +3177,10 @@ msgstr "Pierwszy rozdział nie zaczyna się od 0:00"
 msgid "The frame could not be read"
 msgstr "Nie można odczytać klatki"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "The hidden edges stay in the file and can be recovered."
+msgstr "Ukryte krawędzie zostają w pliku i można je odzyskać."
+
 #: crates/sharpcut-engine/src/messages.rs (EditLastSegmentOpen)
 msgid "The last segment has no end yet, set its end first"
 msgstr "Ostatni segment nie ma jeszcze końca, najpierw ustaw jego koniec"
@@ -3209,6 +3336,10 @@ msgstr "Nie można odczytać pliku projektu"
 msgid "The project was converted without problems"
 msgstr "Projekt został przekonwertowany bez problemów"
 
+#: crates/sharpcut-engine/src/messages.rs (SessionRecoveryFailed)
+msgid "The recovery copy could not be written"
+msgstr "Nie udało się zapisać kopii do odzyskania"
+
 #: crates/sharpcut-engine/src/messages.rs (AudioDeviceNotFound)
 msgid "The selected audio output device was not found"
 msgstr "Nie znaleziono wybranego urządzenia wyjściowego audio"
@@ -3289,6 +3420,10 @@ msgstr "Brak uprawnień do odczytu pliku multimedialnego"
 msgid "There is no video to edit"
 msgstr "Brak wideo do edycji"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "These files cannot be cropped without re-encoding."
+msgstr "Tych plików nie można przyciąć bez ponownego kodowania."
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "They are moved to the trash."
 msgstr "Zostaną przeniesione do kosza."
@@ -3317,6 +3452,10 @@ msgstr "Tego materiału nie można wyeksportować"
 msgid "This model is already installed."
 msgstr "Ten model jest już zainstalowany."
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "This takes longer and loses some quality."
+msgstr "To trwa dłużej i nieco obniża jakość."
+
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Threshold"
 msgstr "Próg"
@@ -3344,6 +3483,11 @@ msgstr "Przełącz pełny ekran"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
 msgstr "Narzędzia"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Top"
+msgstr "Z góry"
 
 #: crates/sharpcut-app/ui/segments.slint
 msgid "Total"
@@ -3387,6 +3531,10 @@ msgid "Training is not supported on this computer."
 msgstr "Trening nie jest obsługiwany na tym komputerze."
 
 #: crates/sharpcut-app/ui/training/training.slint
+msgid "Training is running in another window."
+msgstr "W innym oknie trwa trening."
+
+#: crates/sharpcut-app/ui/training/training.slint
 msgid "Training needs its own copy of Python and PyTorch."
 msgstr "Trening wymaga własnej kopii Pythona i PyTorch."
 
@@ -3401,6 +3549,10 @@ msgstr "Transkoduj"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Transcode…"
 msgstr "Transkoduj…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Transformation"
+msgstr "Przekształcenia"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Two corners"
@@ -3543,6 +3695,18 @@ msgstr "WebM"
 msgid "Width"
 msgstr "Szerokość"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Will be re-encoded: {}."
+msgstr "Zostanie zakodowane ponownie: {}."
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding"
+msgstr "Bez ponownego kodowania"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding, only the right and bottom can be cropped here."
+msgstr "Bez ponownego kodowania można tu przyciąć tylko z prawej i z dołu."
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Working Folder…"
 msgstr "Folder roboczy…"
@@ -3631,6 +3795,13 @@ msgstr "stereo"
 msgid "{0} (auto-saved)"
 msgstr "{0} (zapisywany automatycznie)"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "{0} and {n} more"
+msgid_plural "{0} and {n} more"
+msgstr[0] "{0} i jeszcze {n}"
+msgstr[1] "{0} i jeszcze {n}"
+msgstr[2] "{0} i jeszcze {n}"
+
 #: crates/sharpcut-app/ui/dialogs_project.slint
 msgid ""
 "{0} has changed since the project was saved, so the segments may no longer "
@@ -3682,6 +3853,10 @@ msgstr "{clip} zostanie przekonwertowany jak pierwszy plik"
 #: crates/sharpcut-engine/src/messages.rs (ExportDownmixed)
 msgid "{clip}: {from}-channel audio will be downmixed to {to}"
 msgstr "{clip}: dźwięk {from}-kanałowy zostanie zmiksowany do {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportRotationLost)
+msgid "{container} cannot keep the rotation"
+msgstr "{container} nie zachowa obrotu"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportChaptersSkipped)
 msgid "{container} does not support chapters, they were left out"
@@ -3789,6 +3964,10 @@ msgstr ""
 "{name} jest z przeplotem: włącz usuwanie przeplotu albo zachowaj rozmiar i "
 "użyj kodera programowego"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolTransformInterlaced)
+msgid "{name} is interlaced: use Transcode with Deinterlace"
+msgstr "{name} jest z przeplotem: użyj Transkoduj z opcją Usuń przeplot"
+
 #: crates/sharpcut-engine/src/messages.rs (ChaptersTooShort)
 msgid "{name} is shorter than 10 seconds"
 msgstr "{name} trwa krócej niż 10 sekund"
@@ -3817,6 +3996,10 @@ msgstr "{name}: dźwięk się różni, nie można go skopiować"
 msgid "{name}: audio will be resampled to {rate} Hz"
 msgstr "{name}: dźwięk zostanie przepróbkowany do {rate} Hz"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolCropShows)
+msgid "{name}: cropped edges will show in {container}"
+msgstr "{name}: w {container} przycięte krawędzie będą widoczne"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolDownmixed)
 msgid "{name}: extra audio channels are mixed down to {channels}"
 msgstr "{name}: dodatkowe kanały dźwięku zostaną zmiksowane do {channels}"
@@ -3829,10 +4012,27 @@ msgstr "{name}: rozdziały nie zostaną przeniesione"
 msgid "{name}: markers could not be saved"
 msgstr "{name}: nie można zapisać znaczników"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolRotationIgnored)
+msgid ""
+"{name}: some players, such as {player}, ignore the rotation in {container}"
+msgstr ""
+"{name}: niektóre odtwarzacze, np. {player}, ignorują obrót w {container}"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolCropIgnored)
+msgid ""
+"{name}: some players, such as {player}, still show some of the cropped edges"
+msgstr ""
+"{name}: niektóre odtwarzacze, np. {player}, nadal pokazują część przyciętych "
+"krawędzi"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolSubtitleStyles)
 msgid "{name}: subtitle styles differ from the first file and will not be kept"
 msgstr ""
 "{name}: style napisów różnią się od pierwszego pliku i nie zostaną zachowane"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSecondViewLost)
+msgid "{name}: the second view or transparency will be lost"
+msgstr "{name}: drugi widok lub przezroczystość zostanie utracona"
 
 #: crates/sharpcut-engine/src/messages.rs (ToolTooManyChannels)
 msgid "{name}: {codec} cannot hold this many channels"
@@ -3998,6 +4198,12 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}, rozmiar źródła"
+
+#~ msgid "Cropped edges will show in MPEG-TS"
+#~ msgstr "W MPEG-TS przycięte krawędzie będą widoczne"
+
+#~ msgid "{name}: cropped edges will show in MPEG-TS"
+#~ msgstr "{name}: w MPEG-TS przycięte krawędzie będą widoczne"
 
 #~ msgid "Playback reached the end"
 #~ msgstr "Odtwarzanie dotarło do końca"

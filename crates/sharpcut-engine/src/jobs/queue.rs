@@ -13,7 +13,7 @@ use crate::export::types::PartResult;
 use crate::fs_detect::system_probe;
 use crate::fs_profile::FsProfile;
 use crate::job::{Job, JobCtx, JobEvent, JobHandle, JobRunner};
-use crate::messages::MessageKey;
+use crate::messages::{MessageKey, SOURCE_SHORT};
 
 pub enum QueueMsg {
     Job(JobEvent<TaskProgress, TaskReport>),
@@ -399,6 +399,7 @@ impl Queue {
                     sources: job.sources.clone(),
                     outputs: e.report.outputs.clone(),
                     ok: clean(e),
+                    damaged: e.report.warnings.contains(&SOURCE_SHORT),
                 });
             }
         }

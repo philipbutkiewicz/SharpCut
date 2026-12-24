@@ -1,5 +1,7 @@
 //! ONNX object detection: manifest, installed models, inference and downloads.
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod dawn;
 mod detect;
 mod download;
 mod inspect;
@@ -16,7 +18,7 @@ pub use manifest::{
     Background, BoxFormat, Channels, Input, Layout, Manifest, Output, Resize, Scores, Thresholds,
 };
 pub use models::{ModelEntry, ModelStore};
-pub use session::{Accel, Detector, Found, Provider, run, validate};
+pub use session::{Accel, Detector, Found, HAS_ACCELERATOR, Provider, run, validate};
 
 pub const MANIFEST_FILE: &str = "manifest.toml";
 pub const MODEL_FILE: &str = "model.onnx";

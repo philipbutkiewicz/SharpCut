@@ -42,6 +42,36 @@ struct Ctx {
     running_renderer: Option<Renderer>,
     appending: bool,
     asking_server: bool,
+    hold: Option<Hold>,
+}
+
+/// A reopen that waits for what blocks it to end, for the project it was asked for.
+#[derive(Clone)]
+struct Hold {
+    first: Option<PathBuf>,
+    /// Another open or a close since means the project is no longer the one asked for; a failed one counts too.
+    replaced: u64,
+    /// The decoder setting in force when the hold was made. `None` when a file was arriving: it
+    /// may have been opened with either setting, so switching back cancels nothing.
+    from: Option<bool>,
+    /// A Reload click that waits for appended files; it never waits for a save.
+    manual: bool,
+    /// An open was in flight, so the project it brings is the one to reopen.
+    arriving: bool,
+}
+
+fn hold_now(c: &Ctx, manual: bool, arriving: bool) -> Option<Hold> {
+    // The first file of a session may still be on its way.
+    if !arriving {
+        c.reload.as_ref()?;
+    }
+    Some(Hold {
+        first: c.clips.first().cloned(),
+        replaced: c.app.as_ref()?.replaced(),
+        from: (!arriving).then_some(c.latest.hardware_decode),
+        manual,
+        arriving,
+    })
 }
 
 thread_local! {
@@ -67,6 +97,8 @@ pub enum Observed {
         position: Timestamp,
         playing: bool,
     },
+    /// The player began opening a file.
+    Started,
     Opened,
     OpenFailed,
     /// The clips of a project the Session has just loaded, which precedes its `Opened`.
@@ -110,6 +142,14 @@ impl ReloadFlow {
                 if self.pending.is_none() {
                     self.position = Some(position);
                     self.playing = playing;
+                }
+                Vec::new()
+            }
+            Observed::Started => {
+                // A reload has taken its position already; any other file starts without one.
+                if self.pending.is_none() {
+                    self.position = None;
+                    self.playing = false;
                 }
                 Vec::new()
             }
@@ -165,7 +205,7 @@ impl Drop for TestGuard {
                 }
             });
             if let Some(Err(key)) = result {
-                super::status::toast(&win, message_text(&key), true);
+                super::status::toast(&win, move |_| message_text(&key), true);
             }
         });
     }
@@ -223,6 +263,7 @@ fn refresh(win: &MainWindow) {
         s.set_settings_device_index(m.device_index() as i32);
         s.set_settings_rate_index(m.rate_index() as i32);
         s.set_settings_depth_index(m.depth_index() as i32);
+        s.set_settings_exclusive_visible(sharpcut_engine::audio::exclusive_supported());
         s.set_settings_exclusive(m.exclusive);
         s.set_settings_hardware_decode(m.hardware_decode);
         s.set_settings_hardware_encode(m.hardware_encode);
@@ -235,6 +276,8 @@ fn refresh(win: &MainWindow) {
         s.set_settings_cache_options(strings(m.cache_labels()));
         s.set_settings_cache_used(m.cache_used().into());
         s.set_settings_cache_index(m.cache_index() as i32);
+        s.set_settings_history_options(strings(DialogModel::history_labels()));
+        s.set_settings_history_index(m.history_index() as i32);
         s.set_settings_scaling_options(strings(DialogModel::scaling_labels(&vt)));
         s.set_settings_filter_options(strings(DialogModel::filtering_labels(&vt)));
         s.set_settings_renderer_options(strings(DialogModel::renderer_labels(&vt)));
@@ -354,14 +397,28 @@ fn edited() -> bool {
     edits().is_some_and(|next| with(|c| next != c.latest))
 }
 
-/// Reopening would ask about unsaved changes, or drop files still on their way in.
+/// Reopening would ask about unsaved changes, drop files still on their way in, or give up an
+/// open that waits for the answer to a server's prompt.
 fn may_reopen(win: &MainWindow) -> bool {
     let s = win.global::<AppState>();
     !s.get_opening_waiting()
         && !s.get_opening()
+        && !super::open_url::server_prompt_open(win)
         && with(|c| {
-            !c.appending && !c.asking_server && !c.app.as_ref().is_some_and(AppHandle::unsaved)
+            !c.appending
+                && !c.asking_server
+                && !c.app.as_ref().is_some_and(|a| a.unsaved() || a.answering())
         })
+}
+
+/// The waiting open goes on: what it brings was not the project of a held reopen, and it opens
+/// with the setting in force.
+pub(super) fn prompt_answered() {
+    with(|c| {
+        if let Some(h) = &mut c.hold {
+            h.arriving = false;
+        }
+    });
 }
 
 pub(super) fn reload_dropped() {
@@ -370,8 +427,11 @@ pub(super) fn reload_dropped() {
 
 /// Sends nothing when the edits equal what the Session already has.
 /// True when the open project was also reopened, which a new decoder setting needs.
-fn apply(may_reopen: bool) -> bool {
+fn apply(win: &MainWindow) -> bool {
+    let may_reopen = may_reopen(win);
+    let opening = win.global::<AppState>().get_opening_waiting();
     let Some(next) = edits() else { return false };
+    let want = next.hardware_decode;
     let redecode = with(|c| {
         let app = c.app.as_ref().filter(|_| next != c.latest)?;
         let redetect = next.hardware_encode != c.latest.hardware_encode;
@@ -382,11 +442,85 @@ fn apply(may_reopen: bool) -> bool {
         }
         Some(redecode)
     });
-    redecode == Some(true) && may_reopen && reload()
+    let back = with(|c| {
+        let back = c
+            .hold
+            .as_ref()
+            .is_some_and(|h| !h.manual && h.from == Some(want));
+        if back {
+            c.hold = None;
+        }
+        back
+    });
+    if redecode != Some(true) || back {
+        return false;
+    }
+    if may_reopen {
+        return reload();
+    }
+    with(|c| {
+        if c.hold.is_none() {
+            c.hold = hold_now(c, false, opening || c.asking_server);
+        }
+    });
+    false
+}
+
+/// A Reload click: with unsaved changes the question comes first, as for any open.
+fn manual_reload() {
+    let waits = with(|c| {
+        let waits = c.appending && !c.app.as_ref().is_some_and(AppHandle::unsaved);
+        if waits && c.hold.is_none() {
+            c.hold = hold_now(c, true, false);
+        }
+        waits
+    });
+    if !waits {
+        reload();
+    }
+}
+
+/// Runs a held reopen once nothing blocks it any more, if the project is still the one it was for.
+pub(super) fn resume_held(win: &MainWindow) {
+    let Some(h) = with(|c| c.hold.clone()) else {
+        return;
+    };
+    let current = with(|c| {
+        if c.app.as_ref().map(AppHandle::replaced) != Some(h.replaced) {
+            return false;
+        }
+        let first = c.clips.first().cloned();
+        if first == h.first {
+            return c.reload.is_some() || h.arriving;
+        }
+        let arrived = h.arriving && c.reload.is_some();
+        if arrived {
+            c.hold = Some(Hold {
+                first,
+                arriving: false,
+                ..h.clone()
+            });
+            // The position and play state seen so far were the other file's.
+            c.flow = ReloadFlow::default();
+        }
+        arrived
+    });
+    if !current {
+        return with(|c| c.hold = None);
+    }
+    if h.manual && with(|c| c.appending) {
+        return;
+    }
+    if may_reopen(win) {
+        reload();
+    } else if h.manual && with(|c| c.app.as_ref().is_some_and(AppHandle::unsaved)) {
+        with(|c| c.hold = None);
+    }
 }
 
 fn reload() -> bool {
     with(|c| {
+        c.hold = None;
         let (Some(app), Some(cmd)) = (&c.app, c.reload.clone()) else {
             return false;
         };
@@ -526,6 +660,12 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
         }
     });
     let w = win.as_weak();
+    s.on_settings_history_selected(move |i| {
+        if let Some(win) = w.upgrade() {
+            edit(&win, |m| m.select_history(i.max(0) as usize));
+        }
+    });
+    let w = win.as_weak();
     s.on_settings_clear_cache(move || {
         super::previews::clear_cache();
         with(|c| {
@@ -622,14 +762,14 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
     let w = win.as_weak();
     s.on_settings_apply(move || {
         if let Some(win) = w.upgrade() {
-            apply(may_reopen(&win));
+            apply(&win);
         }
     });
     s.on_settings_edited(edited);
     let w = win.as_weak();
     s.on_settings_ok(move || {
         if let Some(win) = w.upgrade() {
-            apply(may_reopen(&win));
+            apply(&win);
             close(&win);
         }
     });
@@ -648,9 +788,9 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
     let w = win.as_weak();
     s.on_settings_reload(move || {
         if let Some(win) = w.upgrade()
-            && !apply(may_reopen(&win))
+            && !apply(&win)
         {
-            reload();
+            manual_reload();
         }
     });
 }
@@ -684,6 +824,20 @@ fn opens_rejected(key: &sharpcut_engine::MessageKey) -> bool {
 }
 
 pub fn on_event(win: &MainWindow, event: &SessionEvent) {
+    observe(win, event);
+    if !matches!(event, SessionEvent::Player(Event::Clock { .. })) {
+        resume_held(win);
+    }
+}
+
+fn observe(win: &MainWindow, event: &SessionEvent) {
+    if matches!(
+        event,
+        SessionEvent::RemoteOpening(_) | SessionEvent::Opening(true) | SessionEvent::Rejected(_)
+    ) && let Some(app) = with(|c| c.app.clone())
+    {
+        app.answer_heard();
+    }
     let observed = match event {
         SessionEvent::SettingsChanged(s) => {
             with(|c| {
@@ -726,6 +880,7 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             position: *position,
             playing: *playing,
         },
+        SessionEvent::Player(Event::OpenStarted) => Observed::Started,
         SessionEvent::Player(Event::Opened(_)) => Observed::Opened,
         SessionEvent::Player(Event::Error(_)) => Observed::OpenFailed,
         SessionEvent::Rejected(key) if opens_rejected(key) => Observed::OpenFailed,
@@ -1201,23 +1356,764 @@ mod tests {
 
         on_event(&f.win, &SessionEvent::Appending(true));
         switch_decoder_and_ok(&f);
-        assert!(!opened_again(&sent), "appending");
+        assert_eq!(reopens(&sent), 0, "appending");
         on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 1);
 
         on_event(&f.win, &SessionEvent::RemoteOpening(true));
         switch_decoder_and_ok(&f);
-        assert!(!opened_again(&sent), "asking a server");
+        assert_eq!(reopens(&sent), 1, "asking a server");
         on_event(&f.win, &SessionEvent::RemoteOpening(false));
+        assert_eq!(reopens(&sent), 2);
 
         open_dialog(&f);
         a.set_opening_waiting(true);
         a.invoke_settings_hardware_toggled(!a.get_settings_hardware_decode());
         a.invoke_settings_apply();
-        assert!(!opened_again(&sent), "opening");
+        assert_eq!(reopens(&sent), 2, "opening");
         a.set_opening_waiting(false);
+        on_event(
+            &f.win,
+            &SessionEvent::Player(Event::Error(MessageKey::PlayerOpenFailed)),
+        );
+        assert_eq!(reopens(&sent), 3);
 
         switch_decoder_and_ok(&f);
-        assert!(opened_again(&sent));
+        assert_eq!(reopens(&sent), 4);
+        f.app.shutdown();
+    }
+
+    fn reopens(sent: &Mutex<Vec<UiCommand>>) -> usize {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .filter(|c| matches!(c, UiCommand::OpenMedia(_)))
+            .count()
+    }
+
+    #[test]
+    fn a_blocked_decoder_reopen_runs_when_files_stop_arriving() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        assert_eq!(reopens(&sent), 0);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 1);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 1, "only once");
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_blocked_decoder_reopen_runs_when_the_server_answers() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::RemoteOpening(true));
+        switch_decoder_and_ok(&f);
+        assert_eq!(reopens(&sent), 0);
+        on_event(&f.win, &SessionEvent::RemoteOpening(false));
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_blocked_decoder_reopen_runs_when_the_opening_ends() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        a.set_opening_waiting(true);
+        switch_decoder_and_ok(&f);
+        assert_eq!(reopens(&sent), 0);
+        a.set_opening_waiting(false);
+        on_event(
+            &f.win,
+            &SessionEvent::Player(Event::Error(MessageKey::PlayerOpenFailed)),
+        );
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn unsaved_changes_are_never_discarded_by_the_held_reopen() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        switch_decoder_and_ok(&f);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0, "still unsaved");
+        f.app.set_unsaved(false);
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 1, "saved");
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_closed_project_drops_the_held_reopen() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        on_event(
+            &f.win,
+            &SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: Vec::new(),
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn reload_waits_for_files_still_being_appended() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        open_dialog(&f);
+        f.win.global::<AppState>().invoke_settings_reload();
+        assert_eq!(reopens(&sent), 0);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    fn project_state(path: Option<&str>) -> SessionEvent {
+        SessionEvent::ProjectState(ProjectInfo {
+            explicit_path: None,
+            clips: path.map(media).into_iter().collect(),
+            needs_relink: false,
+            audio_track: None,
+            working_folder: None,
+        })
+    }
+
+    #[test]
+    fn an_open_sent_after_the_hold_wins_even_when_unsaved_clears_first() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        switch_decoder_and_ok(&f);
+        // File > Open other, answered Save: the open goes out, then Unsaved(false), then ProjectState.
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), true);
+        let before = reopens(&sent);
+        f.app.set_unsaved(false);
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), before, "the old project is not reopened");
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_closed_project_is_not_reopened_after_save() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        switch_decoder_and_ok(&f);
+        f.app.deliver(UiCommand::Close, true);
+        f.app.set_unsaved(false);
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 0);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn opening_another_file_during_the_hold_does_not_reopen_it() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0);
+        f.app.shutdown();
+    }
+
+    /// In the order the window gives events to the two.
+    fn delivered(win: &MainWindow, event: SessionEvent) {
+        super::super::open_url::on_event(win, &event);
+        on_event(win, &event);
+    }
+
+    /// Project a.mp4 is open and the server of another address is being asked.
+    fn server_asked(f: &Fixture) -> Arc<Mutex<Vec<UiCommand>>> {
+        super::super::open_url::bind_open_url(&f.win, &f.app);
+        let sent = with_one_clip(f);
+        f.app.deliver(
+            UiCommand::OpenUrl {
+                url: "http://host/b.mp4".into(),
+                credentials: None,
+                add: false,
+                download: false,
+            },
+            false,
+        );
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        sent
+    }
+
+    fn login_wanted(win: &MainWindow) {
+        delivered(
+            win,
+            SessionEvent::RemoteLogin {
+                url: "http://host/b.mp4".into(),
+                failed: false,
+            },
+        );
+        delivered(win, SessionEvent::RemoteOpening(false));
+    }
+
+    fn answer_login(f: &Fixture, sent: &Mutex<Vec<UiCommand>>) {
+        let a = f.win.global::<AppState>();
+        a.set_url_user("u".into());
+        a.invoke_url_submit(false);
+        assert!(matches!(
+            sent.lock().unwrap().last(),
+            Some(UiCommand::OpenUrl {
+                credentials: Some(_),
+                ..
+            })
+        ));
+        // What the Session sends once the file opens.
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        delivered(&f.win, project_state(Some("http://host/b.mp4")));
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        delivered(&f.win, SessionEvent::Player(Event::Opened(Vec::new())));
+    }
+
+    #[test]
+    fn a_decoder_change_before_the_server_wants_a_login_keeps_the_prompt() {
+        let f = fixture();
+        let sent = server_asked(&f);
+        switch_decoder_and_ok(&f);
+        login_wanted(&f.win);
+        assert_eq!(reopens(&sent), 0, "the old project is not reopened");
+        assert!(f.win.global::<AppState>().get_url_dialog_open());
+        answer_login(&f, &sent);
+        assert_eq!(reopens(&sent), 0, "the file opened with the new setting");
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_at_the_login_prompt_keeps_the_prompt() {
+        let f = fixture();
+        let sent = server_asked(&f);
+        login_wanted(&f.win);
+        switch_decoder_and_ok(&f);
+        delivered(&f.win, SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 0, "the old project is not reopened");
+        assert!(f.win.global::<AppState>().get_url_dialog_open());
+        answer_login(&f, &sent);
+        assert_eq!(reopens(&sent), 0, "the file opened with the new setting");
+        f.app.shutdown();
+    }
+
+    /// The prompt is up, the decoder was switched and the login has just been sent.
+    fn login_answered(add: bool, download: bool) -> (Fixture, Arc<Mutex<Vec<UiCommand>>>) {
+        let f = fixture();
+        let sent = server_asked(&f);
+        login_wanted(&f.win);
+        switch_decoder_and_ok(&f);
+        let a = f.win.global::<AppState>();
+        a.set_url_user("u".into());
+        a.set_url_download_first(download);
+        a.invoke_url_submit(add);
+        (f, sent)
+    }
+
+    fn wrong_again(win: &MainWindow) {
+        delivered(win, SessionEvent::RemoteOpening(true));
+        delivered(
+            win,
+            SessionEvent::RemoteLogin {
+                url: "http://host/b.mp4".into(),
+                failed: true,
+            },
+        );
+        delivered(win, SessionEvent::RemoteOpening(false));
+    }
+
+    #[test]
+    fn a_decoder_change_survives_a_wrong_password_and_a_cancel() {
+        let (f, sent) = login_answered(false, false);
+        wrong_again(&f.win);
+        assert_eq!(reopens(&sent), 0);
+        assert!(f.win.global::<AppState>().get_url_dialog_open());
+        f.win.global::<AppState>().invoke_url_cancel();
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_survives_an_answered_login_that_opens_nothing() {
+        let (f, sent) = login_answered(false, false);
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        delivered(
+            &f.win,
+            SessionEvent::Rejected(MessageKey::RemoteUnreachable),
+        );
+        assert_eq!(reopens(&sent), 0, "still asking");
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_survives_a_cancel_on_the_connecting_card() {
+        let (f, sent) = login_answered(false, false);
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        f.win.global::<AppState>().invoke_url_cancel();
+        assert_eq!(reopens(&sent), 0);
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    /// Whichever button answers, the Session keeps what the first open asked for.
+    fn login_that_adds(add: bool) {
+        let (f, sent) = login_answered(add, false);
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        delivered(
+            &f.win,
+            SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: vec![media("/v/a.mp4"), media("http://host/b.mp4")],
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_survives_a_login_that_adds_with_the_add_button() {
+        login_that_adds(true);
+    }
+
+    #[test]
+    fn a_decoder_change_survives_a_login_that_adds_with_the_open_button() {
+        login_that_adds(false);
+    }
+
+    #[test]
+    fn a_decoder_change_survives_a_login_answered_with_a_download() {
+        let (f, sent) = login_answered(false, true);
+        assert_eq!(reopens(&sent), 0);
+        // All the Session says: the download is a job.
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn nothing_is_reopened_before_the_session_has_the_login() {
+        let (f, sent) = login_answered(false, false);
+        delivered(&f.win, SessionEvent::Unsaved(false));
+        delivered(&f.win, SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_login_sent_after_saving_keeps_the_decoder_change() {
+        let f = fixture();
+        let sent = server_asked(&f);
+        login_wanted(&f.win);
+        switch_decoder_and_ok(&f);
+        f.app.set_ask(|| {});
+        f.app.set_unsaved(true);
+        let a = f.win.global::<AppState>();
+        a.set_url_user("u".into());
+        a.invoke_url_submit(false);
+        let answer = f.app.take_held().expect("asked about unsaved changes");
+        f.app.deliver(answer, true);
+        f.app.set_unsaved(false);
+        delivered(&f.win, SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 0, "the login is on its way");
+        delivered(&f.win, SessionEvent::RemoteOpening(true));
+        delivered(
+            &f.win,
+            SessionEvent::Rejected(MessageKey::RemoteUnreachable),
+        );
+        delivered(&f.win, SessionEvent::RemoteOpening(false));
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    fn cancelled_login_reopens(at_prompt: bool) {
+        let f = fixture();
+        let sent = server_asked(&f);
+        if at_prompt {
+            login_wanted(&f.win);
+            switch_decoder_and_ok(&f);
+        } else {
+            switch_decoder_and_ok(&f);
+            login_wanted(&f.win);
+        }
+        assert_eq!(reopens(&sent), 0);
+        f.win.global::<AppState>().invoke_url_cancel();
+        assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_login_cancelled_after_a_change_at_the_prompt_reopens_the_project() {
+        cancelled_login_reopens(true);
+    }
+
+    #[test]
+    fn a_login_cancelled_after_a_change_before_the_prompt_reopens_the_project() {
+        cancelled_login_reopens(false);
+    }
+
+    #[test]
+    fn the_url_dialog_opened_by_hand_does_not_hold_a_reopen() {
+        let f = fixture();
+        let sent = server_asked(&f);
+        login_wanted(&f.win);
+        let a = f.win.global::<AppState>();
+        a.invoke_url_cancel();
+        a.invoke_open_url();
+        switch_decoder_and_ok(&f);
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    fn opened_media(sent: &Mutex<Vec<UiCommand>>) -> Vec<PathBuf> {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| match c {
+                UiCommand::OpenMedia(p) => p.first().cloned(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn player_opened(win: &MainWindow) {
+        on_event(win, &SessionEvent::Player(Event::Opened(Vec::new())));
+    }
+
+    #[test]
+    fn a_decoder_change_during_another_open_reopens_the_project_that_arrives() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        on_event(
+            &f.win,
+            &SessionEvent::Player(Event::Clock {
+                position: Timestamp::new(5_000_000, Rational::new(1, 1_000_000)),
+                playing: false,
+            }),
+        );
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), false);
+        a.set_opening_waiting(true);
+        switch_decoder_and_ok(&f);
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        started(&f.win);
+        assert_eq!(reopens(&sent), 1, "only the user's own open so far");
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(
+            opened_media(&sent),
+            [PathBuf::from("/v/b.mp4"), PathBuf::from("/v/b.mp4")]
+        );
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        player_opened(&f.win);
+        assert_eq!(reopens(&sent), 2, "only once");
+        assert!(
+            !sent
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| matches!(c, UiCommand::GoTo(_))),
+            "the position belonged to the other file"
+        );
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_while_a_server_is_asked_reopens_what_it_answers_with() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        f.app.deliver(
+            UiCommand::OpenUrl {
+                url: "http://host/b.mp4".into(),
+                credentials: None,
+                add: false,
+                download: false,
+            },
+            false,
+        );
+        on_event(&f.win, &SessionEvent::RemoteOpening(true));
+        switch_decoder_and_ok(&f);
+        // The order the Session sends for an answered server.
+        a.set_opening_waiting(true);
+        on_event(&f.win, &project_state(Some("http://host/b.mp4")));
+        on_event(&f.win, &SessionEvent::RemoteOpening(false));
+        assert_eq!(reopens(&sent), 0, "still opening");
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(opened_media(&sent), [PathBuf::from("http://host/b.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_decoder_change_while_the_first_file_opens_reopens_it() {
+        let f = fixture();
+        let sent: Arc<Mutex<Vec<UiCommand>>> = Arc::default();
+        let log = sent.clone();
+        f.app.set_tap(move |c| log.lock().unwrap().push(c.clone()));
+        let a = f.win.global::<AppState>();
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), false);
+        a.set_opening_waiting(true);
+        switch_decoder_and_ok(&f);
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(reopens(&sent), 2);
+        f.app.shutdown();
+    }
+
+    fn started(win: &MainWindow) {
+        on_event(win, &SessionEvent::Player(Event::OpenStarted));
+    }
+
+    /// Playing, five seconds into the open file.
+    fn playing_at_five(win: &MainWindow) {
+        on_event(
+            win,
+            &SessionEvent::Player(Event::Clock {
+                position: Timestamp::new(5_000_000, Rational::new(1, 1_000_000)),
+                playing: true,
+            }),
+        );
+    }
+
+    /// What the Session and the player send once a reopen is on its way.
+    fn reopened(win: &MainWindow, path: &str) {
+        on_event(win, &project_state(Some(path)));
+        started(win);
+        player_opened(win);
+    }
+
+    fn restored(sent: &Mutex<Vec<UiCommand>>) -> Vec<String> {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .filter(|c| matches!(c, UiCommand::GoTo(_) | UiCommand::Play))
+            .map(|c| format!("{c:?}"))
+            .collect()
+    }
+
+    #[test]
+    fn an_arriving_project_with_the_same_first_clip_starts_at_its_own_beginning() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        playing_at_five(&f.win);
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/a.mp4".into()]), false);
+        a.set_opening_waiting(true);
+        switch_decoder_and_ok(&f);
+        on_event(&f.win, &project_state(Some("/v/a.mp4")));
+        started(&f.win);
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(reopens(&sent), 2);
+        reopened(&f.win, "/v/a.mp4");
+        assert_eq!(restored(&sent), Vec::<String>::new());
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_project_that_arrived_before_the_change_does_not_get_the_old_position() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        playing_at_five(&f.win);
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), false);
+        a.set_opening_waiting(true);
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        started(&f.win);
+        switch_decoder_and_ok(&f);
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(reopens(&sent), 2);
+        reopened(&f.win, "/v/b.mp4");
+        assert_eq!(restored(&sent), Vec::<String>::new());
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_failed_open_reopens_the_old_file_where_it_was() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        playing_at_five(&f.win);
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), false);
+        a.set_opening_waiting(true);
+        switch_decoder_and_ok(&f);
+        on_event(
+            &f.win,
+            &SessionEvent::Rejected(MessageKey::MediaUnrecognized),
+        );
+        a.set_opening_waiting(false);
+        on_event(&f.win, &SessionEvent::Opening(false));
+        assert_eq!(opened_media(&sent)[1..], [PathBuf::from("/v/a.mp4")]);
+        reopened(&f.win, "/v/a.mp4");
+        let restored = restored(&sent);
+        assert!(restored[0].starts_with("GoTo") && restored[1] == "Play");
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn switching_back_while_the_new_file_opens_still_applies_the_setting() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        f.app
+            .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), false);
+        on_event(&f.win, &SessionEvent::RemoteOpening(true));
+        switch_decoder_and_ok(&f);
+        a.set_opening_waiting(true);
+        on_event(&f.win, &project_state(Some("/v/b.mp4")));
+        on_event(&f.win, &SessionEvent::RemoteOpening(false));
+        started(&f.win);
+        // The file is now open with the first choice; the second one differs from it.
+        let mut now = with(|c| c.latest.clone());
+        now.hardware_decode = !now.hardware_decode;
+        on_event(&f.win, &SessionEvent::SettingsChanged(now));
+        switch_decoder_and_ok(&f);
+        a.set_opening_waiting(false);
+        player_opened(&f.win);
+        assert_eq!(opened_media(&sent)[1..], [PathBuf::from("/v/b.mp4")]);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn files_added_to_the_project_during_the_hold_keep_it() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        on_event(
+            &f.win,
+            &SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: vec![media("/v/a.mp4"), media("/v/b.mp4")],
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn reload_with_unsaved_changes_while_appending_asks_and_holds_nothing() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let a = asked.clone();
+        f.app.set_ask(move || {
+            a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        on_event(&f.win, &SessionEvent::Appending(true));
+        open_dialog(&f);
+        f.win.global::<AppState>().invoke_settings_reload();
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the question is shown"
+        );
+        assert!(!with(|c| c.hold.is_some()));
+        f.app.set_unsaved(false);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 0);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_manual_reload_hold_is_dropped_when_changes_appear_meanwhile() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        open_dialog(&f);
+        f.win.global::<AppState>().invoke_settings_reload();
+        f.app.set_unsaved(true);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 0);
+        assert!(!with(|c| c.hold.is_some()));
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_cancelled_unrelated_question_keeps_the_decoder_hold() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        f.app.set_unsaved(true);
+        switch_decoder_and_ok(&f);
+        reload_dropped();
+        assert!(with(|c| c.hold.is_some()));
+        f.app.set_unsaved(false);
+        on_event(&f.win, &SessionEvent::Unsaved(false));
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn a_manual_hold_outlives_an_opening_that_ends_after_the_append() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        let a = f.win.global::<AppState>();
+        on_event(&f.win, &SessionEvent::Appending(true));
+        open_dialog(&f);
+        a.invoke_settings_reload();
+        a.set_opening_waiting(true);
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0);
+        assert!(with(|c| c.hold.is_some()));
+        a.set_opening_waiting(false);
+        on_event(
+            &f.win,
+            &SessionEvent::Player(Event::Error(MessageKey::PlayerOpenFailed)),
+        );
+        assert_eq!(reopens(&sent), 1);
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn switching_the_decoder_back_cancels_the_hold() {
+        let f = fixture();
+        let sent = with_one_clip(&f);
+        on_event(&f.win, &SessionEvent::Appending(true));
+        switch_decoder_and_ok(&f);
+        assert!(with(|c| c.hold.is_some()));
+        let mut now = with(|c| c.latest.clone());
+        now.hardware_decode = !now.hardware_decode;
+        on_event(&f.win, &SessionEvent::SettingsChanged(now));
+        switch_decoder_and_ok(&f);
+        assert!(with(|c| c.hold.is_none()));
+        on_event(&f.win, &SessionEvent::Appending(false));
+        assert_eq!(reopens(&sent), 0);
         f.app.shutdown();
     }
 
@@ -1440,6 +2336,17 @@ mod tests {
             assert!(!a.get_settings_restart_needed());
         }
         assert!(!a.get_settings_renderer_visible());
+        f.app.shutdown();
+    }
+
+    #[test]
+    fn exclusive_mode_and_its_formats_are_offered_only_where_a_driver_exists() {
+        let f = fixture();
+        open_dialog(&f);
+        assert_eq!(
+            f.win.global::<AppState>().get_settings_exclusive_visible(),
+            cfg!(any(target_os = "macos", windows))
+        );
         f.app.shutdown();
     }
 

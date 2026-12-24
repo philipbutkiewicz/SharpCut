@@ -275,3 +275,56 @@ fn set_output_mid_stream_keeps_pts_continuous() {
     }
     assert_eq!(chunks.last().unwrap().format, b);
 }
+
+/// Codecs with an encoder delay, which the decoder drops: the time has to move with it.
+#[test]
+fn sound_keeps_its_time_in_every_codec() {
+    let noise = support::Noise::new();
+    let format = AudioFormat {
+        sample_rate: 48000,
+        channels: 1,
+    };
+    let mut wrong = Vec::new();
+    for codec in ["libmp3lame", "libopus", "ac3", "eac3", "aac", "flac"] {
+        for container in ["mp4", "mkv"] {
+            let path = noise.clip(codec, container);
+            let mut d = Demuxer::open(&path, None).unwrap();
+            let new = |d: &Demuxer| {
+                AudioDecoder::new(d.audio_parameters().unwrap(), stream_tb(&path), format).unwrap()
+            };
+            let mut dec = new(&d);
+            for (what, seek, fresh) in [
+                ("open", None, false),
+                ("seek", Some(5), false),
+                ("back to the start", Some(0), false),
+                ("new decoder", Some(5), true),
+            ] {
+                if let Some(to) = seek {
+                    d.seek_to_keyframe(Timestamp::new(to, TB1)).unwrap();
+                    dec.flush();
+                }
+                if fresh {
+                    dec = new(&d);
+                }
+                let mut chunks: Vec<AudioChunk> = Vec::new();
+                while chunks.iter().map(|c| c.samples.len()).sum::<usize>() < 20_000 {
+                    let p = d.read().unwrap().unwrap();
+                    if p.kind == StreamKind::Audio {
+                        dec.send(p).unwrap();
+                        while let Some(c) = dec.receive().unwrap() {
+                            chunks.push(c);
+                        }
+                    }
+                }
+                let from = 10_000;
+                let at = chunks[0].pts.to_seconds() + from as f64 / 48000.0;
+                let late = noise.late_ms(&interleaved(&chunks)[from..], at);
+                // Matroska rounds to a millisecond.
+                if late.abs() > if container == "mp4" { 0.05 } else { 1.05 } {
+                    wrong.push((codec, container, what, late));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "late by ms: {wrong:?}");
+}

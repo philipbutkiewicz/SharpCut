@@ -27,7 +27,7 @@ use crate::jobs::Detected;
 use crate::jobs::{Queue, QueueMsg, TaskReport};
 use crate::markers::{Marker, MarkerKind};
 use crate::messages::MessageKey;
-use crate::player::{ClipSpan, Command, Event, Player, PlayerSettings, VideoSink};
+use crate::player::{ClipSpan, Command, Event, OnScreen, Player, PlayerSettings, VideoSink};
 use crate::project::{EndSpec, MediaRef, Project, ProjectError, SegmentData, ViewState};
 use crate::segments::{ClipId, ClipInfo, EditRejected, Editor, FrameIndex, Segment, SegmentId};
 use crate::settings::{Settings, settings_path};
@@ -42,12 +42,15 @@ mod detect;
 mod disposal;
 mod folder_open;
 mod llc;
+mod recovery;
 mod remote_open;
 
 pub use batch::{BatchCommand, BatchEvent};
 use disposal::DisposalMsg;
 pub use disposal::{Confirm, DisposalCommand, DisposalEvent};
 use folder_open::{Job, Source};
+use recovery::Offers;
+pub use recovery::{RecoveryAnswer, RecoveryOffer};
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 /// Continuous editing must not postpone the write forever.
@@ -99,6 +102,19 @@ pub enum UiCommand {
     },
     /// Writes a saved project now, whatever auto-save says.
     Save,
+    /// Sent by the window at start: from then on recovery copies are written, and those of
+    /// apps no longer running are offered.
+    CheckRecovery,
+    /// The answer to `Recovery`.
+    Recover(RecoveryAnswer),
+    /// The app quits: the question about unsaved changes was answered with Discard.
+    DiscardChanges,
+    /// Discard was answered for this command, which replaces the project. `edits` is the
+    /// session's own and is sent as `None`.
+    DiscardThen {
+        cmd: Box<UiCommand>,
+        edits: Option<u64>,
+    },
     /// `Save`, then the command; the command is dropped when saving fails.
     SaveThen(Box<UiCommand>),
     Close,
@@ -151,6 +167,9 @@ pub enum UiCommand {
     Undo,
     Redo,
     UpdateSettings(Settings),
+    /// Logical size, stored for the next start. In the file only this and the volume change:
+    /// another copy of the app may have written it since.
+    SetWindowSize(u32, u32),
     /// HTTP, HTTPS or FTP, without a login in the address. Also the answer to `RemoteLogin`.
     OpenUrl {
         url: PathBuf,
@@ -199,6 +218,8 @@ pub enum SessionEvent {
     Rejected(MessageKey),
     /// A saved project has changes that auto-save, being off, does not write.
     Unsaved(bool),
+    /// A recovery copy to ask about; `None` takes the question away.
+    Recovery(Option<RecoveryOffer>),
     /// The picked file is too short for `dropped` segments; nothing has changed yet.
     RelinkConfirm {
         clip: ClipId,
@@ -257,6 +278,7 @@ enum Msg {
     Batch(BatchEvent),
     Disposal(DisposalMsg),
     Captured(Result<PathBuf, MessageKey>),
+    OnScreen(Sender<Option<OnScreen>>),
     /// The frames an edit needs are there, or could not be had.
     Warmed {
         token: u64,
@@ -273,7 +295,7 @@ enum Msg {
 pub struct TestHooks {
     pub scan_delay: Duration,
     pub before_playlist: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// The next command panics while set.
+    /// The next command, or open that a server answered, panics while set.
     pub command_panics: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// Stands in for the system trash.
     pub trasher: Option<Arc<dyn crate::disposal::Trasher>>,
@@ -342,6 +364,9 @@ impl Session {
             clock: player.clock(),
             player: player.clone(),
             emit,
+            recovery_dir: deps.data_dir.join("recovery"),
+            offers: Offers::default(),
+            edits: 0,
             store: ProjectStore::new(deps.data_dir),
             config_dir: deps.config_dir,
             settings: Settings::default(),
@@ -353,6 +378,7 @@ impl Session {
             unsaved_sent: false,
             settings_due: None,
             autosave_failed: false,
+            copy_failed: false,
             opens_sent: 0,
             appending: false,
             opens_seen: 0,
@@ -390,6 +416,15 @@ impl Session {
 
     pub fn send(&self, cmd: UiCommand) {
         let _ = self.tx.send(Msg::Cmd(cmd));
+    }
+
+    /// For tests: `Player::frame_on_screen`, asked after every command sent before has been
+    /// passed on to the player.
+    #[doc(hidden)]
+    pub fn frame_on_screen(&self) -> Option<OnScreen> {
+        let (tx, rx) = mpsc::channel();
+        self.tx.send(Msg::OnScreen(tx)).ok()?;
+        rx.recv().ok()?
     }
 
     #[doc(hidden)]
@@ -439,6 +474,15 @@ struct Loaded {
     edited: bool,
     /// What `explicit` was converted from, listed in recents until the conversion is written.
     source: Option<PathBuf>,
+    /// The content `explicit` holds, to tell when changes were undone.
+    saved: Option<Project>,
+    /// `file_stamp` of `explicit` when it was last read or written.
+    base: Option<String>,
+    copy: Option<crate::recovery::Claim>,
+    /// Discard was answered: the copy goes with the project.
+    discarded: bool,
+    /// Opened from a recovery copy and not yet built.
+    restored: bool,
 }
 
 struct Controller {
@@ -463,6 +507,8 @@ struct Controller {
     /// When a changed volume or mute is written to the settings file.
     settings_due: Option<Instant>,
     autosave_failed: bool,
+    /// The last write of the recovery copy failed, and that has been said.
+    copy_failed: bool,
     opens_sent: u64,
     /// What the last `Appending` event said.
     appending: bool,
@@ -501,6 +547,10 @@ struct Controller {
     batch_check: Option<CancelToken>,
     disposal_next: u64,
     disposals: HashMap<u64, disposal::Pending>,
+    recovery_dir: PathBuf,
+    offers: Offers,
+    /// Counts the changes made.
+    edits: u64,
 }
 
 fn zero() -> Timestamp {
@@ -745,21 +795,24 @@ impl Controller {
                 self.token.fetch_add(1, Ordering::SeqCst);
                 break;
             }
+            let answered = matches!(msg, Some(Msg::Remote(_)));
             // A panic here would leave a window that answers nothing and never saves.
             let turn = std::panic::AssertUnwindSafe(|| self.turn(msg));
             if std::panic::catch_unwind(turn).is_err() {
                 self.reject(MessageKey::SessionInternalError);
                 self.emit(SessionEvent::Opening(false));
+                // The open that followed a server's answer did not get to end the wait.
+                if answered {
+                    self.end_wait();
+                }
             }
-            let appending = self.scanning || !self.queued_scans.is_empty();
-            if std::mem::replace(&mut self.appending, appending) != appending {
-                self.emit(SessionEvent::Appending(appending));
-            }
+            self.sync_appending();
         }
         if let Some(check) = self.batch_check.take() {
             check.cancel();
         }
         self.flush();
+        self.drop_discarded();
         if self.settings_due.is_some() {
             self.save_settings();
         }
@@ -769,6 +822,13 @@ impl Controller {
         self.tools.shutdown();
         self.release_remote(&[]);
         self.player.send(Command::Close);
+    }
+
+    fn sync_appending(&mut self) {
+        let appending = self.scanning || !self.queued_scans.is_empty();
+        if std::mem::replace(&mut self.appending, appending) != appending {
+            self.emit(SessionEvent::Appending(appending));
+        }
     }
 
     fn turn(&mut self, msg: Option<Msg>) {
@@ -783,6 +843,9 @@ impl Controller {
                 self.command(c);
             }
             Some(Msg::Player(e)) => self.player_event(e),
+            Some(Msg::OnScreen(reply)) => {
+                let _ = reply.send(self.player.frame_on_screen());
+            }
             Some(Msg::Scanned {
                 token,
                 results,
@@ -854,11 +917,13 @@ impl Controller {
     }
 
     fn mark_dirty(&mut self) {
+        self.edits += 1;
         let now = Instant::now();
         let since = *self.dirty_since.get_or_insert(now);
         if let Some(l) = self.loaded.as_mut() {
             l.touched = true;
             l.edited = true;
+            l.discarded = false;
         }
         self.deadline = Some((now + DEBOUNCE).min(since + MAX_DELAY));
     }
@@ -907,12 +972,17 @@ impl Controller {
         project.write(path)?;
         self.owned.insert(path.to_path_buf());
         let mut source = None;
+        let mut own = false;
         if let Some(l) = self.loaded.as_mut() {
             l.view_changed = false;
             if l.explicit.as_deref() == Some(path) {
                 l.edited = false;
                 source = l.source.take();
+                own = true;
             }
+        }
+        if own {
+            self.saved_as(&project);
         }
         if let Some(source) = source {
             let _ = self.store.replace_recent(&source, path);
@@ -945,6 +1015,12 @@ impl Controller {
         if self.dirty_since.is_none() && !self.view_unsaved() {
             return;
         }
+        // Also before the editor is built: the project in memory is then the whole state.
+        let discarded = self.loaded.as_ref().is_some_and(|l| l.discarded);
+        if discarded || !self.may_autosave() {
+            self.forget_unsaved();
+            return self.keep_copy();
+        }
         // Markers can change before the editor is built; they stay pending.
         if self.loaded.as_ref().is_none_or(|l| l.editor.is_none()) {
             return;
@@ -952,9 +1028,6 @@ impl Controller {
         let Some(path) = self.target_path() else {
             return self.forget_unsaved();
         };
-        if !self.may_autosave() {
-            return self.forget_unsaved();
-        }
         match self.write_project(&path, true) {
             Ok(()) => {
                 self.autosave_failed = false;
@@ -1057,6 +1130,9 @@ impl Controller {
                 let _ = self.store.touch_recent(&path);
                 if let Some(l) = self.loaded.as_mut() {
                     l.explicit = Some(path);
+                }
+                if let Some(project) = self.snapshot() {
+                    self.saved_as(&project);
                 }
                 self.emit_project_state();
                 self.emit(SessionEvent::Recents(self.store.recents()));
@@ -1285,7 +1361,21 @@ impl Controller {
             self.reject(MessageKey::SessionSegmentsSkipped { count });
         }
         self.changed(false);
+        self.after_build();
         self.start_scan();
+    }
+
+    fn after_build(&mut self) {
+        let Some(l) = self.loaded.as_mut() else {
+            return;
+        };
+        if l.saved.is_none() && !l.touched && l.explicit.is_some() {
+            l.saved = Some(recovery::content(&snapshot_of(l)));
+        }
+        // With auto-save on, restored changes are written like any others.
+        if std::mem::take(&mut l.restored) && self.may_autosave() {
+            self.mark_dirty();
+        }
     }
 
     fn command(&mut self, cmd: UiCommand) {
@@ -1304,6 +1394,7 @@ impl Controller {
                 | UiCommand::AddMedia(_)
                 | UiCommand::OpenFolder { .. }
                 | UiCommand::OpenProject(_)
+                | UiCommand::Recover(RecoveryAnswer::Restore)
         ) {
             return self.dispatch(cmd);
         }
@@ -1331,6 +1422,14 @@ impl Controller {
             UiCommand::Save => {
                 self.save();
             }
+            UiCommand::CheckRecovery => self.check_recovery(),
+            UiCommand::Recover(answer) => self.recover(answer),
+            UiCommand::DiscardChanges => {
+                if let Some(l) = self.loaded.as_mut() {
+                    l.discarded = true;
+                }
+            }
+            UiCommand::DiscardThen { cmd, edits } => self.discard_then(*cmd, edits),
             UiCommand::SaveThen(next) => {
                 if self.save() {
                     self.command(*next);
@@ -1411,6 +1510,7 @@ impl Controller {
             UiCommand::RemoveSegment(id) => self.edit(move |e, _| e.remove_segment(id)),
             UiCommand::Undo => self.history(true),
             UiCommand::Redo => self.history(false),
+            UiCommand::SetWindowSize(w, h) => self.set_window_size(w, h),
             UiCommand::UpdateSettings(s) => self.update_settings(s),
             UiCommand::SetWorkingFolder(folder) => self.set_working_folder(folder),
             UiCommand::ExportPrepare(mut req) => match self.export_context() {
@@ -1611,8 +1711,20 @@ impl Controller {
         let done = if undo { e.undo() } else { e.redo() };
         if done {
             let dirty = before != (e.segments().to_vec(), e.clips().len());
+            let old = self.target_path();
             self.sync_clips();
+            if undo && let (Some(old), Some(new)) = (old, self.target_path()) {
+                self.drop_stale_implicit(&old, &new);
+            }
             self.changed(dirty);
+        }
+    }
+
+    /// The implicit file of a clip list an undo left behind is this session's own autosave; a file it did not write is somebody's work and stays.
+    fn drop_stale_implicit(&mut self, old: &Path, new: &Path) {
+        // A project file path never changes with the clip list, so differing paths mean implicit ones.
+        if old != new && self.owned.remove(old) {
+            let _ = fs::remove_file(old);
         }
     }
 
@@ -1927,8 +2039,8 @@ impl Controller {
             self.flush();
         }
         self.settings = s;
-        if !was && self.settings.autosave_project && self.loaded.as_ref().is_some_and(|l| l.edited)
-        {
+        let unsaved = |l: &Loaded| l.edited && !l.discarded;
+        if !was && self.settings.autosave_project && self.loaded.as_ref().is_some_and(unsaved) {
             self.mark_dirty();
         }
         self.under.clear();
@@ -1937,10 +2049,25 @@ impl Controller {
         self.emit(SessionEvent::SettingsChanged(self.settings.clone()));
     }
 
+    fn set_window_size(&mut self, w: u32, h: u32) {
+        self.settings.window = Some((w, h));
+        let stored = Settings::load(&settings_path(&self.config_dir));
+        self.write_settings(&Settings {
+            window: self.settings.window,
+            volume: self.settings.volume,
+            muted: self.settings.muted,
+            ..stored
+        });
+    }
+
     fn save_settings(&mut self) {
+        self.write_settings(&self.settings.clone());
+    }
+
+    fn write_settings(&mut self, settings: &Settings) {
         self.settings_due = None;
         let saved = fs::create_dir_all(&self.config_dir)
-            .and_then(|()| self.settings.save(&settings_path(&self.config_dir)));
+            .and_then(|()| settings.save(&settings_path(&self.config_dir)));
         if saved.is_err() {
             self.reject(MessageKey::SessionSettingsSaveFailed);
         }
@@ -2024,6 +2151,7 @@ impl Controller {
                         ToolSpec::Remux { .. } => s.after.remux = req.after,
                         ToolSpec::Merge { .. } => s.after.merge = req.after,
                         ToolSpec::Transcode { .. } => s.after.transcode = req.after,
+                        ToolSpec::Transform { .. } => s.after.transform = req.after,
                     }
                     if s != self.settings {
                         self.update_settings(s);
@@ -2103,6 +2231,7 @@ impl Controller {
         self.export.close();
         self.player.send(Command::Close);
         self.player_open = false;
+        self.drop_discarded();
         self.loaded = None;
         self.playhead = None;
         self.playing = false;
@@ -2259,6 +2388,8 @@ impl Controller {
             self.emit(SessionEvent::Stale(stale.clone()));
         }
         let missing = stale.iter().any(|(_, s)| s.blocks_playback());
+        self.drop_discarded();
+        let base = explicit.as_deref().and_then(crate::recovery::file_stamp);
         self.loaded = Some(Loaded {
             frames: vec![None; project.clips.len()],
             project,
@@ -2275,6 +2406,11 @@ impl Controller {
             skipped: Vec::new(),
             edited: false,
             source: None,
+            saved: None,
+            base,
+            copy: None,
+            discarded: false,
+            restored: false,
         });
         self.emit_project_state();
         self.emit_detections();
@@ -2321,6 +2457,8 @@ impl Controller {
                 hardware_decode: self.settings.hardware_decode,
                 audio: self.settings.audio.clone(),
                 audio_track: l.project.audio_track,
+                history_bytes: (self.settings.history_mb as usize) << 20,
+                ..PlayerSettings::default()
             },
         });
     }
@@ -2338,6 +2476,9 @@ impl Controller {
             l.explicit = Some(path);
             l.edited = false;
             l.source = None;
+        }
+        if let Some(project) = self.snapshot() {
+            self.saved_as(&project);
         }
         self.emit_project_state();
         self.emit(SessionEvent::Recents(self.store.recents()));
@@ -2405,6 +2546,10 @@ impl Controller {
             c.duration = info.duration;
         }
         self.reload(None);
+        // With auto-save on the reload has written it.
+        if !self.may_autosave() {
+            self.mark_dirty();
+        }
     }
 
     /// Rebuilds player and editor from the project's current clip list, keeping the segments; `resume` restores position and play state after the reopen.

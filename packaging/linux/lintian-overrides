@@ -1,0 +1,5 @@
+# FFmpeg 8.1.4 with the libraries it was built against is bundled on purpose: the distribution's FFmpeg
+# is older than the app needs, and one set of files serves both the .deb and the AppImage.
+sharpcut: embedded-library *
+# The licences of the bundled libraries are in the file whole, so that it stands on its own.
+sharpcut: copyright-file-contains-full-apache-2-license

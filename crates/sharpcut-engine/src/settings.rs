@@ -109,6 +109,8 @@ pub struct Settings {
     /// Share of the cache disk for the URL and preview caches together.
     pub cache_limit_percent: u32,
     pub hardware_encode: bool,
+    /// Back-step frame history bound in MB, for the next opened project.
+    pub history_mb: u32,
     /// Name of the chapter added at zero; empty means the localized "Start".
     pub chapters_start_name: String,
     pub audio: AudioSettings,
@@ -147,6 +149,7 @@ impl Default for Settings {
             advanced: AdvancedViews::default(),
             cache_limit_percent: 5,
             hardware_encode: true,
+            history_mb: 512,
             chapters_start_name: String::new(),
             audio: AudioSettings::default(),
             export: ExportSettings::default(),
@@ -168,6 +171,8 @@ pub struct AfterSettings {
     pub remux: AfterMode,
     pub merge: AfterMode,
     pub transcode: AfterMode,
+    /// Rotate, Crop and Resize.
+    pub transform: AfterMode,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

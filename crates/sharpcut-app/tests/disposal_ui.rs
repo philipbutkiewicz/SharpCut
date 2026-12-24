@@ -164,6 +164,24 @@ fn files_without_a_trash_are_called_out() {
 }
 
 #[test]
+fn the_question_says_that_a_refused_file_is_deleted() {
+    let refused = "Files the trash refuses are deleted permanently.";
+    for (permanent, shown) in [(0, 1), (1, 1), (2, 0)] {
+        let ui = ui();
+        ui.event(DisposalEvent::Confirm(confirm(
+            1,
+            &["a.mp4", "b.mp4"],
+            permanent,
+        )));
+        assert_eq!(
+            ui.visible(refused).len(),
+            shown,
+            "{permanent} without a trash"
+        );
+    }
+}
+
+#[test]
 fn a_second_question_waits_for_the_first() {
     let ui = ui();
     ui.event(DisposalEvent::Confirm(confirm(1, &["a.mp4"], 0)));
@@ -233,6 +251,19 @@ fn a_failure_is_listed_per_file() {
 }
 
 #[test]
+fn a_file_deleted_for_good_is_told_apart_from_a_trashed_one() {
+    let ui = ui();
+    ui.event(removed(vec![
+        ("a.mp4", Removal::Trashed),
+        ("b.mp4", Removal::Deleted),
+    ]));
+    assert!(ui.disposal().get_reporting());
+    assert_eq!(ui.disposal().get_report_count(), 2);
+    assert!(!ui.visible("Moved to the trash").is_empty());
+    assert!(!ui.visible("Deleted").is_empty());
+}
+
+#[test]
 fn a_saved_list_is_a_toast_and_a_failed_one_a_dialog() {
     let ui = ui();
     ui.event(DisposalEvent::Listed {
@@ -257,8 +288,12 @@ fn nothing_qualifying_says_why() {
     let ui = ui();
     ui.event(DisposalEvent::NoneLeft {
         title: "job".into(),
-        kept: vec![(PathBuf::from("/media/a.mp4"), Keep::Unfinished)],
+        kept: vec![
+            (PathBuf::from("/media/a.mp4"), Keep::Unfinished),
+            (PathBuf::from("/media/b.mp4"), Keep::Damaged),
+        ],
     });
     assert!(ui.disposal().get_reporting());
     assert!(!ui.visible("Not every job that used it finished").is_empty());
+    assert!(!ui.visible("A source is damaged or cut short").is_empty());
 }

@@ -392,7 +392,7 @@ mod volumes {
             let image = dir.path().join("v.dmg");
             let mount = dir.path().join("m");
             fs::create_dir(&mount).unwrap();
-            hdiutil(&[
+            sharpcut_testmedia::hdiutil(&[
                 "create",
                 "-size",
                 "48m",
@@ -404,7 +404,7 @@ mod volumes {
                 "NONE",
                 image.to_str().unwrap(),
             ]);
-            hdiutil(&[
+            sharpcut_testmedia::hdiutil(&[
                 "attach",
                 "-nobrowse",
                 "-mountpoint",
@@ -423,15 +423,6 @@ mod volumes {
                 .arg(&self.mount)
                 .output();
         }
-    }
-
-    fn hdiutil(args: &[&str]) {
-        let out = Command::new("hdiutil").args(args).output().unwrap();
-        assert!(
-            out.status.success(),
-            "hdiutil {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
     }
 
     /// Fills the volume, then gives `spare` bytes back.
@@ -487,6 +478,50 @@ mod volumes {
             assert!(!plan.outputs[2].path.exists());
             fs::remove_file(&filler).unwrap();
             clean(&report.outputs[0].path);
+        }
+    }
+
+    /// The source lives on the volume that fills up. Whatever the export wrote is gone and the source is byte for byte what it was.
+    #[test]
+    fn disk_full_on_the_sources_own_volume_leaves_no_output_and_the_source_intact() {
+        if !x264_or_skip() {
+            return;
+        }
+        for (mode, cut) in [
+            (ExportMode::Merge, CutMode::Keyframe),
+            (ExportMode::Merge, CutMode::Exact),
+            (ExportMode::Separate, CutMode::Exact),
+        ] {
+            let volume = Volume::new("HFS+");
+            let source = volume.mount.join("clip.mp4");
+            fs::copy(&generate(Kind::ClosedGop, Cont::Mp4).path, &source).unwrap();
+            let before = fs::read(&source).unwrap();
+            let mut rig = Rig::open(tempfile::tempdir().unwrap(), vec![source.clone()]);
+            rig.mark(0, 45, 100);
+            rig.mark(0, 220, 280);
+            let mut req = request(mode, cut, Container::Mp4);
+            req.location = OutputLocation::NextToSource;
+            let first = rig.plan(&req);
+            consent_all(&mut req, &first, Consent::Reencode);
+            let plan = rig.plan(&req);
+            assert!(plan.can_start(), "{:?}", plan.blockers);
+
+            let filler = volume.mount.join("filler");
+            let at = filler.clone();
+            let report = execute(&plan, once_at(0, move || fill(&at, 0)));
+
+            assert_eq!(report.error, Some(MessageKey::ExportDiskFull), "{report:?}");
+            for o in &report.outputs {
+                for (_, r) in &o.parts {
+                    assert!(!matches!(r, PartResult::Done { .. }), "{report:?}");
+                }
+            }
+            assert_eq!(fs::read(&source).unwrap(), before, "{mode:?} {cut:?}");
+            for o in &plan.outputs {
+                assert!(!o.path.exists(), "{:?}", o.path);
+            }
+            assert!(part_files(&volume.mount).is_empty());
+            assert_eq!(outputs_in(&volume.mount, &source), ["filler"]);
         }
     }
 

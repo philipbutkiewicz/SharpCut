@@ -1,0 +1,572 @@
+import { Icons } from "../icons.slint";
+import { Theme } from "../theme.slint";
+import { Button } from "../controls/button.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { Slider } from "../controls/slider.slint";
+import { TextField } from "../controls/text-field.slint";
+import { InputList } from "inputs.slint";
+import { Field, Note, OutputFields } from "output.slint";
+
+export global TransformState {
+    in property <bool> shown;
+    // 0 rotate, 1 crop, 2 resize.
+    in property <int> kind;
+
+    // 0 next to source, 1 folder.
+    in-out property <int> destination;
+    in property <string> folder;
+    in-out property <string> template;
+    in property <string> template-default;
+    // 0 add a number, 1 overwrite.
+    in-out property <int> on-exists;
+    in-out property <bool> write-log;
+    in-out property <int> after;
+    in property <string> first-output;
+    in property <string> last-output;
+    in property <[string]> errors;
+    in property <[string]> warnings;
+    in property <bool> can-start;
+
+    // The selected file as it is shown before the change, and what becomes of it.
+    // Turned as chosen.
+    in property <image> picture;
+    in property <bool> has-picture;
+    in property <bool> unreadable;
+    in property <int> shown-width;
+    in property <int> shown-height;
+    in property <int> result-width;
+    in property <int> result-height;
+
+    // 90° left, 180°, 90° right.
+    in-out property <int> turn: 2;
+
+    // Pixels of the shown picture that are really cut.
+    in property <int> cut-left;
+    in property <int> cut-right;
+    in property <int> cut-top;
+    in property <int> cut-bottom;
+    // Free, original, 16:9, 4:3, 1:1, 9:16.
+    in-out property <int> shape;
+    in-out property <string> left-text: "0";
+    in-out property <string> right-text: "0";
+    in-out property <string> top-text: "0";
+    in-out property <string> bottom-text: "0";
+    // -1 none, else left, right, top, bottom: the text is no such crop, so the last good one applies.
+    in property <int> bad-side: -1;
+
+    // 2160p, 1440p, 1080p, 720p, 480p, percent, custom.
+    in-out property <int> size: 2;
+    in-out property <string> percent-text: "50";
+    in-out property <string> width-text;
+    in-out property <string> height-text;
+    in property <bool> percent-invalid;
+    in property <bool> width-invalid;
+    in property <bool> height-invalid;
+    in-out property <bool> aspect-lock: true;
+
+    // Without re-encoding, re-encode.
+    in-out property <int> method;
+    // What happens: the choice, or re-encode where nothing else is possible.
+    in-out property <int> shown-method;
+    // False when every file has to be re-encoded.
+    in property <bool> lossless-possible: true;
+    // Then no file has a codec that allows it.
+    in property <bool> codec-blocks;
+    // Then a crop of the right and bottom would do for some.
+    in property <bool> right-bottom-possible;
+    in property <bool> hides-edges;
+    in-out property <float> quality: 70;
+    in property <string> quality-text: "70";
+    in property <bool> reencodes;
+    // False when all of them go to codecs without a quality.
+    in property <bool> quality-counts;
+    // The files that will be: the first names, and how many more.
+    in property <string> reencoded-names;
+    in property <int> reencoded-more;
+
+    callback open(int);
+    callback close();
+    callback start();
+    // The name of the property that was edited.
+    callback changed(string);
+    callback pick-folder();
+    callback folder-picked(string);
+    // A side's field was left.
+    callback side-done();
+    callback grab();
+    // The sides held (-1 left or top, 1 right or bottom, 0 none) and how far from where they were
+    // grabbed, as fractions of the picture.
+    callback drag(int, int, float, float);
+    callback drop();
+}
+
+component Handle inherits Rectangle {
+    background: #ffffff;
+    border-width: 1px;
+    border-color: #000000;
+}
+
+component CropBox inherits Rectangle {
+    // Around the picture, so that its edges can be grabbed from outside too.
+    in property <length> margin;
+    property <length> reach: 16px;
+    property <float> per-px-x: root.width / 1px / max(1, TransformState.shown-width);
+    property <float> per-px-y: root.height / 1px / max(1, TransformState.shown-height);
+    property <length> from-x: TransformState.cut-left * root.per-px-x * 1px;
+    property <length> to-x: root.width - TransformState.cut-right * root.per-px-x * 1px;
+    property <length> from-y: TransformState.cut-top * root.per-px-y * 1px;
+    property <length> to-y: root.height - TransformState.cut-bottom * root.per-px-y * 1px;
+    property <color> shade: #000000a6;
+
+    // Which side a position holds: -1, 1, 0 for between them, 2 for outside. The reach inside
+    // shrinks with the rectangle, so that a small one can still be moved.
+    pure function side(at: length, from: length, to: length) -> int {
+        if (at < from - root.reach || at > to + root.reach) {
+            return 2;
+        }
+        if (at < from + min(root.reach, (to - from) / 4)) {
+            return -1;
+        }
+        return at > to - min(root.reach, (to - from) / 4) ? 1 : 0;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: root.from-y;
+        background: root.shade;
+    }
+    Rectangle {
+        x: 0px;
+        y: root.to-y;
+        height: root.height - root.to-y;
+        background: root.shade;
+    }
+    Rectangle {
+        x: 0px;
+        y: root.from-y;
+        width: root.from-x;
+        height: root.to-y - root.from-y;
+        background: root.shade;
+    }
+    Rectangle {
+        x: root.to-x;
+        y: root.from-y;
+        width: root.width - root.to-x;
+        height: root.to-y - root.from-y;
+        background: root.shade;
+    }
+
+    Rectangle {
+        x: root.from-x - 1px;
+        y: root.from-y - 1px;
+        width: root.to-x - root.from-x + 2px;
+        height: root.to-y - root.from-y + 2px;
+        border-width: 1px;
+        border-color: #000000;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-width: 1px;
+            border-color: #ffffff;
+        }
+    }
+    for fx in [0, 1]: Handle {
+        x: (fx == 0 ? root.from-x : root.to-x) - self.width / 2;
+        y: (root.from-y + root.to-y - self.height) / 2;
+        width: 6px;
+        height: min(20px, (root.to-y - root.from-y) / 3);
+    }
+    for fy in [0, 1]: Handle {
+        x: (root.from-x + root.to-x - self.width) / 2;
+        y: (fy == 0 ? root.from-y : root.to-y) - self.height / 2;
+        width: min(20px, (root.to-x - root.from-x) / 3);
+        height: 6px;
+    }
+    for corner in [0, 1, 2, 3]: Handle {
+        x: (Math.mod(corner, 2) == 0 ? root.from-x : root.to-x) - self.width / 2;
+        y: (corner < 2 ? root.from-y : root.to-y) - self.height / 2;
+        width: 10px;
+        height: 10px;
+    }
+
+    ta := TouchArea {
+        x: -root.margin;
+        y: -root.margin;
+        width: root.width + 2 * root.margin;
+        height: root.height + 2 * root.margin;
+
+        property <bool> held;
+        property <int> held-x;
+        property <int> held-y;
+        property <int> over-x: self.held ? self.held-x : root.side(self.mouse-x - root.margin, root.from-x, root.to-x);
+        property <int> over-y: self.held ? self.held-y : root.side(self.mouse-y - root.margin, root.from-y, root.to-y);
+        property <bool> over: self.over-x != 2 && self.over-y != 2;
+
+        mouse-cursor: !self.over ? MouseCursor.default
+            : self.over-x == 0 && self.over-y == 0 ? MouseCursor.move
+            : self.over-x == 0 ? MouseCursor.ns-resize
+            : self.over-y == 0 ? MouseCursor.ew-resize
+            : self.over-x == self.over-y ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+        pointer-event(event) => {
+            // It comes without a button.
+            if (event.kind == PointerEventKind.cancel && self.held) {
+                self.held = false;
+                TransformState.drop();
+            }
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                self.held-x = root.side(self.mouse-x - root.margin, root.from-x, root.to-x);
+                self.held-y = root.side(self.mouse-y - root.margin, root.from-y, root.to-y);
+                if (self.held-x != 2 && self.held-y != 2) {
+                    self.held = true;
+                    TransformState.grab();
+                }
+            } else if (self.held && event.kind == PointerEventKind.up) {
+                self.held = false;
+                TransformState.drop();
+            }
+        }
+        moved => {
+            if (self.held) {
+                TransformState.drag(self.held-x, self.held-y, (self.mouse-x - self.pressed-x) / root.width, (self.mouse-y - self.pressed-y) / root.height);
+            }
+        }
+    }
+}
+
+// The selected file as it will be: turned or in its new shape, or with the crop drawn on it.
+component Picture inherits Rectangle {
+    property <bool> crops: TransformState.kind == 1;
+    property <length> margin: 10px;
+    property <float> columns: max(1, root.crops ? TransformState.shown-width : TransformState.result-width);
+    property <float> rows: max(1, root.crops ? TransformState.shown-height : TransformState.result-height);
+    property <length> fit: min((self.width - 2 * root.margin) / root.columns, (self.height - 2 * root.margin) / root.rows);
+
+    background: Theme.bg-0;
+    border-radius: Theme.r-md;
+    clip: true;
+
+    if TransformState.shown-width > 0: canvas := Rectangle {
+        width: root.columns * root.fit;
+        height: root.rows * root.fit;
+        background: Theme.video-bg;
+
+        if TransformState.has-picture: Image {
+            width: parent.width;
+            height: parent.height;
+            source: TransformState.picture;
+            image-fit: ImageFit.fill;
+            accessible-role: AccessibleRole.image;
+            accessible-label: @tr("Preview");
+        }
+        if TransformState.unreadable: Note {
+            width: parent.width;
+            height: parent.height;
+            text: @tr("The video could not be read.");
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.crops: CropBox {
+            margin: root.margin;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: @tr("Crop area");
+        }
+    }
+}
+
+component TurnButtons inherits HorizontalLayout {
+    alignment: center;
+    spacing: 8px;
+    for text[i] in [@tr("90° left"), "180°", @tr("90° right")]: Button {
+        text: text;
+        has-icon: i != 1;
+        icon: i == 0 ? Icons.reload : Icons.rotate-right;
+        toggle: true;
+        checked: TransformState.turn == i;
+        clicked => {
+            TransformState.turn = i;
+            TransformState.changed("turn");
+        }
+    }
+}
+
+component SideField inherits TextField {
+    in property <int> side;
+    in property <string> name;
+    horizontal-stretch: 1;
+    min-width: 56px;
+    preferred-width: 80px;
+    force-invalid: TransformState.bad-side == root.side;
+    edited => {
+        TransformState.changed(root.name);
+    }
+    accepted => {
+        TransformState.side-done();
+    }
+    changed editing => {
+        if (!self.editing) {
+            TransformState.side-done();
+        }
+    }
+}
+
+component CropFields inherits HorizontalLayout {
+    spacing: 8px;
+    VerticalLayout {
+        horizontal-stretch: 2;
+        spacing: 4px;
+        Text {
+            accessible-role: AccessibleRole.none;
+            height: 16px;
+            text: @tr("Shape");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            font-weight: Theme.fw-medium;
+        }
+        Dropdown {
+            label: @tr("Shape");
+            model: [@tr("shape" => "Free"), @tr("shape" => "Original"), "16:9", "4:3", "1:1", "9:16"];
+            current-index <=> TransformState.shape;
+            selected => {
+                TransformState.changed("shape");
+            }
+        }
+    }
+    SideField {
+        side: 0;
+        name: "left";
+        label: @tr("side" => "Left");
+        text <=> TransformState.left-text;
+    }
+    SideField {
+        side: 1;
+        name: "right";
+        label: @tr("side" => "Right");
+        text <=> TransformState.right-text;
+    }
+    SideField {
+        side: 2;
+        name: "top";
+        label: @tr("side" => "Top");
+        text <=> TransformState.top-text;
+    }
+    SideField {
+        side: 3;
+        name: "bottom";
+        label: @tr("side" => "Bottom");
+        text <=> TransformState.bottom-text;
+    }
+}
+
+component SizeFields inherits VerticalLayout {
+    spacing: 8px;
+    Field {
+        label: @tr("Resolution");
+        Dropdown {
+            horizontal-stretch: 1;
+            label: @tr("Resolution");
+            model: ["2160p", "1440p", "1080p", "720p", "480p", @tr("Percent"), @tr("Custom")];
+            current-index <=> TransformState.size;
+            selected => {
+                TransformState.changed("size");
+            }
+        }
+        if TransformState.size == 5: TextField {
+            field-name: @tr("Percent");
+            text <=> TransformState.percent-text;
+            force-invalid: TransformState.percent-invalid;
+            edited => {
+                TransformState.changed("percent");
+            }
+        }
+        if TransformState.size == 6: TextField {
+            field-name: @tr("Width");
+            text <=> TransformState.width-text;
+            force-invalid: TransformState.width-invalid;
+            edited => {
+                TransformState.changed("width");
+            }
+        }
+        if TransformState.size == 6: Text {
+            text: "×";
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        if TransformState.size == 6: TextField {
+            field-name: @tr("Height");
+            text <=> TransformState.height-text;
+            force-invalid: TransformState.height-invalid;
+            edited => {
+                TransformState.changed("height");
+            }
+        }
+    }
+    if TransformState.size == 6: Field {
+        label: "";
+        Checkbox {
+            text: @tr("Keep aspect ratio");
+            checked <=> TransformState.aspect-lock;
+            toggled => {
+                TransformState.changed("aspect");
+            }
+        }
+    }
+}
+
+component QualityFields inherits HorizontalLayout {
+    spacing: 8px;
+    visible: TransformState.quality-counts;
+    Slider {
+        label: @tr("Quality");
+        minimum: 0;
+        maximum: 100;
+        step: 0.01;
+        value <=> TransformState.quality;
+        horizontal-stretch: 1;
+        changed => {
+            TransformState.changed("quality");
+        }
+    }
+    Note {
+        min-width: 24px;
+        text: TransformState.quality-text;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+// Its height does not depend on the crop: the picture must not move while it is dragged on.
+component MethodFields inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Note {
+            horizontal-stretch: 0;
+            text: @tr("Method");
+            vertical-alignment: center;
+        }
+        Dropdown {
+            horizontal-stretch: 1;
+            min-width: 210px;
+            label: @tr("Method");
+            enabled: TransformState.lossless-possible;
+            model: [@tr("Without re-encoding"), @tr("Re-encode")];
+            // Both ways: the dropdown sets its index, which would end a one-way binding.
+            current-index <=> TransformState.shown-method;
+            selected(i) => {
+                TransformState.method = i;
+                TransformState.changed("method");
+            }
+        }
+        Note {
+            horizontal-stretch: 0;
+            visible: TransformState.quality-counts;
+            text: @tr("Quality");
+            vertical-alignment: center;
+        }
+        QualityFields {
+            horizontal-stretch: 1;
+        }
+    }
+    Note {
+        property <string> reason: TransformState.kind == 0 ? @tr("Only MP4, MOV and MKV can be rotated without re-encoding.")
+            : TransformState.right-bottom-possible ? @tr("Without re-encoding, only the right and bottom can be cropped here.")
+            : TransformState.codec-blocks ? @tr("Only H.264 and HEVC can be cropped without re-encoding.")
+            : @tr("These files cannot be cropped without re-encoding.");
+        min-height: 16px;
+        visible: !TransformState.lossless-possible;
+        text: self.reason;
+    }
+}
+
+export component TransformDialog inherits Rectangle {
+    visible: TransformState.shown;
+
+    if TransformState.shown: DialogFrame {
+        title: TransformState.kind == 0 ? @tr("tool" => "Rotate") : TransformState.kind == 1 ? @tr("tool" => "Crop") : @tr("tool" => "Resize");
+        card-width: 1120px;
+        // Dragging the crop by touch would scroll the dialog.
+        touch-pan: TransformState.kind != 1;
+        has-notice: true;
+        property <string> hidden: !TransformState.hides-edges ? "" : @tr("The hidden edges stay in the file and can be recovered.");
+        property <string> reencoded: !TransformState.reencodes ? "" : @tr("Will be re-encoded: {}.", TransformState.reencoded-more > 0 ? @tr("{0} and {n} more" | "{0} and {n} more" % TransformState.reencoded-more, TransformState.reencoded-names) : TransformState.reencoded-names) + " " + @tr("This takes longer and loses some quality.");
+        // Both need to be read before Start, so neither is in the part that scrolls.
+        notice: self.hidden + (self.hidden != "" && self.reencoded != "" ? " " : "") + self.reencoded;
+        primary-text: @tr("action" => "Start");
+        primary-icon: Icons.play;
+        primary-enabled: TransformState.can-start;
+        accepted => {
+            TransformState.start();
+        }
+        cancelled => {
+            TransformState.close();
+        }
+
+        HorizontalLayout {
+            height: max(290px, min(600px, root.height - 205px));
+            spacing: 16px;
+
+            VerticalLayout {
+                width: parent.width * 0.38;
+                spacing: 12px;
+
+                InputList {
+                    vertical-stretch: 1;
+                    errors: TransformState.errors;
+                    warnings: TransformState.warnings;
+                }
+
+                OutputFields {
+                    destination <=> TransformState.destination;
+                    folder: TransformState.folder;
+                    template <=> TransformState.template;
+                    template-default: TransformState.template-default;
+                    first-output: TransformState.first-output;
+                    last-output: TransformState.last-output;
+                    on-exists <=> TransformState.on-exists;
+                    write-log <=> TransformState.write-log;
+                    after <=> TransformState.after;
+                    changed => {
+                        TransformState.changed("output");
+                    }
+                    pick-folder => {
+                        TransformState.pick-folder();
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                Picture {
+                    vertical-stretch: 1;
+                    min-height: 80px;
+                }
+                Note {
+                    text: TransformState.shown-width > 0 ? TransformState.shown-width + "x" + TransformState.shown-height + " → " + TransformState.result-width + "x" + TransformState.result-height : "";
+                    horizontal-alignment: center;
+                }
+                if TransformState.kind == 0: TurnButtons { }
+                if TransformState.kind == 1: CropFields { }
+                if TransformState.kind != 2: MethodFields { }
+                if TransformState.kind == 2: SizeFields { }
+                if TransformState.kind == 2 && TransformState.quality-counts: Field {
+                    label: @tr("Quality");
+                    QualityFields { }
+                }
+            }
+        }
+    }
+}

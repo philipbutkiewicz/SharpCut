@@ -50,6 +50,7 @@ fn encode(
             auto_deinterlace: true,
             display: None,
             filters: Default::default(),
+            stretch: false,
         },
         audio,
         subtitles: true,
@@ -57,6 +58,7 @@ fn encode(
         threads: 4,
         tracks: None,
         extras: None,
+        planned: None,
     };
     transcode(&job, &|_| {}, &|| false)
         .unwrap_or_else(|e| panic!("{name} {}: {e:?}", container.ext()));

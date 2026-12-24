@@ -13,7 +13,6 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use super::{inputs, options};
 use crate::app::AppHandle;
 use crate::bind::{project, state};
-use crate::message_text::message_text;
 use crate::{InputsState, JobsState, MainWindow, OptionsState, TranscodeState};
 
 const DEFAULT_TEMPLATE: &str = "${FILENAME}-transcoded${EXT}";
@@ -173,42 +172,9 @@ fn previewed(win: &MainWindow, preview: &ToolPreview) {
         return;
     }
     let s = win.global::<TranscodeState>();
-    let name = |p: Option<&PathBuf>| -> SharedString {
-        p.and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
-            .into()
-    };
-    s.set_first_output(name(preview.outputs.first()));
-    s.set_last_output(name(preview.outputs.last()));
-    let infos = inputs::infos();
-    let mut errors = Vec::new();
-    let mut warnings = Vec::new();
-    let mut said = Vec::new();
-    for issue in &preview.issues {
-        let text = message_text(&issue.message);
-        said.push(text.clone());
-        // An input's own issues are on its row.
-        if issue.input.is_none() {
-            if issue.blocks {
-                errors.push(text);
-            } else {
-                warnings.push(text);
-            }
-        }
-    }
-    for d in &preview.dropped {
-        let Some(input) = infos.iter().find(|i| i.id == d.input) else {
-            continue;
-        };
-        let text = message_text(&sharpcut_engine::MessageKey::ToolStreamDropped {
-            name: input.name.clone(),
-            stream: format!("#{} {}", d.stream, d.codec),
-        });
-        if !said.contains(&text) {
-            warnings.push(text);
-        }
-    }
+    s.set_first_output(inputs::file_name(preview.outputs.first()));
+    s.set_last_output(inputs::file_name(preview.outputs.last()));
+    let (errors, warnings) = inputs::general_issues(preview);
     s.set_errors(strings(errors));
     s.set_warnings(strings(warnings));
     VIEW.with_borrow_mut(|v| {

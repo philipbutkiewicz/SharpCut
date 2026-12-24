@@ -9,6 +9,9 @@ pub const DEFAULT_CUT_TEMPLATE: &str = "${FILENAME}-${CUT_FROM}-${CUT_TO}${SEG_S
 pub const DEFAULT_CUT_MERGED_TEMPLATE: &str = "${FILENAME}-cut-merged-${EPOCH_MS}${EXT}";
 pub const DEFAULT_MERGED_TEMPLATE: &str = "${FILENAME}-merged-${EPOCH_MS}${EXT}";
 pub const DEFAULT_TRANSCODE_TEMPLATE: &str = "${FILENAME}-transcoded${EXT}";
+pub const DEFAULT_ROTATE_TEMPLATE: &str = "${FILENAME}-rotated${EXT}";
+pub const DEFAULT_CROP_TEMPLATE: &str = "${FILENAME}-cropped${EXT}";
+pub const DEFAULT_RESIZE_TEMPLATE: &str = "${FILENAME}-resized${EXT}";
 
 const MAX_EXT_CHARS: usize = 10;
 

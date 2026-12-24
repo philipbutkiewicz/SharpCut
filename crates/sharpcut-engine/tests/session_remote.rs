@@ -695,3 +695,176 @@ fn an_address_refused_before_any_server_is_asked_ends_the_wait() {
         matches!(e, SessionEvent::Opening(false)).then_some(())
     });
 }
+
+#[test]
+fn a_queued_download_survives_a_reopen_of_the_open_project() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/slow.mp4", sample());
+    server.throttle_ms.store(200, Ordering::SeqCst);
+    let r = rig();
+    let made = generate(Sample::AvH264);
+    let local = made.path.clone();
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec![local.clone()]));
+    r.log.wait(m, |e| segments(e).filter(|_| true));
+    let url = server.url("/slow.mp4");
+    let m = r.open_url_as(&url, None, true);
+    r.log.wait(m, |e| download_job(e, JobState::Running));
+    // What a decoder change does: the same clips are opened again.
+    let reopen = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec![local]));
+    r.log.wait(reopen, |e| segments(e).filter(|_| true));
+    server.throttle_ms.store(0, Ordering::SeqCst);
+    r.log.wait(m, |e| download_job(e, JobState::Done));
+    r.log.wait(m, |e| match e {
+        SessionEvent::ProjectState(i) if i.clips.iter().any(|c| c.path == Path::new(&url)) => {
+            Some(())
+        }
+        _ => None,
+    });
+}
+
+#[test]
+fn a_queued_download_is_dropped_when_another_file_is_opened() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/slow.mp4", sample());
+    server.throttle_ms.store(200, Ordering::SeqCst);
+    let r = rig();
+    let made = generate(Sample::AvH264);
+    let other = generate(Sample::AvH264);
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec![made.path.clone()]));
+    r.log.wait(m, |e| segments(e).filter(|_| true));
+    let url = server.url("/slow.mp4");
+    let m = r.open_url_as(&url, None, true);
+    r.log.wait(m, |e| download_job(e, JobState::Running));
+    let reopen = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec![other.path.clone()]));
+    r.log.wait(reopen, |e| segments(e).filter(|_| true));
+    server.throttle_ms.store(0, Ordering::SeqCst);
+    r.log.wait(m, |e| download_job(e, JobState::Done));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!r.log.all().iter().skip(m).any(|e| matches!(
+        e,
+        SessionEvent::ProjectState(i) if i.clips.iter().any(|c| c.path == Path::new(&url))
+    )));
+}
+
+#[test]
+fn a_queued_download_survives_files_added_to_the_open_project() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/slow.mp4", sample());
+    server.throttle_ms.store(200, Ordering::SeqCst);
+    let r = rig();
+    let made = generate(Sample::AvH264);
+    let extra = generate(Sample::AvH264);
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(vec![made.path.clone()]));
+    r.log.wait(m, |e| segments(e).filter(|_| true));
+    let url = server.url("/slow.mp4");
+    let m = r.open_url_as(&url, None, true);
+    r.log.wait(m, |e| download_job(e, JobState::Running));
+    let reopen = r.log.mark();
+    r.send(UiCommand::AddMedia(vec![extra.path.clone()]));
+    r.log.wait(reopen, |e| segments(e).filter(|_| true));
+    server.throttle_ms.store(0, Ordering::SeqCst);
+    r.log.wait(m, |e| download_job(e, JobState::Done));
+    r.log.wait(m, |e| match e {
+        SessionEvent::ProjectState(i) if i.clips.iter().any(|c| c.path == Path::new(&url)) => {
+            Some(())
+        }
+        _ => None,
+    });
+}
+
+/// Position in the log of the first event after `mark` that matches.
+fn at(log: &Log, mark: usize, pick: impl Fn(&SessionEvent) -> bool) -> usize {
+    log.all()
+        .iter()
+        .skip(mark)
+        .position(pick)
+        .expect("the event was sent")
+}
+
+#[test]
+fn a_server_wait_ends_after_what_it_brought_is_announced() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/clip.mp4", sample());
+    let r = rig();
+    let url = server.url("/clip.mp4");
+    let m = r.open_url(&url, None);
+    r.log.wait(m, waiting(false));
+    let answered = |e: &SessionEvent| matches!(e, SessionEvent::RemoteOpening(false));
+    let project = |e: &SessionEvent| matches!(e, SessionEvent::ProjectState(i) if i.clips.iter().any(|c| c.path == Path::new(&url)));
+    r.log.wait(m, segments);
+    assert!(at(&r.log, m, project) < at(&r.log, m, answered));
+
+    server.put("/second.mp4", sample());
+    let m = r.log.mark();
+    r.send(UiCommand::OpenUrl {
+        url: server.url("/second.mp4").into(),
+        credentials: None,
+        add: true,
+        download: false,
+    });
+    r.log.wait(m, waiting(false));
+    let appending = |e: &SessionEvent| matches!(e, SessionEvent::Appending(true));
+    r.log.wait(m, |e| appending(e).then_some(()));
+    assert!(at(&r.log, m, appending) < at(&r.log, m, answered));
+}
+
+#[test]
+fn a_panic_in_an_answered_open_still_ends_the_wait() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/clip.mp4", sample());
+    server.throttle_ms.store(200, Ordering::SeqCst);
+    let r = rig();
+    let panics = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    r.session.set_test_hooks(TestHooks {
+        command_panics: Some(panics.clone()),
+        ..TestHooks::default()
+    });
+    let m = r.open_url(&server.url("/clip.mp4"), None);
+    r.log.wait(m, waiting(true));
+    panics.store(true, Ordering::SeqCst);
+    r.log.wait(m, |e| {
+        (rejection(e) == Some(MessageKey::SessionInternalError)).then_some(())
+    });
+    r.log.wait(m, waiting(false));
+}
+
+/// Whoever waits for the server to be done must already know that a login is wanted.
+#[test]
+fn a_login_is_asked_for_before_the_wait_ends() {
+    let _secrets = secrets();
+    let server = Server::http();
+    server.put("/ordered.mp4", sample());
+    server.require_login("alice", "hunter2secret");
+    let r = rig();
+    let m = r.open_url(&server.url("/ordered.mp4"), None);
+    r.log.wait(m, waiting(false));
+    r.log.wait(m, login);
+    let events = r.log.all().split_off(m);
+    let asked = events.iter().position(|e| login(e).is_some());
+    let done = events.iter().position(|e| waiting(false)(e).is_some());
+    assert!(asked < done, "{events:?}");
+}
+
+/// A download is a job: nothing is waited for, and the window has to hear that.
+#[test]
+fn a_download_first_open_ends_the_wait_it_never_starts() {
+    let server = Server::http();
+    server.put("/fetched.mp4", sample());
+    let r = rig();
+    let m = r.open_url_as(&server.url("/fetched.mp4"), None, true);
+    let first = r.log.wait(m, |e| match e {
+        SessionEvent::RemoteOpening(on) => Some(*on),
+        _ => None,
+    });
+    assert!(!first, "the download was waited for instead");
+}

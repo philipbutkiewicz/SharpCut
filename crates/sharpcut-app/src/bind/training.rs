@@ -16,14 +16,14 @@ use sharpcut_media::{MediaInfo, Rational, Timestamp, decode_frame_at, probe, rem
 use sharpcut_train::dataset::{BBox, Dataset, DatasetError, NotReady};
 use sharpcut_train::frame::upright;
 use sharpcut_train::run::{self, Config, ModelSize, TrainError};
-use sharpcut_train::setup::{self, Env, Platform, SetupError, Step, Torch};
+use sharpcut_train::setup::{self, Env, Platform, SetupError, SetupLock, Step, Torch};
 use slint::{
     ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
     VecModel,
 };
 
 use crate::app::AppDirs;
-use crate::bind::export_progress::reveal_command;
+use crate::bind::export_progress::reveal;
 use crate::bind::state;
 use crate::{JobRow, JobsState, MainWindow, TrainBox, TrainPart, TrainingState, ViewsState};
 
@@ -250,6 +250,11 @@ fn open(win: &MainWindow) {
     state(win).set_training_open(true);
     s.set_error(0);
     s.set_asked(0);
+    // The other window may have finished since.
+    s.set_start_refused(false);
+    if matches!(s.get_setup_error(), 9 | 10) {
+        s.set_setup_error(0);
+    }
     let opened = with(|v| {
         if v.dataset.is_none() {
             let dir = v.root().join("datasets").join("default");
@@ -867,14 +872,34 @@ fn show_setup(win: &MainWindow) {
     show_blocked(win);
 }
 
+/// The environment and its lock. None while this window uses it, or with a
+/// message while another one does.
+fn lock_env(win: &MainWindow) -> Option<(Env, SetupLock)> {
+    let env = with(|v| (v.setup.is_none() && v.run.is_none()).then(|| v.env())).flatten()?;
+    match env.lock() {
+        Ok(lock) => {
+            // Nobody else sets up any more.
+            win.global::<TrainingState>().set_start_refused(false);
+            Some((env, lock))
+        }
+        Err(e) => {
+            show_setup_result(win, Err(e));
+            None
+        }
+    }
+}
+
 fn install(win: &MainWindow) {
+    if let Some((env, lock)) = lock_env(win) {
+        run_setup(win, env, lock);
+    }
+}
+
+fn run_setup(win: &MainWindow, env: Env, lock: SetupLock) {
     let s = win.global::<TrainingState>();
     let weights = s.get_with_weights();
     with(|v| {
-        if v.setup.is_some() || v.run.is_some() {
-            return;
-        }
-        let (env, send, nvidia) = (v.env(), v.send.clone(), v.nvidia);
+        let (send, nvidia) = (v.send.clone(), v.nvidia);
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let thread = std::thread::spawn(move || {
@@ -901,6 +926,7 @@ fn install(win: &MainWindow) {
                     }
                 },
             );
+            drop(lock);
             let _ = send.send(Msg::SetupDone(result));
         });
         let pause = Arc::default();
@@ -910,8 +936,7 @@ fn install(win: &MainWindow) {
             thread,
         });
     });
-    let running = with(|v| v.setup.is_some()) == Some(true);
-    s.set_setting_up(running);
+    s.set_setting_up(with(|v| v.setup.is_some()) == Some(true));
     s.set_setup_error(0);
     s.set_setup_step(0);
     s.set_setup_bytes("".into());
@@ -931,14 +956,18 @@ fn setup_done(win: &MainWindow, result: Result<(), SetupError>) {
         let _ = task.thread.join();
     }
     s.set_setting_up(false);
+    if result.is_ok() && s.get_with_weights() && !s.get_pretrained() {
+        s.set_pretrained(true);
+    }
+    show_setup_result(win, result);
+    show_setup(win);
+}
+
+fn show_setup_result(win: &MainWindow, result: Result<(), SetupError>) {
     let (code, detail) = match result {
-        Ok(()) => {
-            if s.get_with_weights() && !s.get_pretrained() {
-                s.set_pretrained(true);
-            }
-            (0, String::new())
-        }
-        Err(SetupError::Cancelled) => (0, String::new()),
+        Ok(()) | Err(SetupError::Cancelled) => (0, String::new()),
+        Err(SetupError::Busy) => (9, String::new()),
+        Err(SetupError::Training) => (10, String::new()),
         Err(SetupError::Download(e)) => (1, e),
         Err(SetupError::Checksum) => (2, String::new()),
         Err(SetupError::Offline) => (5, String::new()),
@@ -949,34 +978,33 @@ fn setup_done(win: &MainWindow, result: Result<(), SetupError>) {
         Err(SetupError::Unsupported) => (3, String::new()),
         Err(SetupError::Io(e)) => (4, e.to_string()),
     };
+    let s = win.global::<TrainingState>();
     s.set_setup_error(code);
     s.set_setup_detail(detail.into());
-    show_setup(win);
 }
 
 fn remove_env(win: &MainWindow) {
-    let env = with(|v| (v.setup.is_none() && v.run.is_none()).then(|| v.env())).flatten();
-    if let Some(env) = env {
-        let s = win.global::<TrainingState>();
-        match env.remove() {
-            Ok(()) => s.set_setup_error(0),
-            Err(e) => {
-                s.set_setup_error(4);
-                s.set_setup_detail(e.to_string().into());
-            }
-        }
-        s.set_with_weights(false);
-        show_setup(win);
+    if let Some((env, _lock)) = lock_env(win) {
+        uninstall(win, &env);
     }
+}
+
+fn uninstall(win: &MainWindow, env: &Env) {
+    let result = env.remove().map_err(SetupError::Io);
+    show_setup_result(win, result);
+    win.global::<TrainingState>().set_with_weights(false);
+    show_setup(win);
 }
 
 fn reinstall(win: &MainWindow) {
     let s = win.global::<TrainingState>();
     let weights = s.get_has_weights();
-    remove_env(win);
-    if s.get_setup_error() == 0 {
-        s.set_with_weights(weights);
-        install(win);
+    if let Some((env, lock)) = lock_env(win) {
+        uninstall(win, &env);
+        if s.get_setup_error() == 0 {
+            s.set_with_weights(weights);
+            run_setup(win, env, lock);
+        }
     }
 }
 
@@ -1034,8 +1062,18 @@ fn config(win: &MainWindow) -> Config {
 }
 
 fn start(win: &MainWindow) {
-    show_blocked(win);
     let s = win.global::<TrainingState>();
+    let Some(env) = with(|v| (v.setup.is_none() && v.run.is_none()).then(|| v.env())).flatten()
+    else {
+        return;
+    };
+    // Before the look at the environment: another window may have half removed it.
+    let lock = env.lock_shared();
+    s.set_start_refused(lock.is_err());
+    let Ok(lock) = lock else {
+        return;
+    };
+    show_blocked(win);
     if s.get_blocked() != 0 {
         return;
     }
@@ -1044,10 +1082,7 @@ fn start(win: &MainWindow) {
         let Some(dataset) = v.dataset.as_ref().map(|d| d.dir().to_owned()) else {
             return;
         };
-        if v.run.is_some() || v.setup.is_some() {
-            return;
-        }
-        let (env, send, models) = (v.env(), v.send.clone(), v.data.join("models"));
+        let (send, models) = (v.send.clone(), v.data.join("models"));
         let dir = v.root().join("runs").join(run_name(&config.name));
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
@@ -1056,8 +1091,10 @@ fn start(win: &MainWindow) {
         let thread = std::thread::spawn(move || {
             let result = run::train(&env, &dataset, &dir, &config, &stop, &held, &mut |event| {
                 let _ = send.send(Msg::Train(event));
-            })
-            .map(|model| {
+            });
+            // Python has ended.
+            drop(lock);
+            let result = result.map(|model| {
                 let added = ModelStore::new(models).import(&model);
                 (model, added)
             });
@@ -1192,9 +1229,7 @@ fn train_done(win: &MainWindow, result: Trained) {
 
 fn show_model() {
     let model = with(|v| v.model.clone()).flatten();
-    if let Some(model) = model
-        && let Ok(mut child) = reveal_command(&model.join("manifest.toml")).spawn()
-    {
-        std::thread::spawn(move || child.wait());
+    if let Some(model) = model {
+        reveal(&model.join("manifest.toml"));
     }
 }

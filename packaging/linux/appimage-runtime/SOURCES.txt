@@ -1,0 +1,12 @@
+AppImage runtime (the start of the AppImage file): type2-runtime 20251108, commit dd6cebe (MIT)
+  source: https://github.com/AppImage/type2-runtime/tree/dd6cebedcbddde9c82f89b011e8e1d40b6e43868
+  sha256 of runtime-x86_64: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+  sha256 of runtime-aarch64: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+Statically linked into it, licence texts in appimage-runtime/:
+  musl 1.2.5 (MIT): https://git.musl-libc.org/cgit/musl/tag/?h=v1.2.5
+  libfuse 3.15.0, patched (LGPL v2.1): https://github.com/libfuse/libfuse/releases/tag/fuse-3.15.0
+  squashfuse 0.5.2 (BSD-2-Clause): https://github.com/vasi/squashfuse/releases/tag/0.5.2
+  mimalloc 2.1.7 (MIT): https://github.com/microsoft/mimalloc/releases/tag/v2.1.7
+  zstd 1.5.6 (BSD-3-Clause): https://github.com/facebook/zstd/releases/tag/v1.5.6
+  zlib 1.3.1 (Zlib): https://github.com/madler/zlib/releases/tag/v1.3.1
+The runtime's build scripts and the libfuse patch are in its source tree.

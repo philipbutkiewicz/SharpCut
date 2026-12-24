@@ -29,7 +29,7 @@ use sharpcut_media::{
     Timestamp, VideoDecoder, VideoPicture,
 };
 
-use crate::audio::{AudioBackend, AudioFeed, AudioSettings, AudioWriter};
+use crate::audio::{AudioBackend, AudioFeed, AudioSettings, AudioWriter, Interrupter};
 use crate::clock::PlaybackClock;
 use crate::messages::MessageKey;
 use crate::segments::{FrameIndex, next_clip_offset};
@@ -93,6 +93,11 @@ pub struct PlayerSettings {
     pub hardware_decode: bool,
     pub audio: AudioSettings,
     pub audio_track: Option<usize>,
+    /// Bounds the back-step history of large software pictures.
+    pub history_bytes: usize,
+    /// Tests only: the frame scan waits while this is set, to step before the list is ready.
+    #[doc(hidden)]
+    pub hold_scan: Option<Arc<AtomicBool>>,
 }
 
 impl Default for PlayerSettings {
@@ -101,6 +106,8 @@ impl Default for PlayerSettings {
             hardware_decode: true,
             audio: AudioSettings::default(),
             audio_track: None,
+            history_bytes: 512 << 20,
+            hold_scan: None,
         }
     }
 }
@@ -191,7 +198,7 @@ pub enum Event {
 
 type EventTx = Sender<Event>;
 
-/// Tells every holder of the audio device that it is gone, exactly once.
+/// Shared by everything that feeds the output, which is given up exactly once.
 struct AudioLink {
     enabled: AtomicBool,
     clock: PlaybackClock,
@@ -203,7 +210,7 @@ impl AudioLink {
         self.enabled.load(Ordering::Acquire)
     }
 
-    fn lost(&self) {
+    fn give_up(&self) {
         if self.enabled.swap(false, Ordering::AcqRel) {
             self.clock.use_system_clock();
             let _ = self
@@ -228,7 +235,7 @@ pub struct OpenRecord {
     pub position: Timestamp,
 }
 
-/// What the pipeline opened since the last `Open`. The index scan reads its
+/// What the pipeline opened and dropped since the last `Open`. The index scan reads its
 /// own demuxers and is not counted.
 #[derive(Clone, Debug, Default)]
 pub struct ClipStats {
@@ -236,6 +243,8 @@ pub struct ClipStats {
     pub scan_packets: u64,
     pub max_demuxers: usize,
     pub opens: Vec<OpenRecord>,
+    /// Frames playback passed over because their time was over already.
+    pub late_frames: u64,
 }
 
 #[derive(Default)]
@@ -244,6 +253,7 @@ struct Probe {
     max_alive: AtomicUsize,
     opens: Mutex<Vec<OpenRecord>>,
     scan_packets: AtomicU64,
+    late_frames: AtomicU64,
 }
 
 struct Alive(Arc<Probe>);
@@ -258,6 +268,7 @@ impl Probe {
     fn reset(&self) {
         self.max_alive.store(0, Ordering::SeqCst);
         self.scan_packets.store(0, Ordering::SeqCst);
+        self.late_frames.store(0, Ordering::SeqCst);
         self.opens.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
@@ -284,6 +295,7 @@ impl Probe {
             scan_packets: self.scan_packets.load(Ordering::SeqCst),
             max_demuxers: self.max_alive.load(Ordering::SeqCst),
             opens: self.opens.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            late_frames: self.late_frames.load(Ordering::SeqCst),
         }
     }
 }
@@ -334,6 +346,10 @@ struct ClipRt {
     /// Filled by the scan for a file that has no seek index of its own.
     seek_index: OnceLock<Vec<IndexEntry>>,
     needs_index: AtomicBool,
+    /// Hardware decoding failed on this clip: it is opened in software from then on.
+    software: AtomicBool,
+    /// Timeline time of the last frame once read from the packets, and the reads tried.
+    last_frame: Mutex<(Option<Timestamp>, u8)>,
 }
 
 impl ClipRt {
@@ -351,6 +367,8 @@ impl ClipRt {
             decoders: OnceLock::new(),
             seek_index: OnceLock::new(),
             needs_index: AtomicBool::new(false),
+            software: AtomicBool::new(false),
+            last_frame: Mutex::new((None, 0)),
         }
     }
 
@@ -388,6 +406,25 @@ impl ClipRt {
     fn decoders(&self) -> Option<Arc<ClipDecoders>> {
         self.decoders.get().cloned()
     }
+
+    /// The last frame, from the packets read to the end of the file without decoding anything.
+    /// Only a verified time is kept; a failed read is tried again, a few times at most. A file
+    /// that has to be scanned first is not read here.
+    fn last_frame(&self) -> Option<Timestamp> {
+        const TRIES: u8 = 2;
+        let mut known = self.last_frame.lock().unwrap_or_else(|e| e.into_inner());
+        if known.0.is_some() || known.1 >= TRIES {
+            return known.0;
+        }
+        let tb = self.info.video.as_ref()?.time_base;
+        if self.needs_index.load(Ordering::Acquire) || self.duration.pts <= 0 {
+            return None;
+        }
+        known.1 += 1;
+        known.0 = crate::frames::last_frame(&self.path, self.info.start, tb, self.duration.pts)
+            .map(|p| self.on_timeline(Timestamp::new(p, tb)));
+        known.0
+    }
 }
 
 struct Pipeline {
@@ -416,6 +453,7 @@ struct Pipeline {
     screen: Mutex<Screen>,
     /// Steps not issued yet, negative for back; they wait for the frame of the one before.
     steps: Mutex<i64>,
+    scan_hold: Option<Arc<AtomicBool>>,
 }
 
 #[derive(Clone)]
@@ -434,6 +472,9 @@ enum Item {
     Packet {
         generation: u64,
         clip: usize,
+        /// Counts the video packets of a generation. A gap means that a seek threw some away:
+        /// it clears the queue before the generation changes.
+        number: u64,
         packet: Packet,
     },
     Eof {
@@ -545,6 +586,15 @@ impl Pipeline {
         }
     }
 
+    /// As `set_audio_generation`, for sound that goes on from what was played last.
+    fn continue_audio_generation(&self, epoch: u64) {
+        if let Some(w) = &self.writer {
+            w.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .continue_generation(epoch);
+        }
+    }
+
     fn lock_seek(&self) -> std::sync::MutexGuard<'_, ()> {
         self.seek_lock.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -642,7 +692,28 @@ impl Pipeline {
     }
 
     fn seek_locked(&self, target: Timestamp, kind: GoalKind) {
-        self.seek_from(target, kind, 0);
+        self.seek_from(target, kind, 0, None);
+    }
+
+    /// The decoder of `generation` was replaced: decoding starts over where that generation was
+    /// going, or at the playhead once it got there. `reached` is the goal whose picture is up. A
+    /// seek that came in meanwhile stands as it is.
+    fn restart(&self, generation: u64, reached: Option<u64>) {
+        let _guard = self.lock_seek();
+        let snap = self.gate.snapshot();
+        if snap.seek_gen != generation {
+            return;
+        }
+        let goal = snap.goal.filter(|g| {
+            g.generation == generation && (reached != Some(g.serial) || g.kind == GoalKind::Scrub)
+        });
+        match goal {
+            Some(g) => self.seek_from(g.target, g.kind, g.back, g.step),
+            None => {
+                *self.pending_steps() = 0;
+                self.seek_locked(self.clock.now(), GoalKind::Exact);
+            }
+        }
     }
 
     /// MPEG-TS can land after the target: tries again from further back.
@@ -660,11 +731,11 @@ impl Pipeline {
             return false;
         }
         let back = (goal.back * 4).max(1_000_000);
-        self.seek_from(goal.target, goal.kind, back);
+        self.seek_from(goal.target, goal.kind, back, goal.step);
         true
     }
 
-    fn seek_from(&self, target: Timestamp, kind: GoalKind, back: i64) {
+    fn seek_from(&self, target: Timestamp, kind: GoalKind, back: i64, step: Option<bool>) {
         let target = clamp_time(target, self.total());
         let (index, clip) = self.resolve(target);
         // The frame before the target may be a key frame away from it.
@@ -694,6 +765,7 @@ impl Pipeline {
                 serial,
                 back,
                 cached: false,
+                step,
             });
             g.detached = false;
             g.hold = true;
@@ -709,6 +781,8 @@ impl Pipeline {
     /// the generation produced no frame at all.
     fn settle(&self, generation: u64, kind: GoalKind, at: Option<Timestamp>) {
         let total = self.total();
+        // Read outside the gate: a step queued behind this frame holds the clock back.
+        let steps_left = *self.pending_steps() != 0;
         self.gate.update(|g| {
             if g.seek_gen != generation {
                 return;
@@ -720,6 +794,9 @@ impl Pipeline {
             let to_end = g.goal.is_some_and(|goal| goal.target >= total);
             if let Some(at) = at {
                 self.clock.reset(if to_end { total } else { at }, g.epoch);
+            }
+            if steps_left {
+                return;
             }
             g.hold = false;
             if g.playing {
@@ -734,13 +811,24 @@ impl Pipeline {
         }
     }
 
-    /// A late frame was dropped: the decoder no longer follows the index.
+    /// A frame was lost: the decoder no longer follows the index.
     fn note_gap(&self, generation: u64) {
         self.gate.update(|g| {
             if g.seek_gen == generation {
                 g.contiguous = false;
             }
         });
+    }
+
+    /// `note_gap` for a late frame about to be dropped. False when the goal has moved on.
+    fn drop_frame(&self, generation: u64, serial: Option<u64>) -> bool {
+        self.gate.update(|g| {
+            let same = g.seek_gen == generation && g.goal.map(|goal| goal.serial) == serial;
+            if same {
+                g.contiguous = false;
+            }
+            same
+        })
     }
 
     fn step(&self, forward: bool) {
@@ -766,10 +854,13 @@ impl Pipeline {
         let pending = *self.pending_steps();
         let snap = self.gate.snapshot();
         let screen = *self.screen();
-        if pending == 0 || !self.settled(&snap, &screen) {
+        // The sink may still refuse the frame going up, and the step starts from the one before.
+        if pending == 0 || !self.settled(&snap, &screen) || screen.presenting {
             return;
         }
         let Some(at) = screen.pts else {
+            *self.pending_steps() = 0;
+            self.release_after_steps();
             return;
         };
         let forward = pending > 0;
@@ -781,7 +872,7 @@ impl Pipeline {
             }
             self.replay(snap.seek_gen, t);
             if left == 0 {
-                *self.pending_steps() = 0;
+                self.finish_steps();
             }
             return;
         }
@@ -789,13 +880,18 @@ impl Pipeline {
         let list = self.frames_near(index, at);
         let list = list.as_deref().map(|l| l.as_slice());
         let mut taken = 1;
-        let planned = if list.is_none() && self.leaves_clip(index, at, forward) {
+        let mut crossed = false;
+        let planned = if list.is_none() && self.ends_step(index, at, forward) {
+            crossed = true;
             self.step_across(index, forward)
         } else {
             seek::plan_step(list, at, forward)
         };
         let plan = match planned {
-            StepPlan::Nothing => self.step_across(index, forward),
+            StepPlan::Nothing => {
+                crossed = true;
+                self.step_across(index, forward)
+            }
             StepPlan::To(mut t) if list.is_some() => {
                 while taken < pending.unsigned_abs() {
                     let StepPlan::To(next) = seek::plan_step(list, t, forward) else {
@@ -820,31 +916,66 @@ impl Pipeline {
             StepPlan::Nothing if forward => self.hold_at_end(),
             StepPlan::Nothing => {}
             StepPlan::To(t) => {
+                let step = seek::step_flag(list.is_some(), crossed, forward);
                 let goal = snap.goal.filter(|g| {
                     g.generation == snap.seek_gen
                         && g.kind == GoalKind::Exact
                         && g.target < t
                         && self.resolve(g.target).0 == self.resolve(t).0
                 });
-                if forward && snap.contiguous && goal.is_some() {
-                    self.retarget(snap.seek_gen, t);
-                } else {
-                    self.seek_locked(t, GoalKind::Exact);
+                if !(forward && goal.is_some() && self.retarget(snap.seek_gen, t, step)) {
+                    self.seek_from(t, GoalKind::Exact, 0, step);
                 }
             }
-            StepPlan::Before(t) => self.seek_locked(t, GoalKind::Before),
+            StepPlan::Before(t) => self.seek_from(
+                t,
+                GoalKind::Before,
+                0,
+                seek::step_flag(list.is_some(), crossed, forward),
+            ),
         }
         if left == 0 {
-            *self.pending_steps() = 0;
+            self.finish_steps();
         }
     }
 
-    fn leaves_clip(&self, index: usize, at: Timestamp, forward: bool) -> bool {
-        self.clip(index).is_some_and(|c| {
-            let span = (c.offset.rescale(MICROS).pts, c.end().rescale(MICROS).pts);
-            let at = at.rescale(MICROS).pts;
-            seek::leaves_clip(at, span, video::period_of(&c), forward)
-        })
+    /// Whether the step from the frame at `at` is known to leave clip `index` without decoding.
+    fn ends_step(&self, index: usize, at: Timestamp, forward: bool) -> bool {
+        let Some(c) = self.clip(index) else {
+            return false;
+        };
+        let at = at.rescale(MICROS).pts;
+        if forward {
+            c.last_frame()
+                .is_some_and(|last| at >= last.rescale(MICROS).pts)
+        } else {
+            seek::starts_clip(at, c.offset.rescale(MICROS).pts)
+        }
+    }
+
+    /// A step found no frame in clip `index`: the decoder reached its end or its start. False
+    /// when there is nowhere to go and the step is over.
+    fn step_over(&self, generation: u64, index: usize, forward: bool) -> bool {
+        let _guard = self.lock_seek();
+        let snap = self.gate.snapshot();
+        if snap.seek_gen != generation
+            || !snap
+                .goal
+                .is_some_and(|g| g.generation == generation && g.step.is_some())
+        {
+            return true;
+        }
+        match self.step_across(index, forward) {
+            StepPlan::To(t) => self.seek_locked(t, GoalKind::Exact),
+            StepPlan::Before(t) => self.seek_locked(t, GoalKind::Before),
+            StepPlan::Nothing => {
+                if forward {
+                    self.hold_at_end();
+                }
+                return false;
+            }
+        }
+        true
     }
 
     /// The step left clip `index`: the first frame of the next clip, or the
@@ -869,18 +1000,22 @@ impl Pipeline {
     }
 
     /// Moves the goal of the running generation forward: the decoder is
-    /// already part-way there, so nothing is flushed.
-    fn retarget(&self, generation: u64, target: Timestamp) {
+    /// already part-way there, so nothing is flushed. False when a frame was lost since.
+    fn retarget(&self, generation: u64, target: Timestamp, step: Option<bool>) -> bool {
         self.gate.update(|g| {
             if g.seek_gen == generation
+                && g.contiguous
                 && let Some(goal) = g.goal.as_mut()
             {
                 goal.target = target;
                 goal.serial += 1;
                 goal.cached = false;
+                goal.step = step;
                 self.clock.reset(target, g.epoch);
+                return true;
             }
-        });
+            false
+        })
     }
 
     /// Asks the video thread for a frame it still holds: nothing is decoded.
@@ -894,6 +1029,7 @@ impl Pipeline {
                 goal.kind = GoalKind::Exact;
                 goal.serial += 1;
                 goal.cached = true;
+                goal.step = None;
                 g.detached = true;
                 // Before the frame is up, as after a seek: a `play` in between reads it.
                 self.clock.reset(target, g.epoch);
@@ -901,23 +1037,77 @@ impl Pipeline {
         });
     }
 
+    /// The video thread no longer holds the frame it was asked to replay. Queued steps still
+    /// apply to that frame.
+    fn seek_replayed(&self, generation: u64, goal: Goal) {
+        let _guard = self.lock_seek();
+        let snap = self.gate.snapshot();
+        if snap.seek_gen == generation && snap.goal.is_some_and(|g| g.serial == goal.serial) {
+            self.seek_locked(goal.target, GoalKind::Exact);
+        }
+    }
+
     fn play(&self) {
         let _guard = self.lock_seek();
-        *self.pending_steps() = 0;
+        // A step still queued behind the seek's frame goes out when that frame is answered;
+        // playback starts from the stepped frame.
+        self.issue_steps();
+        let queued = *self.pending_steps() != 0;
         let snap = self.gate.snapshot();
         let scrubbing = snap
             .goal
             .is_some_and(|g| g.generation == snap.seek_gen && g.kind == GoalKind::Scrub);
         let at_end = !snap.playing && self.clock.now() >= self.total();
-        if self.ended.load(Ordering::Acquire) || at_end {
+        if !queued && (self.ended.load(Ordering::Acquire) || at_end) {
             self.seek_locked(Timestamp::new(0, MICROS), GoalKind::Exact);
-        } else if scrubbing || snap.detached {
+        } else if !queued && (scrubbing || snap.detached) {
             self.seek_locked(self.clock.now(), GoalKind::Exact);
         }
+        let screen = *self.screen();
         self.gate.update(|g| {
             g.playing = true;
-            if !g.hold {
-                self.clock.play();
+            if queued {
+                // Clock and audio wait for the step's frame, as after a seek.
+                g.hold = true;
+            } else {
+                // A hold whose frame is already answered has nothing left to wait for.
+                if g.hold && self.settled(g, &screen) {
+                    g.hold = false;
+                }
+                if !g.hold {
+                    self.clock.play();
+                }
+            }
+        });
+    }
+
+    /// The last queued step is out. A `play` that came before it was issued left the decoder and
+    /// the audio where the step found them: playing from the stepped frame is the seek `play`
+    /// does for a step that was already out. That seek shows the frame a second time when the
+    /// step was a replay, which the first seek's frame had already shown.
+    fn finish_steps(&self) {
+        *self.pending_steps() = 0;
+        let snap = self.gate.snapshot();
+        if snap.playing && self.ended.load(Ordering::Acquire) {
+            self.seek_locked(Timestamp::new(0, MICROS), GoalKind::Exact);
+        } else if snap.playing && snap.detached {
+            self.seek_locked(self.clock.now(), GoalKind::Exact);
+        } else {
+            self.release_after_steps();
+        }
+    }
+
+    /// The last step is out and no seek follows. `settle` held the clock back for it, and nothing
+    /// else starts it when the step leads to no frame: nothing is on screen, or the video ends
+    /// there. A step that is not answered yet, or a clock that was never held, is left alone.
+    fn release_after_steps(&self) {
+        let screen = *self.screen();
+        self.gate.update(|g| {
+            if g.hold && self.settled(g, &screen) {
+                g.hold = false;
+                if g.playing {
+                    self.clock.play();
+                }
             }
         });
     }
@@ -946,7 +1136,13 @@ impl Pipeline {
     fn clock_to_picture(&self, generation: u64, pts: Timestamp) {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
-        if snap.playing || snap.seek_gen != generation || self.clock.now() >= self.total() {
+        let screen = *self.screen();
+        // A step already on its way has set the clock to its own frame.
+        if snap.playing
+            || snap.seek_gen != generation
+            || !self.settled(&snap, &screen)
+            || self.clock.now() >= self.total()
+        {
             return;
         }
         self.clock.reset(pts, snap.epoch);
@@ -1004,6 +1200,15 @@ impl Pipeline {
 
     fn position(&self) -> Timestamp {
         clamp_time(self.clock.now(), self.total()).rescale(MICROS)
+    }
+
+    /// Under the seek lock, or a state read before the end could be sent after it.
+    fn emit_clock(&self) {
+        let _guard = self.lock_seek();
+        let _ = self.events.send(Event::Clock {
+            position: self.position(),
+            playing: self.gate.snapshot().playing,
+        });
     }
 
     fn stop(&self) {
@@ -1065,6 +1270,7 @@ fn test_pipeline_events(path: &std::path::Path, dem: &Demuxer) -> (Arc<Pipeline>
         reported: Mutex::new(Vec::new()),
         screen: Mutex::default(),
         steps: Mutex::new(0),
+        scan_hold: None,
     });
     (pipeline, rx)
 }
@@ -1087,6 +1293,15 @@ impl Drop for CountGuard {
 enum Msg {
     Cmd(Command),
     OnScreen(Sender<Option<OnScreen>>),
+    /// The number of the output that is gone.
+    OutputLost(u64),
+    /// The number of the output whose system default is another device now.
+    DefaultMoved {
+        output: u64,
+        unasked: bool,
+    },
+    /// The number of the output a followed default could not be opened on.
+    OutputFailed(u64),
     Quit,
 }
 
@@ -1098,6 +1313,7 @@ pub struct Player {
     control: Option<JoinHandle<()>>,
     events: Option<JoinHandle<()>>,
     closing: Arc<AtomicBool>,
+    interrupt_audio: Interrupter,
 }
 
 impl Player {
@@ -1132,7 +1348,14 @@ impl Player {
         let threads = Arc::new(AtomicUsize::new(0));
         let probe = Arc::new(Probe::default());
         let (tx, rx) = mpsc::channel();
+        let interrupt_audio = audio.interrupter();
         let control = Control {
+            tx: tx.clone(),
+            output: 0,
+            failed_output: None,
+            unannounced: false,
+            announced: false,
+            opened_unasked: false,
             sink,
             backend: audio,
             clock: clock.clone(),
@@ -1157,6 +1380,7 @@ impl Player {
             control: Some(control),
             events: Some(events),
             closing,
+            interrupt_audio,
         }
     }
 
@@ -1189,6 +1413,7 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.tx.send(Msg::Quit);
+        (self.interrupt_audio)();
         if let Some(h) = self.control.take() {
             let _ = h.join();
         }
@@ -1247,6 +1472,19 @@ fn clip_runtimes(
 }
 
 struct Control {
+    tx: Sender<Msg>,
+    /// Counts the outputs opened, to tell a late loss of an earlier one.
+    output: u64,
+    /// The output that could not be opened or died unused, if that was the last one tried.
+    /// It still tells when the default moves.
+    failed_output: Option<u64>,
+    /// Its loss is still to be announced, unless an output opens first.
+    unannounced: bool,
+    /// The user knows that there is no sound: no more notices until some was heard, or the file or
+    /// the settings change.
+    announced: bool,
+    /// The current output was opened for a default that the one before may have moved itself.
+    opened_unasked: bool,
     sink: Arc<dyn VideoSink>,
     backend: Box<dyn AudioBackend>,
     clock: PlaybackClock,
@@ -1290,6 +1528,9 @@ impl Control {
             }
             match msg {
                 Msg::Quit => break,
+                Msg::OutputLost(output) => self.output_lost(output),
+                Msg::DefaultMoved { output, unasked } => self.default_moved(output, unasked),
+                Msg::OutputFailed(output) => self.output_failed(output),
                 Msg::OnScreen(reply) => {
                     let pipeline = self.active.as_ref().filter(|_| self.held.is_none());
                     let _ = reply.send(pipeline.and_then(|a| a.pipeline.frame_on_screen()));
@@ -1328,7 +1569,7 @@ impl Control {
                 GoalKind::Exact
             };
             a.pipeline.seek(target, kind);
-            self.emit_clock(&a.pipeline);
+            a.pipeline.emit_clock();
         }
     }
 
@@ -1352,15 +1593,8 @@ impl Control {
         if let Some(a) = &self.active
             && a.pipeline.gate.snapshot().playing
         {
-            self.emit_clock(&a.pipeline);
+            a.pipeline.emit_clock();
         }
-    }
-
-    fn emit_clock(&self, p: &Pipeline) {
-        let _ = self.events.send(Event::Clock {
-            position: p.position(),
-            playing: p.gate.snapshot().playing,
-        });
     }
 
     fn handle(&mut self, cmd: Command) {
@@ -1376,13 +1610,13 @@ impl Control {
                 self.backend.set_muted(self.muted);
                 if let Some(a) = &self.active {
                     a.pipeline.play();
-                    self.emit_clock(&a.pipeline);
+                    a.pipeline.emit_clock();
                 }
             }
             Command::Pause => {
                 if let Some(a) = &self.active {
                     a.pipeline.pause();
-                    self.emit_clock(&a.pipeline);
+                    a.pipeline.emit_clock();
                 }
             }
             Command::Seek { target, scrub } => self.seek(target, scrub),
@@ -1451,12 +1685,7 @@ impl Control {
             clock: self.clock.clone(),
             events: self.events.clone(),
         });
-        let lost = link.clone();
-        let (writer, feed) = AudioFeed::new(
-            self.clock.clone(),
-            AUDIO_RING_ITEMS,
-            Box::new(move || lost.lost()),
-        );
+        let (mut writer, feed) = self.new_feed();
         let mut audio_format = None;
         if rts_have_audio {
             match self.backend.open(&settings.audio, feed) {
@@ -1471,9 +1700,8 @@ impl Control {
                 }
                 Err(_) => {
                     self.clock.use_system_clock();
-                    let _ = self
-                        .events
-                        .send(Event::Notice(MessageKey::PlayerAudioDeviceLost));
+                    self.failed_output = Some(self.output);
+                    self.announce_lost_unless_followed();
                 }
             }
         } else {
@@ -1503,6 +1731,7 @@ impl Control {
             reported: Mutex::new(Vec::new()),
             screen: Mutex::default(),
             steps: Mutex::new(0),
+            scan_hold: settings.hold_scan.clone(),
         });
 
         let spans = pipeline.spans();
@@ -1530,6 +1759,7 @@ impl Control {
                     .take()
                     .unwrap_or(settings.hardware_decode),
                 spans,
+                history_bytes: settings.history_bytes,
             };
             let g = CountGuard::new(&self.threads);
             handles.push(thread::spawn(move || {
@@ -1645,6 +1875,8 @@ impl Control {
 
     fn teardown(&mut self) {
         self.held = None;
+        self.unannounced = false;
+        self.announced = false;
         if let Some(a) = self.active.take() {
             self.clock.pause();
             for scan in &a.scans {
@@ -1687,6 +1919,7 @@ mod tests {
                 pix_fmt: String::new(),
                 duration: None,
                 rotation: 0,
+                crop: Default::default(),
             }),
             audio_streams: 0,
             audio_tracks: Vec::<AudioTrackInfo>::new(),
@@ -1742,6 +1975,34 @@ mod tests {
             540_541 * 1_000_000,
             "rounding was exercised"
         );
+    }
+
+    #[test]
+    fn a_clock_event_never_comes_after_the_end_with_an_older_state() {
+        let s = super::samples::generate(super::samples::Sample::AvH264);
+        let dem = Demuxer::open(&s.path, None).unwrap();
+        let (p, events) = test_pipeline_events(&s.path, &dem);
+        p.gate.update(|g| g.playing = true);
+        // The end is being worked out while the control thread wants to send the clock.
+        let ending = p.lock_seek();
+        let sent = {
+            let p = p.clone();
+            thread::spawn(move || p.emit_clock())
+        };
+        thread::sleep(Duration::from_millis(100));
+        p.pause_clock();
+        p.hold_at_end();
+        let _ = p.events.send(Event::Ended);
+        drop(ending);
+        sent.join().unwrap();
+        let playing: Vec<bool> = events
+            .try_iter()
+            .filter_map(|e| match e {
+                Event::Clock { playing, .. } => Some(playing),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(playing, [false, false]);
     }
 
     #[test]

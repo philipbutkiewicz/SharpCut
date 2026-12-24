@@ -58,6 +58,8 @@ SOFTWARE.
 
 Linked as shared libraries (libavcodec, libavformat, libavutil, libswscale, libswresample) through `ffmpeg-next` and `ffmpeg-sys-next`; not in this repository. LGPL v2.1 or later, or GPL v2 or later with GPL components. SharpCut needs a GPL build (libx264 and libx265, also used by tests to generate samples), which is allowed for GPLv3. Packaged builds carry the licences in `licenses` (macOS: `Contents/Resources/licenses`) with `LIBRARY-SOURCES.txt` and `SOURCE.txt`.
 
+The Linux packages bundle FFmpeg 8.1.4 (GPL v3 or later, not nonfree) built by `packaging/linux/Dockerfile`, with Ubuntu's libraries; versions and sources are in their `LIBRARY-SOURCES.txt`. It compiles in the NVIDIA encode headers (nv-codec-headers, MIT).
+
 The macOS package built with `scripts/build-ffmpeg-macos.sh` is GPL v3 or later (not nonfree):
 
 | Library | Version | Licence |
@@ -77,6 +79,8 @@ The macOS package built with `scripts/build-ffmpeg-macos.sh` is GPL v3 or later 
 ## ONNX Runtime
 
 ONNX Runtime 1.31 (Microsoft, MIT), linked statically. `ort-sys` downloads pyke's prebuilt static library for the target at build time (`cdn.pyke.io`, SHA-256 pinned in the crate; `ORT_CACHE_DIR` chooses where it is kept). It contains its own third-party code, listed in ONNX Runtime's `ThirdPartyNotices.txt` (protobuf BSD-3-Clause, ONNX Apache-2.0, Abseil Apache-2.0, Eigen MPL-2.0, others permissive); the contents of the prebuilt library were not audited. The app carries them in its Licenses window (`crates/sharpcut-app/assets/licenses/onnxruntime.txt`, from the v1.31.0 tag; update it with `ort`).
+
+The Linux x86_64 build uses pyke's WebGPU variant, which comes with Dawn v20260916.214021 (BSD-3-Clause, with Abseil Apache-2.0, SPIRV-Headers and Vulkan-Headers MIT) as `libwebgpu_dawn.so`. The Linux packages ship it in `lib/`, with its licences in `dawn/` next to the others (`packaging/linux/dawn/`; update them with `ort`).
 
 On Windows the library links `DirectML.dll`, which is Microsoft proprietary. SharpCut relies on the copy that is part of Windows (System Library) and must not ship the redistributable one with a GPL build. CoreML is a macOS system framework.
 
@@ -108,16 +112,19 @@ From `cargo metadata`; for dual-licensed crates the GPLv3-compatible option is t
 
 | Crate | Version | Licence | Use |
 | --- | --- | --- | --- |
+| `ash` | 0.38.0 | MIT OR Apache-2.0 | normal, Linux |
 | `dirs` | 6.0.0 | MIT OR Apache-2.0 | normal |
 | `ffmpeg-next` | 9.1.0 | WTFPL | normal |
+| `libc` | 0.2 | MIT OR Apache-2.0 | normal, Linux |
 | `objc2` | 0.6.5 | MIT | normal, macOS |
 | `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | normal, macOS |
 | `objc2-metal` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | normal, macOS |
-| `pollster` | 1.0.3 | MIT OR Apache-2.0 | normal, macOS and Windows |
+| `pollster` | 1.0.3 | MIT OR Apache-2.0 | normal |
 | `rfd` | 0.18.0 | MIT | normal |
 | `slint` | 1.19.1 | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint Software 3.0 | normal |
 | `sys-locale` | 0.3 | MIT OR Apache-2.0 | normal |
 | `windows` | 0.62.2 | MIT OR Apache-2.0 | normal, Windows |
+| `zbus` | 5.19.0 | MIT | normal, Linux |
 | `slint-build` | 1.19.1 | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint Software 3.0 | build |
 
 ### sharpcut-engine
@@ -130,6 +137,9 @@ From `cargo metadata`; for dual-licensed crates the GPLv3-compatible option is t
 | `objc2-core-audio` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | normal, macOS |
 | `objc2-core-audio-types` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | normal, macOS |
 | `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | normal, macOS |
+| `mio` | 1.2.6 | MIT | normal, Linux |
+| `pollster` | 1.0.3 | MIT OR Apache-2.0 | normal, Linux |
+| `pulseaudio` | 0.3.2 | MIT | normal, Linux |
 | `ron` | 0.12.3 | MIT OR Apache-2.0 | normal |
 | `rtrb` | 0.4.1 | MIT OR Apache-2.0 | normal |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | normal |
@@ -218,7 +228,7 @@ So the licence is unverified. SharpCut does not redistribute them; the user opts
 
 ## Licenses window
 
-Help > Licenses shows `crates/sharpcut-app/assets/licenses/`, `LICENSE`, `NOTICE` and, in a package, its `licenses` folder. The FFmpeg library texts there are copies from the `scripts/build-ffmpeg-macos.sh` prefix: update them with that build.
+Help > Licenses shows `crates/sharpcut-app/assets/licenses/`, `LICENSE`, `NOTICE`, on Linux x86_64 `packaging/linux/dawn/licenses/`, and, in a package, its `licenses` folder. The FFmpeg library texts there are copies from the `scripts/build-ffmpeg-macos.sh` prefix: update them with that build.
 
 ## Compatibility
 

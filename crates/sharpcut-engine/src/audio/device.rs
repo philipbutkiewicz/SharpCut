@@ -3,6 +3,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(any(target_os = "macos", windows))]
+use super::Lost;
 use super::Renderer;
 use super::format::{Dither, HwFormat};
 
@@ -61,6 +63,13 @@ impl Source {
         }
     }
 
+    /// For a listener that must not wait for the device callback's lock.
+    #[cfg(any(target_os = "macos", windows))]
+    pub(super) fn lost_handle(&self) -> Arc<Lost> {
+        self.renderer.feed.lost.clone()
+    }
+
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub(crate) fn lost(&self) {
         self.renderer.feed.lost.fire();
     }

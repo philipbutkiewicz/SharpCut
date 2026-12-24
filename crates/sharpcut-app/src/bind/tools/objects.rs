@@ -78,6 +78,7 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
         }
     });
     let s = win.global::<ObjectsState>();
+    s.set_gpu(sharpcut_engine::ml::HAS_ACCELERATOR);
     on!(win, s, on_open, |win| open(&win));
     on!(win, s, on_close, |win| close(&win));
     on!(win, s, on_start, |win| start(&win));

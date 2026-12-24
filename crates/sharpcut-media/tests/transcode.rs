@@ -6,13 +6,13 @@ use std::time::Instant;
 
 use ffmpeg_next as ff;
 use sharpcut_media::export::Container;
-use sharpcut_media::export::streams::{SourceStream, probe_metadata, probe_streams};
+use sharpcut_media::export::streams::{Beside, SourceStream, probe_metadata, probe_streams};
 use sharpcut_media::export::{StreamType, chapters::Chapter};
 use sharpcut_media::transcode::*;
 use sharpcut_media::{MediaError, Rational, Timestamp};
 use sharpcut_testmedia::{
-    Cont, Facts, Kind, assert_clean, assert_frames, ffmpeg_bin, generate, inspect, x264_or_skip,
-    x265_or_skip,
+    Cont, Facts, Kind, alpha_clip, assert_clean, assert_frames, ffmpeg_bin, generate,
+    hevc_alpha_clip, inspect, spatial_clip, x264_or_skip, x265_or_skip,
 };
 
 fn target(encoder: &str) -> VideoTarget {
@@ -28,6 +28,7 @@ fn target(encoder: &str) -> VideoTarget {
         filters: Default::default(),
         auto_deinterlace: false,
         display: None,
+        stretch: false,
     }
 }
 
@@ -46,6 +47,7 @@ fn job(input: &Path, output: &Path, container: Container) -> TranscodeJob {
         threads: 4,
         tracks: None,
         extras: None,
+        planned: None,
     }
 }
 
@@ -879,5 +881,202 @@ fn a_clock_jumping_forward_is_refused() {
             "{:?}",
             got.err()
         );
+    }
+}
+
+/// libx265 refuses to open with more than 16 threads, ProRes and MJPEG with more than 64.
+#[test]
+fn many_processors_do_not_stop_a_software_encoder() {
+    if !x264_or_skip() || !x265_or_skip() {
+        return;
+    }
+    let d = Dir::new();
+    let src = d.file("src.mkv");
+    ffmpeg(
+        d.path(),
+        "-f lavfi -i testsrc2=size=320x180:rate=25 -t 1 -c:v libx264 src.mkv",
+    );
+    for threads in [22, 126, 254] {
+        for (encoder, container) in [
+            ("libx264", Container::Mp4),
+            ("libx265", Container::Mp4),
+            ("libsvtav1", Container::Mkv),
+            ("libvpx-vp9", Container::Mkv),
+            ("prores_ks", Container::Mov),
+            ("mjpeg", Container::Mkv),
+            ("mpeg4", Container::Mkv),
+            ("ffv1", Container::Mkv),
+        ] {
+            let out = d.file(&format!("{encoder}-{threads}"));
+            let mut job = job(&src, &out, container);
+            job.video = target(encoder);
+            job.threads = threads;
+            let done = transcode(&job, &|_| {}, &|| false);
+            assert!(done.is_ok(), "{encoder} with {threads}: {done:?}");
+        }
+    }
+}
+
+const GIF: &str = "-vf split[a][b];[a]palettegen[p];[b][p]paletteuse";
+
+#[test]
+fn what_a_stream_has_beside_its_picture_is_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = |name: &str, alpha: f32, args: &str| alpha_clip(&dir.path().join(name), alpha, args);
+    let of = |path: &Path| video(path).beside;
+    let alpha = |format: &str| Beside::Alpha(format.into());
+
+    let spatial = spatial_clip(dir.path());
+    assert_eq!(of(&spatial), Beside::Undecoded);
+    for name in ["s.mkv", "s.ts", "s.mp4"] {
+        let copy = dir.path().join(name);
+        ffmpeg_on(dir.path(), &spatial, &format!("-c copy {name}"));
+        assert_eq!(of(&copy), Beside::Undecoded, "{name}");
+    }
+    assert_eq!(of(&hevc_alpha_clip(dir.path())), Beside::Undecoded);
+    for (codec, name) in [("libvpx", "8.webm"), ("libvpx-vp9", "9.mkv")] {
+        let args = format!("-c:v {codec} -auto-alt-ref 0 -pix_fmt yuva420p");
+        assert_eq!(of(&clip(name, 0.5, &args)), Beside::Undecoded, "{name}");
+    }
+    let prores = "-c:v prores_ks -profile:v 4 -pix_fmt";
+    let deep = clip("a.mov", 0.5, &format!("{prores} yuva444p10le"));
+    assert!(matches!(of(&deep), Beside::Alpha(_)));
+    let raw = clip("r.mov", 0.5, "-c:v qtrle -pix_fmt argb");
+    assert_eq!(of(&raw), alpha("argb"));
+    assert_eq!(of(&clip("a.gif", 0.0, GIF)), alpha("bgra"));
+
+    for (name, args) in [
+        ("o.gif", GIF),
+        ("o.webm", "-c:v libvpx-vp9 -pix_fmt yuv420p"),
+        ("o.mov", &format!("{prores} yuv444p10le")),
+        ("pal.mov", "-c:v png -pix_fmt pal8"),
+        ("o.mp4", "-c:v mpeg4"),
+    ] {
+        assert_eq!(of(&clip(name, 1.0, args)), Beside::Nothing, "{name}");
+    }
+    if x265_or_skip() {
+        let plain = clip("o265.mp4", 1.0, "-c:v libx265 -pix_fmt yuv420p");
+        assert_eq!(of(&plain), Beside::Nothing);
+    }
+}
+
+/// The mean alpha of the first picture, 0 to 255.
+fn mean_alpha(path: &Path) -> u32 {
+    let out = Command::new(ffmpeg_bin())
+        .args(["-loglevel", "error", "-i"])
+        .arg(path)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+        .output()
+        .unwrap();
+    let alpha: Vec<u32> = out.stdout.chunks(4).map(|p| p[3].into()).collect();
+    alpha.iter().sum::<u32>() / alpha.len() as u32
+}
+
+/// `keeps_alpha` against what really comes out.
+#[test]
+fn alpha_is_kept_where_it_is_said_to_be() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = |name: &str, alpha: f32, args: &str| alpha_clip(&dir.path().join(name), alpha, args);
+    let sources = [
+        clip("a.mkv", 0.5, "-c:v ffv1 -pix_fmt yuva420p"),
+        clip(
+            "p.mov",
+            0.5,
+            "-c:v prores_ks -profile:v 4 -pix_fmt yuva444p10le",
+        ),
+        clip("q.mov", 0.5, "-c:v qtrle -pix_fmt argb"),
+        clip("n.mov", 0.5, "-c:v png -pix_fmt rgba"),
+        clip("g.gif", 0.0, GIF),
+    ];
+    let filters = |set: fn(&mut Filters)| {
+        let mut f = Filters::default();
+        set(&mut f);
+        f
+    };
+    let deinterlace = |method, combed_only| Deinterlace {
+        method,
+        combed_only,
+        ..Default::default()
+    };
+    let denoise = |method| Denoise {
+        method,
+        strength: Strength::Medium,
+    };
+    let sharpen = |method| Sharpen {
+        method,
+        strength: Strength::Medium,
+    };
+    let mut all = vec![
+        Filters::default(),
+        filters(|f| f.detelecine = Some(Detelecine::Pullup)),
+        filters(|f| f.detelecine = Some(Detelecine::FieldMatch)),
+        filters(|f| f.deblock = Some(Strength::Medium)),
+        filters(|f| f.chroma_smooth = Some(Strength::Medium)),
+        filters(|f| f.rotate = Rotate::Quarter),
+        filters(|f| f.rotate = Rotate::Half),
+        filters(|f| f.grayscale = true),
+        filters(|f| f.crop.left = 16),
+    ];
+    let with = |set: &dyn Fn(&mut Filters)| {
+        let mut f = Filters::default();
+        set(&mut f);
+        f
+    };
+    use DeinterlaceMethod::*;
+    for method in [Yadif, Bwdif, W3fdif, Estdif] {
+        all.push(with(&|f| f.deinterlace = Some(deinterlace(method, false))));
+        all.push(with(&|f| f.deinterlace = Some(deinterlace(method, true))));
+    }
+    for method in [DenoiseMethod::Hqdn3d, DenoiseMethod::Nlmeans] {
+        all.push(with(&|f| f.denoise = Some(denoise(method))));
+    }
+    for method in [SharpenMethod::Unsharp, SharpenMethod::Cas] {
+        all.push(with(&|f| f.sharpen = Some(sharpen(method))));
+    }
+    let mut wrong = Vec::new();
+    for source in &sources {
+        let Beside::Alpha(format) = video(source).beside else {
+            panic!("{source:?}");
+        };
+        for (encoder, container, rate) in [
+            ("ffv1", Container::Mkv, RateControl::Quality(70)),
+            ("gif", Container::Gif, RateControl::Quality(70)),
+            ("prores_ks", Container::Mov, RateControl::Profile(4)),
+        ] {
+            let tried = match encoder {
+                "ffv1" => &all[..],
+                _ => &all[..1],
+            };
+            // GIF knows only all or nothing, and may take half for either.
+            if encoder == "gif" && !source.ends_with("g.gif") {
+                continue;
+            }
+            for f in tried {
+                let output = dir.path().join(format!("out.{}", container.ext()));
+                let mut j = job(source, &output, container);
+                j.audio = AudioTarget::Drop;
+                j.video = VideoTarget {
+                    filters: f.clone(),
+                    rate,
+                    ..target(encoder)
+                };
+                run(&j);
+                let kept = mean_alpha(&output) < 250;
+                if kept != keeps_alpha(&j.video, &format) {
+                    wrong.push(format!("{encoder} {kept} {source:?} {f:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    // Not even an encoder with alpha gets what is not decoded.
+    let vp9 = "-c:v libvpx-vp9 -auto-alt-ref 0 -pix_fmt yuva420p";
+    for source in [hevc_alpha_clip(dir.path()), clip("v.webm", 0.5, vp9)] {
+        let output = dir.path().join("undecoded.mkv");
+        let mut j = job(&source, &output, Container::Mkv);
+        j.video = target("ffv1");
+        run(&j);
+        assert_eq!(mean_alpha(&output), 255, "{source:?}");
     }
 }

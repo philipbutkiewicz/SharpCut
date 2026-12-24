@@ -1,6 +1,6 @@
 //! The private Python environment: what it takes, and how it gets there.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -144,7 +144,7 @@ pub struct Part {
 
 const MB: u64 = 1_000_000;
 
-/// Sizes are measured on macOS; the others are estimates from the wheel sizes.
+/// Sizes are measured on macOS and Linux; Windows has estimates from the wheel sizes.
 pub fn plan(platform: Platform, torch: Torch, weights: bool) -> Vec<Part> {
     let part = |name, download, disk, licence| Part {
         name,
@@ -153,13 +153,20 @@ pub fn plan(platform: Platform, torch: Torch, weights: bool) -> Vec<Part> {
         licence,
     };
     let (torch_download, torch_disk) = match (platform, torch) {
+        (Platform::LinuxX64, Torch::Cuda) => (3000, 5460),
+        (Platform::LinuxX64, _) => (211, 827),
         (_, Torch::Cuda) => (2150, 4800),
         (Platform::MacArm64, _) => (139, 580),
         _ => (130, 640),
     };
+    let (uv, python, others) = if platform == Platform::LinuxX64 {
+        ((18, 41), (31, 108), (108, 365))
+    } else {
+        ((17, 30), (25, 75), (75, 280))
+    };
     let mut parts = vec![
-        part("uv 0.13.17", 17, 30, "MIT OR Apache-2.0"),
-        part("CPython 3.12", 25, 75, "PSF-2.0"),
+        part("uv 0.13.17", uv.0, uv.1, "MIT OR Apache-2.0"),
+        part("CPython 3.12", python.0, python.1, "PSF-2.0"),
         part(
             "PyTorch 2.15, torchvision",
             torch_download,
@@ -168,8 +175,8 @@ pub fn plan(platform: Platform, torch: Torch, weights: bool) -> Vec<Part> {
         ),
         part(
             "OpenCV, NumPy, ONNX, pycocotools…",
-            75,
-            280,
+            others.0,
+            others.1,
             "Apache-2.0, BSD, MIT, MPL-2.0",
         ),
         part("YOLOX 0.3.0", 3, 5, "Apache-2.0"),
@@ -205,6 +212,10 @@ pub fn steps(weights: bool) -> Vec<Step> {
 #[derive(Debug)]
 pub enum SetupError {
     Cancelled,
+    /// Another copy of the app sets up or removes the environment.
+    Busy,
+    /// Another copy of the app trains with it.
+    Training,
     Unsupported,
     /// Another failure of the transfer, with its text.
     Download(String),
@@ -224,6 +235,31 @@ impl From<io::Error> for SetupError {
     }
 }
 
+/// Held while the environment is set up, removed or trained with. Empty where
+/// no lock could be had.
+#[derive(Debug)]
+pub struct SetupLock(Option<File>);
+
+impl Drop for SetupLock {
+    fn drop(&mut self) {
+        // Not left to the close: a child being started still shares the file.
+        if let Some(file) = &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
+/// Whether the lock was refused because another holds it. SMB mounts on Linux
+/// say `PermissionDenied`; elsewhere that is a refusal to lock at all.
+fn held(error: &TryLockError) -> bool {
+    match error {
+        TryLockError::WouldBlock => true,
+        TryLockError::Error(e) => {
+            cfg!(target_os = "linux") && e.kind() == io::ErrorKind::PermissionDenied
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Env {
     root: PathBuf,
@@ -236,6 +272,56 @@ impl Env {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// For setup and removal. The system releases it if the app dies. The file
+    /// is beside the folder and stays: one removed with the folder could be
+    /// locked twice. Only a lock held elsewhere refuses: on a full disk or a
+    /// share without locks, setup and uninstall must still work.
+    pub fn lock(&self) -> Result<SetupLock, SetupError> {
+        let Ok(file) = self.lock_file() else {
+            return Ok(SetupLock(None));
+        };
+        match file.try_lock() {
+            Ok(()) => Ok(SetupLock(Some(file))),
+            // A shared lock still to be had: only training runs are in the way.
+            Err(e) if held(&e) => match file.try_lock_shared() {
+                Ok(()) => {
+                    let _ = file.unlock();
+                    Err(SetupError::Training)
+                }
+                Err(_) => Err(SetupError::Busy),
+            },
+            Err(_) => Ok(SetupLock(None)),
+        }
+    }
+
+    /// For a training run: any number at once, but not beside [`Env::lock`].
+    pub fn lock_shared(&self) -> Result<SetupLock, SetupError> {
+        let Ok(file) = self.lock_file() else {
+            return Ok(SetupLock(None));
+        };
+        match file.try_lock_shared() {
+            Ok(()) => Ok(SetupLock(Some(file))),
+            Err(e) if held(&e) => Err(SetupError::Busy),
+            Err(_) => Ok(SetupLock(None)),
+        }
+    }
+
+    fn lock_file(&self) -> io::Result<File> {
+        let mut path = self.root.clone().into_os_string();
+        path.push(".lock");
+        let path = PathBuf::from(path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        // Read too: a shared lock needs it where the system emulates flock.
+        File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
     }
 
     pub fn python(&self) -> PathBuf {
@@ -413,9 +499,42 @@ fn gone(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
+/// uv and tar do not watch stdin: a shell does it for them, so that they end with
+/// the app. The shell leads the process group that `kill 0` ends.
+#[cfg(unix)]
+fn ending_with_app(cmd: Command) -> Command {
+    const WATCH: &str = r#"
+exec 3<&0
+"$@" 3<&- &
+tool=$!
+{ read -r _ <&3; kill -KILL 0; } >/dev/null 2>&1 &
+watch=$!
+wait "$tool"
+status=$?
+exec 2>/dev/null
+kill "$watch"
+exit "$status""#;
+    let mut sh = Command::new("/bin/sh");
+    sh.args(["-c", WATCH, "sh"])
+        .arg(cmd.get_program())
+        .args(cmd.get_args());
+    for (name, value) in cmd.get_envs() {
+        match value {
+            Some(value) => sh.env(name, value),
+            None => sh.env_remove(name),
+        };
+    }
+    sh
+}
+
+#[cfg(not(unix))]
+fn ending_with_app(cmd: Command) -> Command {
+    cmd
+}
+
 fn tool(cmd: Command, cancel: &AtomicBool, log: &mut dyn FnMut(&str)) -> Result<(), SetupError> {
     let mut last = String::new();
-    let ok = process::run(cmd, cancel, &mut |line| {
+    let ok = process::run(ending_with_app(cmd), cancel, &mut |line| {
         log(line);
         if !line.trim().is_empty() {
             last = line.trim().to_owned();
@@ -444,4 +563,22 @@ fn extract(
     let mut cmd = Command::new(tar);
     cmd.arg("-xf").arg(archive).arg("-C").arg(to);
     tool(cmd, cancel, log)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Linux SMB mount answers a held lock this way; elsewhere it is a refusal.
+    #[test]
+    fn a_refused_permission_counts_as_held() {
+        let error = |kind: io::ErrorKind| TryLockError::Error(kind.into());
+        assert!(held(&TryLockError::WouldBlock));
+        assert_eq!(
+            held(&error(io::ErrorKind::PermissionDenied)),
+            cfg!(target_os = "linux")
+        );
+        assert!(!held(&error(io::ErrorKind::Unsupported)));
+        assert!(!held(&error(io::ErrorKind::StorageFull)));
+    }
 }

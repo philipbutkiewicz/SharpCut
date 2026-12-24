@@ -10,10 +10,11 @@ use std::time::{Duration, Instant};
 
 use samples::{Sample, generate};
 use sharpcut_engine::audio::AudioBackend;
+use sharpcut_engine::messages::MessageKey;
 use sharpcut_engine::player::{ClipSpan, Command, Event, OpenKind, Player, PlayerSettings};
 use sharpcut_engine::{ClipId, ClipInfo, Editor, FrameIndex, PlaybackClock};
 use sharpcut_media::{Rational, Timestamp};
-use support::{EventLog, Presented, RecordingSink, SharedNull, millis, ms};
+use support::{EventLog, Presented, RecordingSink, SharedNull, millis, ms, wait_until};
 
 const WAIT: Duration = Duration::from_secs(10);
 const A_US: i64 = 6_000_000;
@@ -330,11 +331,12 @@ fn audio_crosses_the_boundary_without_silence_and_changes_pitch() {
     let b = generate(Sample::AvSecond);
     let r = rig();
     r.open(paths(&[&a, &b]), software());
+    let n = r.sink.len();
     r.player.send(Command::Seek {
         target: ms(4000),
         scrub: false,
     });
-    sleep(Duration::from_millis(200));
+    r.next_frame(n);
     r.player.send(Command::Play);
     r.wait_clock(7_500);
     sleep(Duration::from_millis(300));
@@ -840,11 +842,12 @@ fn a_first_clip_with_two_audio_tracks_plays_into_the_next() {
     let spans = r.open(paths(&[&a, &b]), software());
     assert_eq!(spans[0].info.audio_tracks.len(), 2);
     let boundary = us(spans[1].offset);
+    let n = r.sink.len();
     r.player.send(Command::Seek {
         target: Timestamp::new(boundary - 1_500_000, Rational::new(1, 1_000_000)),
         scrub: false,
     });
-    sleep(Duration::from_millis(200));
+    r.next_frame(n);
     r.player.send(Command::Play);
     r.wait_clock((boundary / 1000) + 600);
     let frames = r.sink.frames();
@@ -861,11 +864,12 @@ fn a_video_only_second_clip_keeps_the_clock_running_when_the_audio_ends() {
     let b = generate(Sample::VideoOnly);
     let r = rig();
     r.open(paths(&[&a, &b]), software());
+    let n = r.sink.len();
     r.player.send(Command::Seek {
         target: ms(4500),
         scrub: false,
     });
-    sleep(Duration::from_millis(200));
+    r.next_frame(n);
     let probe = ClockProbe::start(r.clock.clone());
     r.player.send(Command::Play);
     r.wait_clock(7_500);
@@ -887,11 +891,12 @@ fn a_video_only_first_clip_hands_over_to_audio_in_the_second() {
     let r = rig();
     let spans = r.open(paths(&[&a, &b]), software());
     let boundary = us(spans[1].offset);
+    let n = r.sink.len();
     r.player.send(Command::Seek {
         target: Timestamp::new(boundary - 1_500_000, Rational::new(1, 1_000_000)),
         scrub: false,
     });
-    sleep(Duration::from_millis(200));
+    r.next_frame(n);
     let probe = ClockProbe::start(r.clock.clone());
     r.player.send(Command::Play);
     r.wait_clock((boundary / 1000) + 1_500);
@@ -917,6 +922,8 @@ fn a_video_only_first_clip_hands_over_to_audio_in_the_second() {
 
 #[test]
 fn hardware_decode_settings_play_across_the_boundary() {
+    #[cfg(target_os = "linux")]
+    samples::register_renderer(true);
     let a = generate(Sample::AvH264);
     let b = generate(Sample::AvSecond);
     let r = rig();
@@ -938,6 +945,46 @@ fn hardware_decode_settings_play_across_the_boundary() {
         }
     }
     assert!(frames.iter().any(|f| us(f.pts) >= A_US + 500_000));
+    assert!(r.log.errors().is_empty(), "{:?}", r.log.errors());
+}
+
+/// H.264 this wide is refused by most GPUs, some of them only once decoding begins.
+#[test]
+fn playback_runs_into_a_clip_the_gpu_refuses() {
+    #[cfg(target_os = "linux")]
+    samples::register_renderer(true);
+    let a = generate(Sample::AvH264);
+    let dir = tempfile::tempdir().unwrap();
+    let wide = dir.path().join("wide.mp4");
+    let status = std::process::Command::new(samples::ffmpeg())
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi"])
+        .args(["-i", "testsrc2=size=8320x240:rate=25:duration=3"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast"])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&wide)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let r = rig();
+    r.open(vec![a.path.clone(), wide], PlayerSettings::default());
+    r.player.send(Command::Seek {
+        target: ms(5000),
+        scrub: false,
+    });
+    r.next_frame(r.sink.len());
+    let n = r.sink.len();
+    r.player.send(Command::Play);
+    r.wait_clock(8_000);
+    let frames = r.sink.frames();
+    let times: Vec<i64> = frames[n..].iter().map(|f| us(f.pts)).collect();
+    // Going to software may show the frame on screen once more.
+    let again = times.windows(2).filter(|w| w[1] <= w[0]).count();
+    assert!(again <= 1, "{times:?}");
+    assert!(*times.last().unwrap() >= A_US + 1_500_000, "{times:?}");
+    let notices = r
+        .log
+        .count(|e| matches!(e, Event::Notice(MessageKey::PlayerHwFallback)));
+    assert!(notices <= 1, "{notices} notices");
     assert!(r.log.errors().is_empty(), "{:?}", r.log.errors());
 }
 
@@ -1059,10 +1106,22 @@ fn double_speed_plays_across_the_boundary_at_the_corrected_pitch() {
         .find(|f| us(f.pts) >= A_US)
         .expect("a frame of the second clip");
     let wall = first_b.at.duration_since(started).as_secs_f64();
-    assert!(
-        (2.6..3.5).contains(&wall),
-        "boundary after {wall} s of wall time"
-    );
+    assert!(wall > 2.6, "boundary after {wall} s of wall time");
+    // The pace of most seconds: a busy computer shows single frames late.
+    let a = frames[n..].iter().filter(|f| us(f.pts) < A_US);
+    let a: Vec<&Presented> = a.collect();
+    let mut pace: Vec<f64> = (a.iter().enumerate())
+        .filter_map(|(i, from)| {
+            let to = a[i..]
+                .iter()
+                .find(|f| us(f.pts) >= us(from.pts) + 1_000_000)?;
+            let media = (us(to.pts) - us(from.pts)) as f64 / 1e6;
+            Some(media / to.at.duration_since(from.at).as_secs_f64())
+        })
+        .collect();
+    pace.sort_by(f64::total_cmp);
+    let usual = pace[pace.len() / 2];
+    assert!((1.7..2.3).contains(&usual), "at {usual} times the speed");
     for w in frames[n..].windows(2) {
         assert!(w[1].pts > w[0].pts);
     }
@@ -1082,11 +1141,12 @@ fn the_audio_track_applies_to_the_first_clip_and_the_second_keeps_its_default() 
     assert_eq!(spans[0].info.audio_tracks.len(), 2);
     let boundary = us(spans[1].offset);
     r.player.send(Command::SetAudioTrack(1));
+    let n = r.sink.len();
     r.player.send(Command::Seek {
         target: Timestamp::new(boundary - 2_000_000, Rational::new(1, 1_000_000)),
         scrub: false,
     });
-    sleep(Duration::from_millis(200));
+    r.next_frame(n);
     r.player.send(Command::Play);
     r.wait_clock(boundary / 1000 + 1_400);
     r.player.send(Command::Pause);
@@ -1160,18 +1220,27 @@ fn audio_returns_when_a_playlist_change_ends_a_scrub() {
     r.open(paths(&[&a, &b]), software());
     r.player.send(Command::Play);
     for at in [8_000, 1_000] {
+        let n = r.sink.len();
         r.player.send(Command::Seek {
             target: ms(at),
             scrub: true,
         });
-        sleep(Duration::from_millis(200));
+        assert!(
+            wait_until(WAIT, || {
+                // Scrubbing shows the keyframe before the place asked for.
+                let near = |f: &Presented| (us(f.pts) - at * 1000).abs() <= 1_000_000;
+                r.sink.frames()[n..].iter().any(near) && r.audio.mute_calls().last() == Some(&true)
+            }),
+            "no muted scrub at {at}"
+        );
     }
-    assert_eq!(r.audio.mute_calls().last(), Some(&true));
     r.player.send(Command::SetPlaylist {
         clips: paths(&[&a]),
     });
-    sleep(Duration::from_millis(200));
-    assert_eq!(r.audio.mute_calls().last(), Some(&false));
+    assert!(
+        wait_until(WAIT, || r.audio.mute_calls().last() == Some(&false)),
+        "device still muted after the playlist change"
+    );
 }
 
 #[test]
@@ -1189,12 +1258,13 @@ fn audio_appended_to_a_silent_playlist_is_heard() {
         scrub: false,
     });
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(800));
     assert!(
-        r.audio
-            .log()
-            .iter()
-            .any(|e| e.samples.iter().any(|s| s.abs() > 0.05)),
+        wait_until(WAIT, || {
+            r.audio
+                .log()
+                .iter()
+                .any(|e| e.samples.iter().any(|s| s.abs() > 0.05))
+        }),
         "{:?}",
         r.log.errors()
     );

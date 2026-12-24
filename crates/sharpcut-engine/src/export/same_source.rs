@@ -63,7 +63,7 @@ pub fn container_of_source(path: &Path, probed_format: &str) -> Option<Container
 }
 
 /// What to try after `wanted`, nearest first; MKV takes nearly everything.
-fn fallbacks(wanted: Container) -> &'static [Container] {
+pub(crate) fn fallbacks(wanted: Container) -> &'static [Container] {
     use Container::*;
     match wanted {
         Mp4 => &[Mov, Mkv],
@@ -107,13 +107,19 @@ pub fn resolve_inputs(inputs: &[InputInfo]) -> Resolved {
     let wanted = inputs
         .first()
         .and_then(|i| container_of_source(&i.path, &i.media.container));
+    let params: Vec<&StreamParams> = inputs.iter().map(|i| &i.params).collect();
+    resolve_params(wanted, &params)
+}
+
+/// As [`resolve_inputs`], from the source's own container and the streams alone.
+pub(crate) fn resolve_params(wanted: Option<Container>, params: &[&StreamParams]) -> Resolved {
     let fits = |p: &StreamParams, c| {
         let all = |u: &[Container]| !u.contains(&c);
         p.video.as_ref().is_none_or(|v| all(&v.unsupported_in))
             && p.audio.iter().all(|a| all(&a.unsupported_in))
             && p.other.iter().all(|o| all(&o.unsupported_in))
     };
-    resolve_with(wanted, |c| inputs.iter().all(|i| fits(&i.params, c)))
+    resolve_with(wanted, |c| params.iter().all(|p| fits(p, c)))
 }
 
 fn resolve_with(wanted: Option<Container>, fits: impl Fn(Container) -> bool) -> Resolved {

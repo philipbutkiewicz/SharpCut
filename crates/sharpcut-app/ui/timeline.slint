@@ -6,13 +6,15 @@ import { MarkersState } from "detect.slint";
 
 export component Timeline inherits Rectangle {
     callback restore-focus();
+    // A low window: the lanes give way, so that the panels above keep their header and footer.
+    in property <bool> short;
     property <length> film-h: AppState.media-open && AppState.thumbnails-on ? 40px : 0px;
-    property <length> wave-h: AppState.media-open && AppState.waveform-on ? 30px : 0px;
+    property <length> wave-h: AppState.media-open && AppState.waveform-on ? (root.short ? 20px : 30px) : 0px;
     property <length> marks-h: AppState.media-open ? MarkersState.lanes * 14px : 0px;
     property <length> extra: root.film-h + root.wave-h + root.marks-h;
     property <bool> collapsed: AppState.timeline-collapsed;
-    preferred-height: root.collapsed ? 0px : 142px + root.extra;
-    min-height: root.collapsed ? 0px : 134px + root.extra;
+    preferred-height: root.collapsed ? 0px : root.short ? max(108px + root.extra, 134px + root.film-h + root.wave-h) : 142px + root.extra;
+    min-height: root.collapsed ? 0px : (root.short ? 108px : 134px) + root.extra;
     max-height: root.collapsed ? 0px : 142px + root.extra;
     visible: !root.collapsed;
     background: Theme.bg-1;
@@ -32,7 +34,7 @@ export component Timeline inherits Rectangle {
     property <length> strip-y: 16px;
     property <length> ticks-y: 36px;
     property <length> lane-y: 44px;
-    property <length> lane-h: max(66px, min(74px, root.height - root.lane-y - root.extra - 24px));
+    property <length> lane-h: max(root.short ? 40px : 66px, min(74px, root.height - root.lane-y - root.extra - 24px));
     property <length> film-y: root.lane-y + root.lane-h;
     property <length> wave-y: root.film-y + root.film-h;
     property <length> marks-y: root.wave-y + root.wave-h;

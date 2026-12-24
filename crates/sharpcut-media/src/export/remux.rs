@@ -2,13 +2,16 @@
 
 use std::path::Path;
 
+use ff::packet::Ref as _;
 use ffmpeg_next as ff;
 
 use super::chapters::Chapter;
 use super::containers::{Compat, check_stream};
+use super::editlist::trim_edit_list;
 use super::mux::{Muxer, OutputStreamSpec};
+use super::reshape::{self, Reshape, set_extradata};
 use super::streams::{SourceStream, probe_metadata, probe_streams};
-use super::{CancelCheck, Container, StreamType};
+use super::{CancelCheck, Container, Copied, StreamType};
 use crate::error::MediaError;
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
 use crate::probe::{Input, open, rational, read_packet};
@@ -27,7 +30,20 @@ pub fn remux(
     drop: &[usize],
     progress: &dyn Fn(f32),
     cancel: CancelCheck,
-) -> Result<(), MediaError> {
+) -> Result<Copied, MediaError> {
+    remux_reshaped(src, out, container, drop, None, progress, cancel)
+}
+
+/// As [`remux`], with the video stream of this index turned or cropped.
+pub fn remux_reshaped(
+    src: &Path,
+    out: &Path,
+    container: Container,
+    drop: &[usize],
+    change: Option<(usize, Reshape)>,
+    progress: &dyn Fn(f32),
+    cancel: CancelCheck,
+) -> Result<Copied, MediaError> {
     if cancel() {
         return Err(MediaError::Cancelled);
     }
@@ -38,7 +54,7 @@ pub fn remux(
     if streams.is_empty()
         || streams.iter().any(|s| {
             check_stream(container, s.kind, &s.params) != Compat::Ok
-                || (container == Container::MpegTs && loses_picture_shape(&ctx, s))
+                || loses_picture_shape(&ctx, s, container)
         })
     {
         return Err(MediaError::Unsupported);
@@ -50,11 +66,26 @@ pub fn remux(
             copied[s.index] = Some(s.kind);
         }
     }
+    let mut edit = None;
+    if let Some((index, change)) = change {
+        let video = streams
+            .iter_mut()
+            .find(|s| s.index == index && s.kind == StreamType::Video)
+            .ok_or(MediaError::NoVideo)?;
+        edit = reshape::apply(video, change, container)?.map(|e| (index, e));
+    }
     let metadata = probe_metadata(src)?;
     let specs: Vec<OutputStreamSpec> = streams
         .into_iter()
         .map(|s| spec(s, container))
         .collect::<Result<_, _>>()?;
+
+    let mut ends: Vec<ShownEnd> = specs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| container.supports_edit_list() && s.kind == StreamType::Video)
+        .map(|(n, s)| ShownEnd::new(s.source_index, n as u32 + 1))
+        .collect();
 
     // SAFETY: the context is open; only fields are read.
     let (start, discontinuous) = unsafe {
@@ -105,6 +136,12 @@ pub fn remux(
         let mut p = std::mem::replace(&mut packet, ff::Packet::empty());
         let tb = tbs[i];
         clock.rebase(&mut p, i, kind, tb);
+        if let Some(end) = ends.iter_mut().find(|e| e.stream == i) {
+            end.add(&p);
+        }
+        if let Some((_, edit)) = edit.as_mut().filter(|e| e.0 == i) {
+            p = reshape::packet(edit, p)?;
+        }
         muxer.write(i, p, tb)?;
         if size > 0 {
             let done = (io_position(&ctx) as f64 / size as f64).min(0.999) as f32;
@@ -118,8 +155,15 @@ pub fn remux(
         return Err(MediaError::Io);
     }
     muxer.finish()?;
+    for end in &ends {
+        if let Some(length) = end.length() {
+            trim_edit_list(out, end.track, Timestamp::new(length, tbs[end.stream]))?;
+        }
+    }
     progress(1.0);
-    Ok(())
+    Ok(Copied {
+        source_short: ctx.short(None),
+    })
 }
 
 fn spec(mut s: SourceStream, container: Container) -> Result<OutputStreamSpec, MediaError> {
@@ -127,20 +171,10 @@ fn spec(mut s: SourceStream, container: Container) -> Result<OutputStreamSpec, M
     // attachment keeps its own file name.
     let named = s.metadata.iter().any(|(k, _)| k == "filename");
     if let (true, Container::Mkv, Some(data)) = (named, container, &s.attached_pic) {
-        // SAFETY: `params` is an owned clone, so replacing its extradata is safe;
-        // libav frees what av_mallocz returned.
+        // SAFETY: `params` is an owned clone, so replacing its extradata is safe.
         unsafe {
             let p = s.params.as_mut_ptr();
-            let buf =
-                ff::ffi::av_mallocz(data.len() + ff::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize)
-                    as *mut u8;
-            if buf.is_null() {
-                return Err(MediaError::Mux);
-            }
-            std::ptr::copy_nonoverlapping(data.as_ptr(), buf, data.len());
-            ff::ffi::av_free((*p).extradata.cast());
-            (*p).extradata = buf;
-            (*p).extradata_size = data.len() as i32;
+            set_extradata(p, data)?;
             (*p).codec_type = ff::ffi::AVMediaType::AVMEDIA_TYPE_ATTACHMENT;
         }
         s.kind = StreamType::Attachment;
@@ -171,10 +205,15 @@ fn is_chapter_track(ctx: &Input, s: &SourceStream) -> bool {
         })
 }
 
-/// TS has no rotation, and its pixel aspect is only the one in the video bitstream.
-fn loses_picture_shape(ctx: &Input, s: &SourceStream) -> bool {
-    const UPRIGHT: [i32; 4] = [1 << 16, 0, 0, 1 << 16];
+fn loses_picture_shape(ctx: &Input, s: &SourceStream, container: Container) -> bool {
     if s.kind != StreamType::Video {
+        return false;
+    }
+    if container.loses_rotation() && s.display.is_turned() {
+        return true;
+    }
+    // TS keeps only the pixel aspect in the video bitstream.
+    if container != Container::MpegTs {
         return false;
     }
     let coded = ctx.stream(s.index).map_or((1, 1), |st| {
@@ -187,8 +226,10 @@ fn loses_picture_shape(ctx: &Input, s: &SourceStream) -> bool {
         }
     });
     let (num, den) = s.display.sar;
-    s.display.rotation != UPRIGHT
-        || i64::from(num) * i64::from(coded.1) != i64::from(den) * i64::from(coded.0)
+    let shown = i64::from(num) * i64::from(coded.1);
+    let kept = i64::from(den) * i64::from(coded.0);
+    // Matroska's display size is in whole pixels, which rounds the aspect.
+    (shown - kept).abs().saturating_mul(100) > kept
 }
 
 /// Chapters on the output's timeline, which starts at `start` microseconds.
@@ -205,6 +246,49 @@ fn chapters(ctx: &Input, start: i64) -> Vec<Chapter> {
             }
         })
         .collect()
+}
+
+/// Where a video track stops being shown. An edit list can hide pictures at its end, which others
+/// need for decoding; the muxer runs its own edit to the last packet and would show them.
+struct ShownEnd {
+    stream: usize,
+    /// `tkhd` id in the output.
+    track: u32,
+    /// Of all packets, hidden ones too: the muxer starts its edit there.
+    first: Option<i64>,
+    /// Of the ones shown.
+    last: Option<i64>,
+    hidden: Vec<i64>,
+}
+
+impl ShownEnd {
+    fn new(stream: usize, track: u32) -> ShownEnd {
+        ShownEnd {
+            stream,
+            track,
+            first: None,
+            last: None,
+            hidden: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, p: &ff::Packet) {
+        let Some(t) = p.pts() else { return };
+        self.first = Some(self.first.map_or(t, |f| f.min(t)));
+        // SAFETY: the packet is valid; only a field is read.
+        if unsafe { (*p.as_ptr()).flags } & ff::ffi::AV_PKT_FLAG_DISCARD != 0 {
+            self.hidden.push(t);
+        } else {
+            self.last = self.last.max(Some(t));
+        }
+    }
+
+    /// From the start of the edit to the first picture hidden after the last. `None` if none is.
+    fn length(&self) -> Option<i64> {
+        let (first, last) = (self.first?, self.last?);
+        let end = self.hidden.iter().copied().filter(|&t| t > last).min()?;
+        Some(end - first.max(0))
+    }
 }
 
 /// Moves packets so the file starts at zero, with one shift for all streams.

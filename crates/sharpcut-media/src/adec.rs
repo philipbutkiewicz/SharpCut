@@ -38,6 +38,7 @@ pub struct AudioDecoder {
     tail_flushed: bool,
     /// Consecutive `InvalidData` results.
     errors: u32,
+    unplayable_channels: Option<u16>,
 }
 
 fn layout_for(channels: u16) -> ff::ChannelLayout {
@@ -57,8 +58,16 @@ impl AudioDecoder {
         {
             return Err(MediaError::Decode);
         }
-        let ctx =
+        let mut ctx =
             ff::codec::context::Context::from_parameters(params).map_err(|_| MediaError::Decode)?;
+        // Without it the decoder drops the encoder delay but leaves the time where it was.
+        // SAFETY: the context is valid and not open.
+        unsafe {
+            (*ctx.as_mut_ptr()).pkt_timebase = ff::ffi::AVRational {
+                num: time_base.num,
+                den: time_base.den,
+            };
+        }
         let decoder = ctx.decoder().audio().map_err(|_| MediaError::Decode)?;
         Ok(AudioDecoder {
             decoder,
@@ -71,6 +80,7 @@ impl AudioDecoder {
             draining: false,
             tail_flushed: false,
             errors: 0,
+            unplayable_channels: None,
         })
     }
 
@@ -97,7 +107,7 @@ impl AudioDecoder {
             match self.decoder.receive_frame(&mut frame) {
                 Ok(()) => {
                     self.errors = 0;
-                    if let Some(c) = self.convert(&frame)? {
+                    if let Some(c) = self.convert(&mut frame)? {
                         return Ok(Some(c));
                     }
                 }
@@ -116,6 +126,11 @@ impl AudioDecoder {
         } else {
             Err(MediaError::Decode)
         }
+    }
+
+    /// Set once a frame could not be converted because of how many channels it has.
+    pub fn unplayable_channels(&self) -> Option<u16> {
+        self.unplayable_channels
     }
 
     pub fn flush(&mut self) {
@@ -172,7 +187,7 @@ impl AudioDecoder {
         Ok(self.flush_resampler())
     }
 
-    fn convert(&mut self, frame: &ff::frame::Audio) -> Result<Option<AudioChunk>, MediaError> {
+    fn convert(&mut self, frame: &mut ff::frame::Audio) -> Result<Option<AudioChunk>, MediaError> {
         let layout = if frame.channel_layout().channels() as u16 == frame.channels()
             && !frame.channel_layout().is_empty()
         {
@@ -180,6 +195,8 @@ impl AudioDecoder {
         } else {
             layout_for(frame.channels())
         };
+        // swresample rejects a frame whose layout differs from the one it was set up with.
+        frame.set_channel_layout(layout);
         let key: SourceKey = (frame.format(), layout, frame.rate());
         if self.base.is_none() {
             self.base = Some(frame.pts().unwrap_or(0));
@@ -196,7 +213,13 @@ impl AudioDecoder {
                 layout_for(self.output.channels),
                 self.output.sample_rate,
             )
-            .map_err(|_| MediaError::Decode)?;
+            .map_err(|_| {
+                // A count without a usual layout cannot be mixed to another one.
+                if layout.0.order == ff::ffi::AVChannelOrder::AV_CHANNEL_ORDER_UNSPEC {
+                    self.unplayable_channels = Some(frame.channels());
+                }
+                MediaError::Decode
+            })?;
             self.resampler = Some((key, ctx));
         }
         let (_, ctx) = self.resampler.as_mut().expect("resampler was just set");
@@ -295,8 +318,8 @@ mod tests {
         };
         let mut dec = AudioDecoder::new(params, Rational::new(1, 48_000), output).unwrap();
         let mut total = 0;
-        for f in [frame(44_100, 4410, 0), frame(22_050, 2205, 4800)] {
-            if let Some(c) = dec.convert(&f).unwrap() {
+        for mut f in [frame(44_100, 4410, 0), frame(22_050, 2205, 4800)] {
+            if let Some(c) = dec.convert(&mut f).unwrap() {
                 total += c.samples.len();
             }
         }

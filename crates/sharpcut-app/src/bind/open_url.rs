@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::time::Duration;
 
 use sharpcut_engine::MessageKey;
@@ -16,9 +17,16 @@ const POLL: Duration = Duration::from_millis(250);
 thread_local! {
     static SHOW: Timer = Timer::default();
     static WATCH: Timer = Timer::default();
+    /// The dialog was opened by a server, with an open waiting for the answer.
+    static ASKED: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn server_prompt_open(win: &MainWindow) -> bool {
+    ASKED.get() && state(win).get_url_dialog_open()
 }
 
 fn show(win: &MainWindow, url: &str, login: bool, failed: bool) {
+    ASKED.set(false);
     let s = state(win);
     s.set_url_text(url.into());
     s.set_url_user("".into());
@@ -50,13 +58,20 @@ fn submit(win: &MainWindow, app: &AppHandle, add: bool) {
         .filter(|u| !u.is_empty())
         .map(|u| Credentials::new(u.into(), s.get_url_password().into()));
     let download = s.get_url_download_first();
+    let answers = server_prompt_open(win);
     close(win);
-    app.send(UiCommand::OpenUrl {
+    let cmd = UiCommand::OpenUrl {
         url,
         credentials: typed.or(inline),
         add,
         download,
-    });
+    };
+    if answers {
+        super::settings::prompt_answered();
+        app.send_answer(cmd);
+    } else {
+        app.send(cmd);
+    }
 }
 
 pub fn bind_open_url(win: &MainWindow, app: &AppHandle) {
@@ -82,6 +97,7 @@ pub fn bind_open_url(win: &MainWindow, app: &AppHandle) {
         a.send(UiCommand::CancelOpenUrl);
         if let Some(win) = weak.upgrade() {
             close(&win);
+            super::settings::resume_held(&win);
         }
     });
     let weak = win.as_weak();
@@ -93,7 +109,8 @@ pub fn bind_open_url(win: &MainWindow, app: &AppHandle) {
             s.set_buffering(now.is_some());
             s.set_buffering_percent(now.and_then(|b| b.percent).map_or(-1, i32::from));
             if let Some(error) = remote::take_error() {
-                super::status::toast(&win, message_text(&MessageKey::from(error)), true);
+                let key = MessageKey::from(error);
+                super::status::toast(&win, move |_| message_text(&key), true);
             }
         });
     });
@@ -117,9 +134,11 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
         }
         SessionEvent::RemoteLogin { url, failed } => {
             show(win, &remote::display_url(url), true, *failed);
+            ASKED.set(true);
         }
         SessionEvent::RemoteAddress(url) => {
             show(win, &remote::display_url(url), false, false);
+            ASKED.set(true);
         }
         _ => {}
     }

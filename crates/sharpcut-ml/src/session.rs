@@ -23,6 +23,7 @@ pub enum Provider {
     Cpu,
     CoreMl,
     DirectMl,
+    WebGpu,
 }
 
 impl Provider {
@@ -31,9 +32,17 @@ impl Provider {
             Provider::Cpu => "CPU",
             Provider::CoreMl => "CoreML",
             Provider::DirectMl => "DirectML",
+            Provider::WebGpu => "WebGPU",
         }
     }
 }
+
+/// Whether [`Accel::Auto`] can mean a GPU in this build.
+pub const HAS_ACCELERATOR: bool = cfg!(any(
+    target_os = "macos",
+    windows,
+    all(target_os = "linux", target_arch = "x86_64")
+));
 
 pub struct Detector {
     session: Session,
@@ -120,7 +129,23 @@ fn accelerate(builder: SessionBuilder) -> Option<(SessionBuilder, Provider)> {
     ))
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn accelerate(builder: SessionBuilder) -> Option<(SessionBuilder, Provider)> {
+    if !crate::dawn::usable() {
+        return None;
+    }
+    let ep = ort::ep::WebGPU::default().build().error_on_failure();
+    Some((
+        builder.with_execution_providers([ep]).ok()?,
+        Provider::WebGpu,
+    ))
+}
+
+#[cfg(not(any(
+    target_os = "macos",
+    windows,
+    all(target_os = "linux", target_arch = "x86_64")
+)))]
 fn accelerate(_: SessionBuilder) -> Option<(SessionBuilder, Provider)> {
     None
 }

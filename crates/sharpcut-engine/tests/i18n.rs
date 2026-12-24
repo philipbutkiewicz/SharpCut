@@ -181,7 +181,7 @@ fn placeholders(s: &str) -> BTreeSet<String> {
 
 // Add a new variant to the match with the next index and bump VARIANT_COUNT;
 // the guard test then fails until all_keys() lists a sample for it.
-const VARIANT_COUNT: usize = 168;
+const VARIANT_COUNT: usize = 177;
 
 fn variant_index(k: &MessageKey) -> usize {
     use MessageKey::*;
@@ -229,6 +229,7 @@ fn variant_index(k: &MessageKey) -> usize {
         MediaBadSpeed => 37,
         PlayerHwFallback => 38,
         PlayerAudioDeviceLost => 39,
+        PlayerAudioUnplayable { .. } => 170,
         PlayerOpenFailed => 40,
         PlayerNoVideo => 41,
         MediaNotFound => 42,
@@ -239,6 +240,7 @@ fn variant_index(k: &MessageKey) -> usize {
         SessionBusyOpening => 45,
         SessionProjectUnreadable => 46,
         SessionAutosaveFailed => 47,
+        SessionRecoveryFailed => 171,
         SessionSaveFailed => 48,
         SessionSettingsSaveFailed => 49,
         SessionAddFailed => 52,
@@ -275,6 +277,8 @@ fn variant_index(k: &MessageKey) -> usize {
         ExportChaptersSkipped { .. } => 71,
         ExportAvOffset { .. } => 72,
         ExportHdrNotice => 73,
+        ExportCropShows { .. } => 168,
+        ExportRotationLost { .. } => 175,
         ExportContainerChanged { .. } => 160,
         ExportDone { .. } => 74,
         ExportUnsupportedMedia => 75,
@@ -317,12 +321,17 @@ fn variant_index(k: &MessageKey) -> usize {
         JobFailed { .. } => 119,
         ToolContainerLoses { .. } => 120,
         ToolShapeUnsupported { .. } => 121,
+        ToolTransformInterlaced { .. } => 172,
+        ToolRotationIgnored { .. } => 173,
+        ToolCropIgnored { .. } => 174,
         ToolNoVideo { .. } => 122,
         ToolHiddenFrames { .. } => 123,
+        ToolCropShows { .. } => 169,
         ToolClockRestart { .. } => 124,
         ToolNotCarried { .. } => 125,
         ToolChaptersNotCarried { .. } => 126,
         ToolDolbyVisionLost { .. } => 127,
+        ToolSecondViewLost { .. } => 176,
         ToolToneMapped { .. } => 128,
         ToolPixelFormat { .. } => 129,
         ToolAudioResampled { .. } => 130,
@@ -426,6 +435,7 @@ fn all_keys() -> Vec<MessageKey> {
         AudioExclusiveFailed,
         PlayerHwFallback,
         PlayerAudioDeviceLost,
+        PlayerAudioUnplayable { channels: 9 },
         PlayerOpenFailed,
         PlayerNoVideo,
         PlayerBadPlaylist,
@@ -433,6 +443,7 @@ fn all_keys() -> Vec<MessageKey> {
         SessionBusyOpening,
         SessionProjectUnreadable,
         SessionAutosaveFailed,
+        SessionRecoveryFailed,
         SessionSaveFailed,
         SessionSettingsSaveFailed,
         SessionAddFailed,
@@ -508,6 +519,8 @@ fn all_keys() -> Vec<MessageKey> {
         ExportChaptersSkipped { container: s("a") },
         ExportAvOffset { ms: 12 },
         ExportHdrNotice,
+        ExportCropShows { container: s("a") },
+        ExportRotationLost { container: s("a") },
         ExportContainerChanged {
             wanted: s("a"),
             used: s("b"),
@@ -551,6 +564,10 @@ fn all_keys() -> Vec<MessageKey> {
         ToolEstimateTooLarge,
         ToolNoVideo { name: s("a") },
         ToolHiddenFrames { name: s("a") },
+        ToolCropShows {
+            name: s("a"),
+            container: s("a"),
+        },
         ToolClockRestart { name: s("a") },
         ToolNotCarried { name: s("a") },
         ToolChaptersNotCarried { name: s("a") },
@@ -568,7 +585,18 @@ fn all_keys() -> Vec<MessageKey> {
             name: s("a"),
             container: s("a"),
         },
+        ToolTransformInterlaced { name: s("a") },
+        ToolRotationIgnored {
+            name: s("a"),
+            container: s("b"),
+            player: s("c"),
+        },
+        ToolCropIgnored {
+            name: s("a"),
+            player: s("c"),
+        },
         ToolDolbyVisionLost { name: s("a") },
+        ToolSecondViewLost { name: s("a") },
         ToolToneMapped { name: s("a") },
         ToolPixelFormat {
             name: s("a"),

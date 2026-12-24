@@ -16,16 +16,16 @@ use sharpcut_media::export::{Container, StreamType};
 use sharpcut_media::remote::{self, RemoteError, RemoteHold};
 use sharpcut_media::transcode::{
     AudioTarget, HdrMode, InputSpec, RateControl, TranscodeError, TranscodeJob, VideoCodec,
-    VideoTarget, can_tone_map, transcode,
+    VideoTarget, can_tone_map, editing_format, transcode,
 };
 use sharpcut_media::{MediaError, Rational, Timestamp};
 
 use super::common::{Writer, check_listed, check_space, check_unchanged, plan_names};
 use super::estimate::estimate;
 use super::options::{
-    audio_limits, codec_label, codecs_for, conform, resolve, shown_size, target_size,
+    audio_limits, codec_label, codecs_for, conform, on_its_side, resolve, shown_size, target_size,
 };
-use super::transcode::no_interlaced_coding;
+use super::transcode::{loses_beside, no_interlaced_coding};
 use super::{
     DroppedStream, InputInfo, OutputTrack, Planned, PlannedTrack, ToolEnv, ToolIssue, ToolPreview,
     ToolRequest, ToolSpec, TrackCell, TrackLayout, TranscodeOptions,
@@ -35,7 +35,7 @@ use crate::export::planner::merge_compat;
 use crate::export::types::OnExists;
 use crate::job::JobCtx;
 use crate::jobs::{After, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work};
-use crate::messages::MessageKey;
+use crate::messages::{MessageKey, SOURCE_SHORT};
 
 const LOG_MARKER: &str = "SharpCut merge log\n";
 
@@ -292,7 +292,7 @@ fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
     s.kind == StreamType::Data && s.codec == "bin_data" && input.media.container.contains("mov")
 }
 
-/// False when the video cannot be joined as it is.
+/// False when the video cannot be joined as it is. A warning does not count.
 fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<ToolIssue>) -> bool {
     let before = issues.len();
     for input in inputs {
@@ -310,11 +310,21 @@ fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<To
         return false;
     };
     if let Some(s) = of_kind(base, StreamType::Video).next() {
-        const UPRIGHT: [i32; 4] = [1 << 16, 0, 0, 1 << 16];
-        if check_stream(container, s.kind, &s.params) != Compat::Ok
-            // TS has nowhere to keep a rotation.
-            || (container == Container::MpegTs && s.display.rotation != UPRIGHT)
-        {
+        // The others have the same crop, or the merge is blocked.
+        if container.loses_crop() && s.display.crop != Default::default() {
+            let container = container.label().into();
+            issues.push(warn(None, MessageKey::ExportCropShows { container }));
+        }
+        if container.loses_rotation() && s.display.is_turned() {
+            issues.push(block(
+                Some(base.id),
+                MessageKey::ToolShapeUnsupported {
+                    name: base.name.clone(),
+                    container: container.label().into(),
+                },
+            ));
+        }
+        if check_stream(container, s.kind, &s.params) != Compat::Ok {
             issues.push(block(
                 Some(base.id),
                 MessageKey::ToolStreamUnsupported {
@@ -352,7 +362,7 @@ fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<To
         let name = input.name.clone();
         issues.push(block(Some(input.id), MessageKey::ToolHiddenFrames { name }));
     }
-    issues.len() == before
+    !issues[before..].iter().any(|i| i.blocks)
 }
 
 /// Reads the head of the file. A file that cannot be read fails in the job.
@@ -696,6 +706,7 @@ fn matched(
         threads,
         tracks: Some(tracks.clone()),
         extras: None,
+        planned: None,
     };
     let job = JoinJob {
         inputs: paths,
@@ -844,7 +855,8 @@ fn video_target(
             let message = MessageKey::ToolDolbyVisionLost { name: name() };
             issues.push(warn(Some(input.id), message));
         }
-        let quarter = target.filters.quarter_turn();
+        // Turned fields would be columns, whoever turns them.
+        let quarter = target.filters.quarter_turn() || on_its_side(source.display.rotation);
         let kept = container == Container::MpegPs
             && target.size == Some((source.width, source.height))
             && !quarter;
@@ -887,6 +899,14 @@ fn video_target(
         issues.push(block(None, message));
     }
 
+    for input in inputs {
+        if loses_beside(input, inputs[0], &video) {
+            let name = input.name.clone();
+            let message = MessageKey::ToolSecondViewLost { name };
+            issues.push(warn(Some(input.id), message));
+        }
+    }
+
     // The first picture sets the output's format.
     let deep = |f: &str| f.ends_with("le") || f.ends_with("be");
     let format = |i: &InputInfo| i.params.video.as_ref().map(|v| v.pix_fmt.clone());
@@ -895,14 +915,19 @@ fn video_target(
     let ten = encoder.ten_bit
         && !sdr_h264
         && (format(inputs[0]).is_some_and(|f| deep(&f)) || (keep && mixed));
-    let (to, same): (_, &[&str]) = if ten {
+    let first = format(inputs[0]).unwrap_or_default();
+    let own = editing_format(&encoder.name, &video.rate, &first);
+    let (to, same): (_, &[&str]) = if let Some(own) = own {
+        (own, &[own])
+    } else if ten {
         ("yuv420p10le", &["yuv420p10le", "p010le"])
     } else {
         ("yuv420p", &["yuv420p", "yuvj420p", "nv12"])
     };
     for input in inputs {
-        let Some(from) = format(input).filter(|f| !f.is_empty() && !same.contains(&f.as_str()))
-        else {
+        // Full range has names of its own.
+        let kept = |f: &str| same.contains(&f) || same.contains(&f.replace("yuvj", "yuv").as_str());
+        let Some(from) = format(input).filter(|f| !f.is_empty() && !kept(f)) else {
             continue;
         };
         let message = MessageKey::ToolPixelFormat {
@@ -1202,7 +1227,12 @@ impl From<MessageKey> for Stop {
 }
 
 impl MergeWork {
-    fn merge(&self, ctx: &JobCtx<TaskProgress>, protected: &Protected) -> Result<PathBuf, Stop> {
+    /// The output, and whether a source is damaged or cut off.
+    fn merge(
+        &self,
+        ctx: &JobCtx<TaskProgress>,
+        protected: &Protected,
+    ) -> Result<(PathBuf, bool), Stop> {
         let report = |fraction, stage, item, items| {
             ctx.progress(TaskProgress {
                 transfer: None,
@@ -1240,20 +1270,21 @@ impl MergeWork {
                 _ => MessageKey::ExportMuxFailed,
             })
         })?;
-        match &self.encode {
+        let short = match &self.encode {
             Some(encode) => {
                 let job = TranscodeJob {
                     output: part,
                     ..encode.job.clone()
                 };
                 let progress = |f| report(f, Stage::Encoding, 1, 1);
-                transcode(&job, &progress, &cancel).map_err(|e| match e {
+                let stats = transcode(&job, &progress, &cancel).map_err(|e| match e {
                     TranscodeError::Media(e) => self.join_error(e),
                     TranscodeError::Encoder { name, hardware } => Stop::Encoder { name, hardware },
                     TranscodeError::ToneMapUnavailable => {
                         Stop::Failed(MessageKey::ToolToneMapUnavailable)
                     }
                 })?;
+                stats.source_short
             }
             None => {
                 let job = JoinJob {
@@ -1261,12 +1292,14 @@ impl MergeWork {
                     ..self.job.clone()
                 };
                 let progress = |f| report(f, Stage::Copying, 1, 1);
-                join(&job, &progress, &cancel).map_err(|e| self.join_error(e))?;
+                let done = join(&job, &progress, &cancel).map_err(|e| self.join_error(e))?;
+                done.source_short
             }
-        }
+        };
         unchanged()?;
         report(1.0, Stage::Finalizing, 1, 1);
-        Ok(writer.commit(planned, self.on_exists, protected)?)
+        let path = writer.commit(planned, self.on_exists, protected)?;
+        Ok((path, short))
     }
 
     fn join_error(&self, e: MediaError) -> Stop {
@@ -1357,7 +1390,8 @@ impl Work for MergeWork {
             ..TaskReport::default()
         };
         match self.merge(ctx, protected) {
-            Ok(path) => {
+            Ok((path, short)) => {
+                report.warnings.extend(short.then_some(SOURCE_SHORT));
                 if self.write_log && self.log(&path, protected).is_err() {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
                     report

@@ -42,6 +42,8 @@ export global ObjectsState {
     in property <bool> bad-every;
     // 0 automatic, 1 CPU.
     in-out property <int> device;
+    // False where this build has nothing but the CPU.
+    in property <bool> gpu: true;
     in property <string> model-info;
     in property <bool> can-start;
     // Those matching the search.
@@ -262,7 +264,7 @@ export component ObjectsDialog inherits Rectangle {
                 ObjectsState.edited();
             }
         }
-        if ViewsState.objects: Field {
+        if ViewsState.objects && ObjectsState.gpu: Field {
             label: @tr("Run on");
             Dropdown {
                 label: @tr("Run on");

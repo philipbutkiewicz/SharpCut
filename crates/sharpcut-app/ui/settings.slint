@@ -192,6 +192,19 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
 
+                    Row {
+                        label: @tr("Back-step cache");
+                        Dropdown {
+                            model: AppState.settings-history-options;
+                            label: @tr("Back-step cache");
+                            current-index <=> AppState.settings-history-index;
+                            horizontal-stretch: 1;
+                            selected(i) => {
+                                AppState.settings-history-selected(i);
+                            }
+                        }
+                    }
+
                     Checkbox {
                         text: @tr("Auto-save project file");
                         checked: AppState.settings-autosave;
@@ -324,7 +337,7 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
 
-                    Checkbox {
+                    if AppState.settings-exclusive-visible: Checkbox {
                         text: @tr("Override system settings (exclusive mode)");
                         enabled: !AppState.settings-busy;
                         checked: AppState.settings-exclusive;
@@ -334,14 +347,14 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
 
-                    if AppState.settings-exclusive: Text {
+                    if AppState.settings-exclusive-visible && AppState.settings-exclusive: Text {
                         text: @tr("Other apps get no sound on this device.");
                         color: Theme.warning;
                         font-size: Theme.fs-sm;
                         wrap: TextWrap.word-wrap;
                     }
 
-                    Row {
+                    if AppState.settings-exclusive-visible: Row {
                         label: @tr("Sample rate");
                         Dropdown {
                             model: AppState.settings-rates;
@@ -355,7 +368,7 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
 
-                    Row {
+                    if AppState.settings-exclusive-visible: Row {
                         label: @tr("Bit depth");
                         Dropdown {
                             model: AppState.settings-depths;

@@ -13,6 +13,12 @@ export component DialogCard inherits Rectangle {
     // Fixed distance from the top, for dialogs whose height changes while open. Below 0 centres.
     in property <length> top: -1px;
     in property <bool> closable: true;
+    // False where dragging by touch means something else than scrolling.
+    in property <bool> touch-pan: true;
+    // A warning above the buttons that does not scroll away. With `has-notice` it has room for
+    // two lines even while it is empty, so that nothing moves when it comes and goes.
+    in property <bool> has-notice;
+    in property <string> notice;
     in property <string> primary-text;
     in property <image> primary-icon;
     in property <bool> primary-enabled: true;
@@ -40,13 +46,14 @@ export component DialogCard inherits Rectangle {
 
     property <bool> has-footer: primary-text != "" || secondary-text != "" || tertiary-text != "" || cancel-button;
     property <length> footer-height: has-footer ? 57px : 0px;
+    property <length> notice-height: has-notice ? max(32px, warning.preferred-height) + 16px : 0px;
     property <length> card-w: min(root.card-width, root.width - 32px);
     // Toasts sit top right: a card that would reach under them starts below them.
     property <length> min-top: AppState.toast-bottom > 0px && (root.width + card-w) / 2 > AppState.toast-left - 16px
         ? AppState.toast-bottom + 8px : 16px;
 
     card := Rectangle {
-        property <length> wanted: header.preferred-height + body.preferred-height + root.footer-height;
+        property <length> wanted: header.preferred-height + body.preferred-height + root.notice-height + root.footer-height;
         width: root.card-w;
         height: min(self.wanted, root.height - root.min-top - 16px);
         x: (parent.width - self.width) / 2;
@@ -91,8 +98,9 @@ export component DialogCard inherits Rectangle {
             }
             ScrollArea {
                 drag-pan: false;
+                touch-pan: root.touch-pan;
                 vertical-stretch: 1;
-                height: card.height - header.preferred-height - root.footer-height;
+                height: card.height - header.preferred-height - root.notice-height - root.footer-height;
                 content-height: body.preferred-height;
                 body := VerticalLayout {
                     // 2px at the sides and top: room for focus rings inside the clip.
@@ -103,6 +111,21 @@ export component DialogCard inherits Rectangle {
                     spacing: 12px;
                     alignment: start;
                     @children
+                }
+            }
+            Rectangle {
+                height: root.notice-height;
+                warning := Text {
+                    visible: self.text != "";
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                    x: 20px;
+                    y: 8px;
+                    width: parent.width - 40px;
+                    text: root.notice;
+                    color: Theme.warning;
+                    font-size: Theme.fs-sm;
+                    wrap: TextWrap.word-wrap;
                 }
             }
             if root.has-footer: Rectangle {

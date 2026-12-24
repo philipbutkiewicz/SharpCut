@@ -86,6 +86,8 @@ export global TrainingState {
     // 0 none, 1 download, 2 checksum, 3 tool, 4 disk.
     in property <int> setup-error;
     in property <string> setup-detail;
+    // Another window sets up.
+    in property <bool> start-refused;
 
     callback weights-changed();
     callback install();
@@ -344,95 +346,110 @@ component LabelTab inherits HorizontalLayout {
     }
 
     VerticalLayout {
+        // The column and the scroll gutter.
         width: 260px;
         spacing: 8px;
-        Hint {
-            text: @tr("Dataset");
-        }
 
-        Note {
-            text: TrainingState.dataset == "" ? @tr("None") : TrainingState.dataset;
-            wrap: TextWrap.char-wrap;
-        }
-
-        Button {
-            text: @tr("Choose Folder…");
-            has-icon: true;
-            icon: Icons.folder-open;
-            clicked => {
-                TrainingState.pick-dataset();
-            }
-        }
-
-        Note {
-            text: TrainingState.video == "" ? @tr("No video") : TrainingState.video;
-            wrap: TextWrap.no-wrap;
-            overflow: TextOverflow.elide;
-        }
-
-        Button {
-            text: @tr("Choose Video…");
-            has-icon: true;
-            icon: Icons.film;
-            clicked => {
-                TrainingState.pick-video();
-            }
-        }
-
-        Hint {
-            text: @tr("Classes");
-        }
-
+        // Scrolls by itself: the dialog must not, since a finger draws boxes on the picture.
         ScrollArea {
             vertical-stretch: 1;
-            content-height: list.preferred-height;
+            content-height: column.preferred-height;
 
-            list := VerticalLayout {
-                alignment: start;
-                for class[i] in TrainingState.classes: ListRow {
-                    title: class;
-                    selected: i == TrainingState.class-index;
+            column := VerticalLayout {
+                width: 248px;
+                height: max(self.preferred-height, parent.height);
+                spacing: 8px;
+                Hint {
+                    text: @tr("Dataset");
+                }
+
+                Note {
+                    text: TrainingState.dataset == "" ? @tr("None") : TrainingState.dataset;
+                    wrap: TextWrap.char-wrap;
+                }
+
+                Button {
+                    text: @tr("Choose Folder…");
+                    has-icon: true;
+                    icon: Icons.folder-open;
                     clicked => {
-                        TrainingState.class-index = i;
+                        TrainingState.pick-dataset();
+                    }
+                }
+
+                Note {
+                    text: TrainingState.video == "" ? @tr("No video") : TrainingState.video;
+                    wrap: TextWrap.no-wrap;
+                    overflow: TextOverflow.elide;
+                }
+
+                Button {
+                    text: @tr("Choose Video…");
+                    has-icon: true;
+                    icon: Icons.film;
+                    clicked => {
+                        TrainingState.pick-video();
+                    }
+                }
+
+                Hint {
+                    text: @tr("Classes");
+                }
+
+                ScrollArea {
+                    vertical-stretch: 1;
+                    min-height: 64px;
+                    content-height: list.preferred-height;
+
+                    list := VerticalLayout {
+                        alignment: start;
+                        for class[i] in TrainingState.classes: ListRow {
+                            title: class;
+                            selected: i == TrainingState.class-index;
+                            clicked => {
+                                TrainingState.class-index = i;
+                            }
+                        }
+                    }
+                }
+
+                field := TextField {
+                    field-name: @tr("New class");
+                    placeholder: @tr("New class");
+                    enabled: TrainingState.dataset != "";
+                    accepted(text) => {
+                        TrainingState.add-class(text);
+                        self.text = "";
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: @tr("Add");
+                        has-icon: true;
+                        icon: Icons.plus;
+                        enabled: TrainingState.dataset != "" && field.text != "";
+                        clicked => {
+                            TrainingState.add-class(field.text);
+                            field.text = "";
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Remove Class");
+                        has-icon: true;
+                        icon: Icons.trash;
+                        enabled: TrainingState.class-index >= 0;
+                        clicked => {
+                            TrainingState.remove-class();
+                        }
                     }
                 }
             }
         }
 
-        field := TextField {
-            field-name: @tr("New class");
-            placeholder: @tr("New class");
-            enabled: TrainingState.dataset != "";
-            accepted(text) => {
-                TrainingState.add-class(text);
-                self.text = "";
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            Button {
-                text: @tr("Add");
-                has-icon: true;
-                icon: Icons.plus;
-                enabled: TrainingState.dataset != "" && field.text != "";
-                clicked => {
-                    TrainingState.add-class(field.text);
-                    field.text = "";
-                }
-            }
-
-            Button {
-                text: @tr("Remove Class");
-                has-icon: true;
-                icon: Icons.trash;
-                enabled: TrainingState.class-index >= 0;
-                clicked => {
-                    TrainingState.remove-class();
-                }
-            }
-        }
-
+        // Below what scrolls, so that it is seen when it appears.
         if TrainingState.error != 0: Problem {
             text: TrainingState.error == 1 ? @tr("That folder's dataset cannot be read.")
                 : TrainingState.error == 2 ? @tr("A class needs its own name.")
@@ -592,6 +609,8 @@ component SetupTab inherits ScrollArea {
                 : TrainingState.setup-error == 6 ? @tr("The server stopped responding.")
                 : TrainingState.setup-error == 7 ? @tr("The server refused the download.")
                 : TrainingState.setup-error == 8 ? @tr("The disk is full.")
+                : TrainingState.setup-error == 9 ? @tr("Setup is already running in another window.")
+                : TrainingState.setup-error == 10 ? @tr("Training is running in another window.")
                 : @tr("Writing to disk failed.")) + " " + TrainingState.setup-detail;
         }
 
@@ -767,6 +786,10 @@ component TrainTab inherits ScrollArea {
                 : @tr("The dataset has no boxes.");
         }
 
+        if TrainingState.start-refused && root.idle: Problem {
+            text: @tr("Setup is already running in another window.");
+        }
+
         if TrainingState.run-state == 1: VerticalLayout {
             spacing: 4px;
             Note {
@@ -873,7 +896,7 @@ export component TrainingLayer inherits Rectangle {
         }
 
         if TrainingState.shown && TrainingState.tab == 0: LabelTab {
-            height: max(280px, root.height - 152px);
+            height: max(240px, root.height - 152px);
         }
         if TrainingState.shown && TrainingState.tab == 1: SetupTab {
             height: min(self.content-height, root.height - 210px);

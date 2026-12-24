@@ -255,3 +255,34 @@ fn hdr_is_tone_mapped_to_sdr() {
     let c = capture_at(&file, at(30)).unwrap();
     near(middle(&c), [255, 255, 255], 6);
 }
+
+/// Reordered pictures and timestamps that start at zero, as our own MPEG-TS files have: a seek
+/// by time lands behind the only keyframe that will do.
+#[test]
+fn the_first_pictures_of_an_mpegts_file_are_found() {
+    let d = tempfile::tempdir().unwrap();
+    for group in ["12", "250"] {
+        let args = [
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=25",
+                "-t",
+                "2",
+            ][..],
+            &["-c:v", "mpeg2video", "-g", group, "-bf", "2"],
+            &["-muxdelay", "0", "-muxpreload", "0"],
+        ]
+        .concat();
+        let path = make(d.path(), &format!("{group}.ts"), &args);
+        let start = sharpcut_media::probe(&path).unwrap().start;
+        let start = start.rescale(Rational::new(1, 1000)).pts;
+        assert!(start > 0, "no picture is reordered");
+        for ms in [0, 40, 200, 1000, 1960] {
+            let c = capture_at(&path, Timestamp::new(ms, Rational::new(1, 1000))).unwrap();
+            let at = c.pts.rescale(Rational::new(1, 1000)).pts;
+            assert_eq!(at, start + ms, "group of {group} at {ms} ms");
+        }
+    }
+}

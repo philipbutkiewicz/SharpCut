@@ -308,6 +308,7 @@ impl Joined {
 
         let total: i64 = self.parts.iter().map(|p| p.length_us).sum();
         let mut before = 0;
+        let mut source_short = false;
         let mut reported = 0.0;
         for (n, (part, input)) in self.parts.iter().zip(&job.inputs).enumerate() {
             video.set_source(source(part));
@@ -334,7 +335,7 @@ impl Joined {
                 progress,
                 cancel,
             };
-            decode_video(
+            source_short |= decode_video(
                 ctx,
                 part.video(),
                 job.threads,
@@ -360,6 +361,7 @@ impl Joined {
         let stats = TranscodeStats {
             frames: video.frames(),
             duration_us: video.duration_us(),
+            source_short,
         };
         if let Some(mut sink) = sink {
             sink.video(&video, out)?;

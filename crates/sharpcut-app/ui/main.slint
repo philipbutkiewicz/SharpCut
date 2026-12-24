@@ -26,6 +26,7 @@ import { RemuxState } from "tools/remux.slint";
 import { BatchState } from "tools/batch.slint";
 import { MergeState } from "tools/merge.slint";
 import { TranscodeState } from "tools/transcode.slint";
+import { TransformState } from "tools/transform.slint";
 import { ObjectsState } from "tools/objects.slint";
 import { ModelsState } from "tools/models.slint";
 import { ViewsState } from "controls/mode-switch.slint";
@@ -44,6 +45,7 @@ export { RemuxState, RemuxRow, RemuxIssue } from "tools/remux.slint";
 export { BatchState, BatchRow } from "tools/batch.slint";
 export { MergeState, MergeTrack, MergeCell } from "tools/merge.slint";
 export { TranscodeState } from "tools/transcode.slint";
+export { TransformState } from "tools/transform.slint";
 export { ObjectsState, ObjectsRow, ClassRow } from "tools/objects.slint";
 export { ModelsState, ModelRow, DownloadRow } from "tools/models.slint";
 export { ViewsState } from "controls/mode-switch.slint";
@@ -57,7 +59,7 @@ export { WorkingFolderState } from "working_folder.slint";
 export { PrecacheState } from "precache.slint";
 
 // What a menu can open. Choosing one closes the dialog that is up.
-export enum DialogId { none, merge, remux, transcode, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder, precache }
+export enum DialogId { none, merge, remux, transcode, rotate, crop, resize, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder, precache }
 
 component VideoImage inherits Rectangle {
     property <bool> turned: AppState.video-rotation == 90 || AppState.video-rotation == 270;
@@ -98,7 +100,11 @@ export component MainWindow inherits Window {
     preferred-width: 1440px;
     preferred-height: 900px;
     min-width: 960px;
-    min-height: 600px;
+    // Everything usable with thumbnails and waveform (two segment rows, a job card, block times).
+    // Not bound to `min-height`: the menu bar's position depends on it. Rust applies it.
+    out property <length> full-height: 522px + main-scope.absolute-position.y;
+    in property <length> floor-height: 460px;
+    min-height: root.floor-height;
     background: Theme.bg-1;
     default-font-size: Theme.fs-md;
     default-font-family: AppState.ui-font-family;
@@ -140,6 +146,9 @@ export component MainWindow inherits Window {
     changed width => {
         AppState.window-resized();
     }
+    // The window's own height: `root.height` is what a menu bar drawn in the window leaves.
+    out property <length> window-height: self.height + main-scope.absolute-position.y;
+    out property <bool> low: self.window-height < 600px;
     changed height => {
         AppState.window-resized();
     }
@@ -147,7 +156,7 @@ export component MainWindow inherits Window {
     // Slint has no focus trap: what is behind a dialog is invisible for the length of one
     // Tab press, so focus navigation skips it. Change handlers run before the next frame.
     property <bool> focus-fence;
-    property <bool> covered: TrainingState.quit-question || JobsState.quit-confirm || AppState.save-question || AppState.relink-question > 0 || AppState.discard-question || AppState.disposal-open;
+    property <bool> covered: TrainingState.quit-question || JobsState.quit-confirm || AppState.save-question || AppState.recovery-question || AppState.relink-question > 0 || AppState.discard-question || AppState.disposal-open;
     changed focus-fence => {
         self.focus-fence = false;
     }
@@ -165,6 +174,8 @@ export component MainWindow inherits Window {
             JobsState.quit-dismissed();
         } else if (AppState.save-question) {
             AppState.save-answer(0);
+        } else if (AppState.recovery-question) {
+            AppState.recovery-answer(0);
         } else if (AppState.relink-question > 0) {
             AppState.relink-answer(false);
         } else if (AppState.url-dialog-open) {
@@ -198,6 +209,8 @@ export component MainWindow inherits Window {
             MergeState.close();
         } else if (TranscodeState.shown) {
             TranscodeState.close();
+        } else if (TransformState.shown) {
+            TransformState.close();
         } else if (ModelsState.shown) {
             ModelsState.close();
         } else if (ObjectsState.shown) {
@@ -234,6 +247,9 @@ export component MainWindow inherits Window {
         }
         if (PrecacheState.shown) {
             return DialogId.precache;
+        }
+        if (TransformState.shown) {
+            return TransformState.kind == 0 ? DialogId.rotate : TransformState.kind == 1 ? DialogId.crop : DialogId.resize;
         }
         return BatchState.shown ? DialogId.batch-export : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
     }
@@ -292,6 +308,12 @@ export component MainWindow inherits Window {
             BatchState.open();
         } else if (id == DialogId.transcode) {
             TranscodeState.open();
+        } else if (id == DialogId.rotate) {
+            TransformState.open(0);
+        } else if (id == DialogId.crop) {
+            TransformState.open(1);
+        } else if (id == DialogId.resize) {
+            TransformState.open(2);
         } else if (id == DialogId.chapters-youtube) {
             ChaptersState.open(0);
         } else if (id == DialogId.chapters-csv) {
@@ -871,6 +893,31 @@ export component MainWindow inherits Window {
                     root.choose(DialogId.transcode);
                 }
             }
+            Menu {
+                title: @tr("Transformation");
+                icon: MenuIcons.crop;
+                MenuItem {
+                    title: @tr("Rotate…");
+                    icon: MenuIcons.rotate-cw;
+                    activated => {
+                        root.choose(DialogId.rotate);
+                    }
+                }
+                MenuItem {
+                    title: @tr("Crop…");
+                    icon: MenuIcons.crop;
+                    activated => {
+                        root.choose(DialogId.crop);
+                    }
+                }
+                MenuItem {
+                    title: @tr("Resize…");
+                    icon: MenuIcons.scaling;
+                    activated => {
+                        root.choose(DialogId.resize);
+                    }
+                }
+            }
             MenuItem {
                 title: @tr("Batch Export…");
                 icon: MenuIcons.save;
@@ -998,6 +1045,9 @@ export component MainWindow inherits Window {
     }
 
     main-scope := FocusScope {
+        // Placed, so that the window's height does not depend on what is in it: `low` does.
+        x: 0px;
+        y: 0px;
         init => {
             self.focus();
         }
@@ -1039,7 +1089,8 @@ export component MainWindow inherits Window {
             visible: !root.focus-fence;
             HorizontalLayout {
                 vertical-stretch: 1;
-                min-height: 120px;
+                // Low enough for the lanes below in a window at its minimum.
+                min-height: root.low ? 86px : 120px;
                 if !AppState.jobs-collapsed: JobsPanel {
                     restore-focus => {
                         main-scope.focus();
@@ -1184,7 +1235,9 @@ export component MainWindow inherits Window {
             }
 
             timeline := Timeline {
-                vertical-stretch: 0.15;
+                short: root.low;
+                // What a low window has to spare goes to the panels.
+                vertical-stretch: root.low ? 0 : 0.15;
                 restore-focus => {
                     main-scope.focus();
                 }

@@ -41,6 +41,29 @@ const FFMPEG_LIBRARIES: &[(&str, &str)] = &[(
     include_str!("../../../../packaging/windows/FFMPEG-STATIC-LICENSES.txt"),
 )];
 
+// Beside the program for detection on the GPU, see packaging/linux/dawn.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const GPU_DETECTION: &[(&str, &str)] = &[
+    (
+        "Dawn",
+        include_str!("../../../../packaging/linux/dawn/licenses/dawn.txt"),
+    ),
+    (
+        "Abseil",
+        include_str!("../../../../packaging/linux/dawn/licenses/abseil-cpp.txt"),
+    ),
+    (
+        "SPIRV-Headers",
+        include_str!("../../../../packaging/linux/dawn/licenses/spirv-headers.txt"),
+    ),
+    (
+        "Vulkan-Headers",
+        include_str!("../../../../packaging/linux/dawn/licenses/vulkan-headers.txt"),
+    ),
+];
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+const GPU_DETECTION: &[(&str, &str)] = &[];
+
 type Opener = Box<dyn Fn(&str)>;
 
 thread_local! {
@@ -110,6 +133,7 @@ pub fn components(folder: Option<&Path>) -> Vec<(&'static str, String)> {
     ];
     parts.extend(FFMPEG_LIBRARIES.iter().map(|(n, t)| (*n, t.to_string())));
     parts.push(("ONNX Runtime", bundled!("onnxruntime.txt").into()));
+    parts.extend(GPU_DETECTION.iter().map(|(n, t)| (*n, t.to_string())));
     parts.push((
         "Slint",
         format!("Slint is used under GPL-3.0-only.\n\n{GPL}"),
@@ -152,14 +176,14 @@ pub fn show_result(win: &MainWindow, manual: bool, result: Result<Option<Release
             DOWNLOAD_PAGE.set(release.page);
             // Never over a dialog the user is working in.
             if s.get_modal_open() && s.get_info_dialog() != 3 {
-                toast(win, s.get_update_available_text(), false);
+                toast(win, |win| state(win).get_update_available_text(), false);
             } else {
                 set_page(win, &release.notes);
                 s.set_info_dialog(3);
             }
         }
-        Ok(None) if manual => toast(win, s.get_update_current_text(), false),
-        Err(CheckFailed) if manual => toast(win, s.get_update_failed_text(), true),
+        Ok(None) if manual => toast(win, |win| state(win).get_update_current_text(), false),
+        Err(CheckFailed) if manual => toast(win, |win| state(win).get_update_failed_text(), true),
         _ => {}
     }
 }

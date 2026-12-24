@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
@@ -8,7 +10,7 @@ use sharpcut_app::bind::training;
 use sharpcut_app::{AppState, MainWindow, TrainingState};
 use sharpcut_testmedia::{Cont, Kind, generate};
 use sharpcut_train::dataset::Dataset;
-use sharpcut_train::setup::{Env, steps};
+use sharpcut_train::setup::{Env, Platform, SetupError, Step, steps};
 use slint::{ComponentHandle, Model, PhysicalSize};
 
 struct Bound {
@@ -103,6 +105,8 @@ fn installed_tools_are_uninstalled_or_reinstalled_only_after_a_confirm() {
     b.state().invoke_open();
     b.state().set_tab(1);
     assert!(b.state().get_installed());
+    // Off where training is not supported (Linux arm64), and Reinstall with it.
+    b.state().set_supported(true);
 
     // Replaced, so that nothing is downloaded.
     let reinstalls = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -121,6 +125,214 @@ fn installed_tools_are_uninstalled_or_reinstalled_only_after_a_confirm() {
     assert!(!b.state().get_installed());
     assert!(!env.ready());
     assert!(env.root().join("mine.txt").exists());
+}
+
+#[test]
+fn setup_in_another_window_blocks_install_reinstall_and_uninstall() {
+    const BUSY: &str = "Setup is already running in another window.";
+    let b = bound();
+    let env = Env::new(b.data().join("training/env"));
+    // Every step done, so that an install downloads nothing.
+    for step in steps(false) {
+        env.mark(step).unwrap();
+    }
+    let log = env.root().join("setup.log");
+    std::fs::write(&log, "of the other window").unwrap();
+    b.state().invoke_open();
+    b.state().set_tab(1);
+    b.state().set_supported(true);
+    let other = env.lock().unwrap();
+    let refused = |what: &str| {
+        mock_elapsed_time(Duration::from_millis(60));
+        let s = b.state();
+        assert_eq!(s.get_setup_error(), 9, "{what}");
+        let shown = ElementHandle::find_by_accessible_label(&b.win, &format!("{BUSY} "))
+            .any(|e| e.size().width > 0.0);
+        assert!(shown, "{what}: no message");
+        assert!(!s.get_setting_up(), "{what}");
+        assert!(env.ready(), "{what}");
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "of the other window",
+            "{what}"
+        );
+        s.set_setup_error(0);
+    };
+    b.state().invoke_install();
+    refused("install");
+    b.state().invoke_remove_env();
+    refused("uninstall");
+    b.state().invoke_reinstall();
+    refused("reinstall");
+    drop(other);
+
+    b.state().invoke_install();
+    assert_eq!(b.state().get_setup_error(), 0);
+    b.until("installed", |s| !s.get_setting_up());
+    drop(env.lock().expect("still held after the install"));
+    b.state().invoke_remove_env();
+    assert_eq!(b.state().get_setup_error(), 0);
+    assert!(!env.ready());
+    drop(env.lock().expect("still held after the uninstall"));
+}
+
+#[test]
+fn reopening_the_dialog_forgets_that_another_window_was_busy() {
+    let b = bound();
+    let env = Env::new(b.data().join("training/env"));
+    b.state().invoke_open();
+    let other = env.lock().unwrap();
+    b.state().invoke_install();
+    assert_eq!(b.state().get_setup_error(), 9);
+    drop(other);
+    b.state().invoke_close();
+    b.state().invoke_open();
+    assert_eq!(b.state().get_setup_error(), 0);
+
+    // Other failures stay, as before.
+    b.state().set_setup_error(8);
+    b.state().invoke_close();
+    b.state().invoke_open();
+    assert_eq!(b.state().get_setup_error(), 8);
+}
+
+#[test]
+fn training_in_another_window_blocks_install_reinstall_and_uninstall() {
+    const TRAINING: &str = "Training is running in another window.";
+    let b = bound();
+    let env = Env::new(b.data().join("training/env"));
+    for step in steps(false) {
+        env.mark(step).unwrap();
+    }
+    b.state().invoke_open();
+    b.state().set_tab(1);
+    b.state().set_supported(true);
+    let other = env.lock_shared().unwrap();
+    let refused = |what: &str| {
+        mock_elapsed_time(Duration::from_millis(60));
+        let s = b.state();
+        assert_eq!(s.get_setup_error(), 10, "{what}");
+        let shown = ElementHandle::find_by_accessible_label(&b.win, &format!("{TRAINING} "))
+            .any(|e| e.size().width > 0.0);
+        assert!(shown, "{what}: no message");
+        assert!(!s.get_setting_up(), "{what}");
+        assert!(env.ready(), "{what}");
+        s.set_setup_error(0);
+    };
+    b.state().invoke_install();
+    refused("install");
+    b.state().invoke_remove_env();
+    refused("uninstall");
+    b.state().invoke_reinstall();
+    refused("reinstall");
+
+    b.state().invoke_install();
+    drop(other);
+    b.state().invoke_close();
+    b.state().invoke_open();
+    assert_eq!(b.state().get_setup_error(), 0, "forgotten on reopening");
+}
+
+#[test]
+fn a_setup_that_gets_the_lock_forgets_that_a_start_was_refused() {
+    let b = bound();
+    let env = Env::new(b.data().join("training/env"));
+    // Every step done, so that an install downloads nothing.
+    for step in steps(false) {
+        env.mark(step).unwrap();
+    }
+    b.state().invoke_open();
+    let other = env.lock().unwrap();
+    b.state().invoke_start();
+    assert!(b.state().get_start_refused());
+    b.state().invoke_install();
+    assert!(b.state().get_start_refused(), "still the other window's");
+    drop(other);
+    b.state().invoke_install();
+    assert!(!b.state().get_start_refused());
+    b.until("installed", |s| !s.get_setting_up());
+}
+
+const PROXIED: &str = "SHARPCUT_TEST_PROXIED";
+
+/// Runs `the_lock_is_held_through_install_and_reinstall` behind a proxy that
+/// never answers: its downloads hang until cancelled, and nothing is fetched.
+#[test]
+fn install_and_reinstall_hold_the_lock_until_they_end() {
+    // Nothing runs where training is not supported.
+    if matches!(
+        Platform::current(),
+        Platform::OldMac | Platform::Unsupported
+    ) {
+        return;
+    }
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", proxy.local_addr().unwrap());
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .args([
+            "--ignored",
+            "--exact",
+            "the_lock_is_held_through_install_and_reinstall",
+        ])
+        .env(PROXIED, "1")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy");
+    for name in ["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"] {
+        child.env(name, &url).env(name.to_ascii_lowercase(), &url);
+    }
+    let output = child.output().unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "{text}");
+}
+
+#[test]
+#[ignore = "started by another test"]
+fn the_lock_is_held_through_install_and_reinstall() {
+    // By hand there is no proxy, and it would download.
+    if std::env::var_os(PROXIED).is_none() {
+        return;
+    }
+    let b = bound();
+    let env = Env::new(b.data().join("training/env"));
+    let held = || matches!(env.lock(), Err(SetupError::Busy));
+    let cancel = || {
+        b.state().invoke_cancel_setup();
+        b.until("cancelled", |s| !s.get_setting_up());
+        assert_eq!(b.state().get_setup_error(), 0);
+        drop(env.lock().expect("still held"));
+    };
+    b.state().invoke_open();
+
+    b.state().invoke_install();
+    assert!(b.state().get_setting_up());
+    assert!(held(), "not held while installing");
+    cancel();
+
+    for step in steps(false) {
+        env.mark(step).unwrap();
+    }
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        // Takes the lock if it is let go once the removal has begun.
+        let watch = scope.spawn(|| {
+            let mut free = false;
+            while !stop.load(Ordering::SeqCst) {
+                if !env.done(Step::Uv) {
+                    free |= env.lock().is_ok();
+                }
+                std::thread::yield_now();
+            }
+            free
+        });
+        b.state().invoke_reinstall();
+        let after = (b.state().get_setting_up(), env.ready(), held());
+        stop.store(true, Ordering::SeqCst);
+        assert!(!watch.join().unwrap(), "let go between removal and install");
+        assert_eq!(after, (true, false, true));
+    });
+    cancel();
 }
 
 #[test]
@@ -258,6 +470,78 @@ mod runs {
         let config = asked(&b);
         assert!(config.contains("\"epochs\":7"), "{config}");
         assert!(config.contains("\"input\":416"), "{config}");
+    }
+
+    fn env(b: &Bound) -> Env {
+        Env::new(b.data().join("training/env"))
+    }
+
+    #[test]
+    fn a_run_holds_the_lock_until_it_ends_and_others_may_train() {
+        let b = ready("sleep 30");
+        let env = env(&b);
+        b.state().invoke_start();
+        assert_eq!(b.state().get_run_state(), 1);
+        assert!(matches!(env.lock(), Err(SetupError::Training)));
+        drop(env.lock_shared().expect("a second copy may train"));
+        b.state().invoke_cancel_training();
+        b.until("cancelled", |s| s.get_run_state() == 4);
+        drop(env.lock().expect("still held after the cancel"));
+
+        let python = env.python();
+        std::fs::write(&python, "#!/bin/sh\nexit 0\n").unwrap();
+        b.state().invoke_start();
+        b.until("done", |s| s.get_run_state() != 1);
+        drop(env.lock().expect("still held after the run"));
+    }
+
+    #[test]
+    fn a_run_starts_beside_one_in_another_window() {
+        let b = ready("exit 0");
+        let _other = env(&b).lock_shared().unwrap();
+        b.state().invoke_start();
+        assert_eq!(b.state().get_run_state(), 1);
+        assert!(!b.state().get_start_refused());
+        b.until("done", |s| s.get_run_state() != 1);
+    }
+
+    #[test]
+    fn no_run_starts_while_another_window_sets_up() {
+        const BUSY: &str = "Setup is already running in another window.";
+        let b = ready("exit 0");
+        let env = env(&b);
+        b.state().set_tab(2);
+        let shown = || {
+            mock_elapsed_time(Duration::from_millis(60));
+            ElementHandle::find_by_accessible_label(&b.win, BUSY).any(|e| e.size().width > 0.0)
+        };
+        let other = env.lock().unwrap();
+        b.state().invoke_start();
+        assert_eq!(b.state().get_run_state(), 0);
+        assert!(!b.data().join("training/runs").exists());
+        assert!(shown());
+
+        // Half removed by the other window: not "install first".
+        std::fs::remove_dir_all(env.root().join("done")).unwrap();
+        b.state().invoke_start();
+        // Before `shown`: the answer about the GPU may come then and look at the environment again.
+        assert_eq!(b.state().get_blocked(), 0);
+        assert!(shown());
+        for step in steps(false) {
+            env.mark(step).unwrap();
+        }
+
+        b.state().invoke_close();
+        b.state().invoke_open();
+        b.state().set_tab(2);
+        assert!(!shown(), "forgotten on reopening");
+        b.state().invoke_start();
+        assert!(shown());
+        drop(other);
+        b.state().invoke_start();
+        assert_eq!(b.state().get_run_state(), 1);
+        assert!(!shown());
+        b.until("done", |s| s.get_run_state() != 1);
     }
 
     #[test]

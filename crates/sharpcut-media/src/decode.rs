@@ -5,6 +5,8 @@ use ff::media::Type;
 use ff::software::scaling;
 use ffmpeg_next as ff;
 
+use crate::crop::PictureDecoder;
+use crate::demux::first_byte;
 use crate::error::MediaError;
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
 use crate::probe::{Input, open, rational, read_packet};
@@ -25,7 +27,7 @@ const BACKOFFS_SECS: [i64; 3] = [2, 10, 30];
 
 struct Reader {
     ctx: Input,
-    decoder: ff::decoder::Video,
+    decoder: PictureDecoder,
     index: usize,
     tb: Rational,
     eof: bool,
@@ -37,9 +39,13 @@ impl Reader {
         self.ctx
             .seek(micros, ..micros)
             .map_err(|_| MediaError::Seek)?;
+        self.restart();
+        Ok(())
+    }
+
+    fn restart(&mut self) {
         self.decoder.flush();
         self.eof = false;
-        Ok(())
     }
 
     fn next(&mut self, out: &mut ff::frame::Video) -> bool {
@@ -114,20 +120,26 @@ pub(crate) fn decode_native_at(
             .ok_or(MediaError::NoStreams)?;
         (s.index(), rational(s.time_base()), s.parameters())
     };
-    let mut decoder =
-        ff::codec::context::Context::from_parameters(params).map_err(|_| MediaError::Decode)?;
+    let mut decoder = ff::codec::context::Context::from_parameters(params.clone())
+        .map_err(|_| MediaError::Decode)?;
     decoder.set_threading(ff::threading::Config::count(1));
     let decoder = decoder.decoder().video().map_err(|_| MediaError::Decode)?;
     let mut reader = Reader {
         ctx,
-        decoder,
+        decoder: PictureDecoder::new(decoder, &params),
         index,
         tb,
         eof: false,
     };
 
     // SAFETY: the context is open, so the format context pointer is valid.
-    let raw_start = unsafe { (*reader.ctx.as_ptr()).start_time };
+    let (raw_start, flags) = unsafe {
+        let c = &*reader.ctx.as_ptr();
+        (c.start_time, (*c.iformat).flags)
+    };
+    // MPEG-TS: a seek by time may not reach the first group of frames.
+    let mut may_rewind = flags & ff::ffi::AVFMT_TS_DISCONT != 0;
+    let mut rewound = false;
     let floor = Timestamp::new(
         if raw_start == ff::ffi::AV_NOPTS_VALUE {
             0
@@ -139,12 +151,15 @@ pub(crate) fn decode_native_at(
     let mut seek_to = target;
     let mut attempt = 0;
     loop {
-        reader.seek(seek_to)?;
+        if !std::mem::take(&mut rewound) {
+            reader.seek(seek_to)?;
+        }
         let mut cur = ff::frame::Video::empty();
         let mut last = ff::frame::Video::empty();
         let mut have_last = false;
         let mut first = true;
         let mut retry = false;
+        let mut late = false;
         while reader.next(&mut cur) {
             let Some(pts) = reader.pts_of(&cur) else {
                 continue;
@@ -153,6 +168,10 @@ pub(crate) fn decode_native_at(
                 first = false;
                 if pts > target && attempt < BACKOFFS_SECS.len() && seek_to > floor {
                     retry = true;
+                    break;
+                }
+                if may_rewind && seek_to <= floor && pts > target && pts > floor {
+                    late = true;
                     break;
                 }
             }
@@ -175,6 +194,12 @@ pub(crate) fn decode_native_at(
             if seek_to < floor {
                 seek_to = floor;
             }
+            continue;
+        }
+        if may_rewind && seek_to <= floor && (late || first) {
+            may_rewind = false;
+            rewound = first_byte(&mut reader.ctx).is_ok();
+            reader.restart();
             continue;
         }
         if have_last {

@@ -21,10 +21,12 @@ use sharpcut_media::Timestamp;
 use sharpcut_media::export::Container;
 use sharpcut_media::export::streams::probe_streams;
 use sharpcut_media::transcode::{
-    AudioCodec, AudioTarget, Detelecine, EncoderInfo, Filters, HdrMode, RateControl, Rotate, Speed,
-    VideoCodec, can_tone_map,
+    AudioCodec, AudioTarget, Denoise, DenoiseMethod, Detelecine, EncoderInfo, Filters, HdrMode,
+    RateControl, Rotate, Speed, Strength, VideoCodec, can_tone_map,
 };
-use sharpcut_testmedia::{Cont, Kind, ffmpeg_bin, generate, x264_or_skip};
+use sharpcut_testmedia::{
+    Cont, Kind, alpha_clip, ffmpeg_bin, generate, hevc_alpha_clip, spatial_clip, x264_or_skip,
+};
 
 struct Volume(FsProfile);
 
@@ -55,6 +57,7 @@ fn encoders() -> Vec<EncoderInfo> {
     vec![
         encoder("h264_nvenc", VideoCodec::H264, true, false),
         encoder("h264_videotoolbox", VideoCodec::H264, true, false),
+        encoder("h264_vaapi", VideoCodec::H264, true, false),
         encoder("libx264", VideoCodec::H264, false, false),
         encoder("libx265", VideoCodec::Hevc, false, true),
     ]
@@ -514,6 +517,38 @@ fn missing_encoder_and_impossible_audio_or_passes_block() {
 }
 
 #[test]
+fn interlaced_video_its_container_turns_needs_deinterlace() {
+    if !x264_or_skip() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    for (angle, turned) in [("0", false), ("90", true), ("180", false), ("270", true)] {
+        let source = clip_of(
+            Kind::Interlaced,
+            d.path(),
+            "a.mkv",
+            &["-display_rotation", angle],
+            &["-map", "0", "-c", "copy"],
+        );
+        let inputs = [open(1, &source)];
+        let wanted: Vec<_> = turned
+            .then(|| MessageKey::ToolInterlaced {
+                name: "a.mkv".into(),
+            })
+            .into_iter()
+            .collect();
+        let p = planned(&inputs, options());
+        assert_eq!(issues(&p, true), wanted, "{angle}");
+        assert_eq!(p.jobs.is_empty(), turned, "{angle}");
+        let o = TranscodeOptions {
+            deinterlace: true,
+            ..options()
+        };
+        assert!(issues(&planned(&inputs, o), true).is_empty(), "{angle}");
+    }
+}
+
+#[test]
 fn interlaced_resize_needs_deinterlace() {
     if !x264_or_skip() {
         return;
@@ -565,22 +600,25 @@ fn interlaced_resize_needs_deinterlace() {
         ..options()
     };
     assert_eq!(issues(&planned(&inputs, turned), true).len(), 1);
-    // VideoToolbox has no interlaced coding and would tag the fields as progressive.
-    let o = TranscodeOptions {
-        encoder: Some("h264_videotoolbox".into()),
-        ..options()
-    };
-    assert_eq!(
-        issues(&planned(&inputs, o.clone()), true),
-        [MessageKey::ToolInterlaced {
-            name: "a.mkv".into()
-        }]
-    );
-    let o = TranscodeOptions {
-        deinterlace: true,
-        ..o
-    };
-    assert!(issues(&planned(&inputs, o), true).is_empty());
+    // These have no interlaced coding and would code the fields as one picture.
+    for name in ["h264_videotoolbox", "h264_vaapi"] {
+        let o = TranscodeOptions {
+            encoder: Some(name.into()),
+            ..options()
+        };
+        assert_eq!(
+            issues(&planned(&inputs, o.clone()), true),
+            [MessageKey::ToolInterlaced {
+                name: "a.mkv".into()
+            }],
+            "{name}"
+        );
+        let o = TranscodeOptions {
+            deinterlace: true,
+            ..o
+        };
+        assert!(issues(&planned(&inputs, o), true).is_empty(), "{name}");
+    }
 }
 
 #[test]
@@ -702,6 +740,67 @@ fn a_reduced_pixel_format_is_shown() {
             to: "yuv420p".into()
         }]
     );
+}
+
+#[test]
+fn editing_codecs_name_the_format_they_make() {
+    let d = tempfile::tempdir().unwrap();
+    let encoders = [
+        encoder("prores_ks", VideoCodec::ProRes, false, true),
+        encoder("dnxhd", VideoCodec::DnxHr, false, true),
+        encoder("ffv1", VideoCodec::Ffv1, false, true),
+    ];
+    let settings = Settings::default();
+    let probe = Volume(FsProfile::apfs(true));
+    let env = ToolEnv {
+        settings: &settings,
+        probe: &probe,
+        encoders: &encoders,
+        now_ms: 0,
+    };
+    for (codec, profile, from, to) in [
+        (VideoCodec::ProRes, 3, "yuv422p10le", None),
+        (VideoCodec::ProRes, 4, "yuv444p10le", None),
+        (VideoCodec::ProRes, 3, "yuv420p", Some("yuv422p10le")),
+        (VideoCodec::DnxHr, 3, "yuv422p", None),
+        (VideoCodec::DnxHr, 4, "yuv422p10le", None),
+        (VideoCodec::DnxHr, 3, "yuv422p10le", Some("yuv422p")),
+        (VideoCodec::Ffv1, 0, "yuv444p10le", None),
+        (VideoCodec::Ffv1, 0, "yuvj420p", None),
+    ] {
+        let source = d.path().join(format!("{from}.mkv"));
+        let color = "color=gray:s=320x192:r=25:d=0.2";
+        let kept = if from == "yuvj420p" { "mjpeg" } else { "ffv1" };
+        run_ffmpeg(
+            &["-f", "lavfi", "-i", color, "-pix_fmt", from, "-c:v", kept],
+            &source,
+        );
+        let inputs = [open(1, &source)];
+        assert_eq!(inputs[0].params.video.as_ref().unwrap().pix_fmt, from);
+        let options = TranscodeOptions {
+            container: Container::Mkv,
+            codec,
+            rate: RateControl::Profile(profile),
+            ..options()
+        };
+        let p = plan(&request(&inputs, options), &inputs, &env);
+        let wanted: Vec<_> = to
+            .into_iter()
+            .map(|to| MessageKey::ToolPixelFormat {
+                name: inputs[0].name.clone(),
+                from: from.into(),
+                to: to.into(),
+            })
+            .collect();
+        assert_eq!(issues(&p, false), wanted, "{codec:?} {profile} {from}");
+        let out = &run(one(p)).outputs[0];
+        let made = probe_streams(out).unwrap()[0]
+            .pix_fmt
+            .replace("yuvj", "yuv");
+        // FFmpeg decodes every 4:4:4 ProRes as 12 bit.
+        let made = made.replace("p12le", "p10le");
+        assert_eq!(made, to.unwrap_or(from).replace("yuvj", "yuv"), "{codec:?}");
+    }
 }
 
 #[test]
@@ -976,4 +1075,74 @@ fn interlaced_dnxhr_needs_deinterlace() {
         "{:?}",
         p.preview.issues
     );
+}
+
+#[test]
+fn a_second_view_or_transparency_the_result_will_not_have_is_warned_about() {
+    let d = tempfile::tempdir().unwrap();
+    let alpha = |name: &str, alpha, args| alpha_clip(&d.path().join(name), alpha, args);
+    let gif = "-vf split[a][b];[a]palettegen[p];[b][p]paletteuse";
+    let vp9 = "-c:v libvpx-vp9 -auto-alt-ref 0 -pix_fmt";
+    let prores = "-c:v prores_ks -profile:v 4 -pix_fmt yuva444p10le";
+    // The source, and whether FFV1, ProRes 4444, GIF and MP4 lose something of it.
+    let sources = [
+        (spatial_clip(d.path()), [true; 4]),
+        (hevc_alpha_clip(d.path()), [true; 4]),
+        (alpha("9.webm", 0.5, &format!("{vp9} yuva420p")), [true; 4]),
+        (alpha("p.mov", 0.5, prores), [false, true, false, true]),
+        (alpha("a.gif", 0.0, gif), [false, true, false, true]),
+        (alpha("o.gif", 1.0, gif), [false; 4]),
+        (alpha("o.webm", 1.0, &format!("{vp9} yuv420p")), [false; 4]),
+        (alpha("o.mp4", 1.0, "-c:v mpeg4"), [false; 4]),
+    ];
+    let targets = [
+        (VideoCodec::Ffv1, Container::Mkv, 0),
+        (VideoCodec::ProRes, Container::Mov, 4),
+        (VideoCodec::Gif, Container::Gif, 0),
+        (VideoCodec::Mpeg4, Container::Mp4, 0),
+    ];
+    let encoders = [
+        encoder("ffv1", VideoCodec::Ffv1, false, true),
+        encoder("prores_ks", VideoCodec::ProRes, false, true),
+        encoder("gif", VideoCodec::Gif, false, false),
+        encoder("mpeg4", VideoCodec::Mpeg4, false, false),
+    ];
+    let settings = Settings::default();
+    let probe = Volume(FsProfile::apfs(true));
+    let env = ToolEnv {
+        settings: &settings,
+        probe: &probe,
+        encoders: &encoders,
+        now_ms: 0,
+    };
+    let warned = |path: &Path, options: TranscodeOptions| {
+        let inputs = [open(1, path)];
+        let p = plan(&request(&inputs, options), &inputs, &env);
+        assert!(!p.jobs.is_empty(), "{path:?} {:?}", p.preview.issues);
+        let name = inputs[0].name.clone();
+        issues(&p, false).contains(&MessageKey::ToolSecondViewLost { name })
+    };
+    let to = |(codec, container, profile): (VideoCodec, Container, u8)| TranscodeOptions {
+        container,
+        codec,
+        audio: AudioTarget::Drop,
+        rate: match codec {
+            VideoCodec::ProRes => RateControl::Profile(profile),
+            _ => RateControl::Quality(70),
+        },
+        ..options()
+    };
+    for (path, lost) in &sources {
+        for (target, lost) in targets.into_iter().zip(lost) {
+            assert_eq!(warned(path, to(target)), *lost, "{path:?} {:?}", target.0);
+        }
+    }
+    // A filter on the way can drop it as well.
+    let mut denoised = to(targets[0]);
+    denoised.filters.denoise = Some(Denoise {
+        method: DenoiseMethod::Hqdn3d,
+        strength: Strength::Light,
+    });
+    assert!(warned(&d.path().join("p.mov"), denoised.clone()));
+    assert!(!warned(&d.path().join("o.mp4"), denoised));
 }

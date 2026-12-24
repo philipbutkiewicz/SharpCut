@@ -5,8 +5,8 @@ use super::assess::{Candidate, Keep, World, check_world, plain_file};
 
 /// The operating system's trash, or a stand-in.
 pub trait Trasher: Send + Sync {
-    /// Whether the volume of `path` has a trash; false means removal is permanent.
-    fn available(&self, path: &Path) -> bool;
+    /// Whether the volume of `path` has a trash; `None` if that cannot be told.
+    fn available(&self, path: &Path) -> Option<bool>;
     fn trash(&self, path: &Path) -> io::Result<()>;
     fn delete(&self, path: &Path) -> io::Result<()>;
 }
@@ -14,7 +14,7 @@ pub trait Trasher: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Removal {
     Trashed,
-    /// The volume has no trash.
+    /// For good: the volume has no trash, or the trash refused the file.
     Deleted,
     Kept(Keep),
     Failed(String),
@@ -26,36 +26,58 @@ pub struct RemovalResult {
     pub result: Removal,
 }
 
-/// Each file on its own: one failure never stops or touches the others. A file
-/// is deleted for good only where its volume has no trash.
-pub fn remove(candidates: &[Candidate], world: &World, trash: &dyn Trasher) -> Vec<RemovalResult> {
+/// Each file on its own: one failure never stops or touches the others. A file is deleted for
+/// good if its volume has no trash or the trash refuses it. `permanent` are the files the
+/// question said have no trash.
+pub fn remove(
+    candidates: &[Candidate],
+    permanent: &[PathBuf],
+    world: &World,
+    trash: &dyn Trasher,
+) -> Vec<RemovalResult> {
     candidates
         .iter()
         .map(|c| RemovalResult {
             path: c.path.clone(),
-            result: remove_one(c, world, trash),
+            result: remove_one(c, permanent.contains(&c.path), world, trash),
         })
         .collect()
 }
 
-fn remove_one(c: &Candidate, world: &World, trash: &dyn Trasher) -> Removal {
+fn remove_one(c: &Candidate, permanent: bool, world: &World, trash: &dyn Trasher) -> Removal {
     if let Err(keep) = check_world(&c.path, world) {
         return Removal::Kept(keep);
     }
-    match plain_file(&c.path) {
-        Ok(now) if now == *c => {}
-        Ok(_) => return Removal::Kept(Keep::Changed),
-        Err(keep) => return Removal::Kept(keep),
+    if let Err(keep) = unchanged(c) {
+        return Removal::Kept(keep);
     }
-    if !trash.available(&c.path) {
-        return match trash.trash(&c.path).or_else(|_| trash.delete(&c.path)) {
-            Ok(()) => Removal::Deleted,
-            Err(e) => Removal::Failed(e.to_string()),
-        };
+    let available = trash.available(&c.path);
+    // The Linux crate would copy the file to the home trash.
+    let skip = permanent && available == Some(false);
+    if !skip {
+        match trash.trash(&c.path) {
+            // As the question said.
+            Ok(()) if permanent && available.is_none() => return Removal::Deleted,
+            Ok(()) => return Removal::Trashed,
+            // The refused call may have taken long, or moved the file.
+            Err(_) => {
+                if let Err(keep) = unchanged(c) {
+                    return Removal::Kept(keep);
+                }
+            }
+        }
     }
-    match trash.trash(&c.path) {
-        Ok(()) => Removal::Trashed,
+    match trash.delete(&c.path) {
+        Ok(()) => Removal::Deleted,
         Err(e) => Removal::Failed(e.to_string()),
+    }
+}
+
+fn unchanged(c: &Candidate) -> Result<(), Keep> {
+    if plain_file(&c.path)? == *c {
+        Ok(())
+    } else {
+        Err(Keep::Changed)
     }
 }
 
@@ -63,7 +85,7 @@ fn remove_one(c: &Candidate, world: &World, trash: &dyn Trasher) -> Removal {
 pub struct SystemTrash;
 
 impl Trasher for SystemTrash {
-    fn available(&self, path: &Path) -> bool {
+    fn available(&self, path: &Path) -> Option<bool> {
         trash_available(path)
     }
 
@@ -90,15 +112,19 @@ fn system_trash(path: &Path) -> io::Result<()> {
     context.delete(path).map_err(io::Error::other)
 }
 
-#[cfg(unix)]
-fn trash_available(path: &Path) -> bool {
+#[cfg(target_os = "linux")]
+fn trash_available(path: &Path) -> Option<bool> {
+    super::linux::available(path).ok()
+}
+
+/// Never certain that there is none: the system may make one.
+#[cfg(all(unix, not(target_os = "linux")))]
+fn trash_available(path: &Path) -> Option<bool> {
     use std::os::unix::fs::MetadataExt;
     let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
-    let Some(file) = dev(path) else {
-        return false;
-    };
+    let file = dev(path)?;
     if dirs::home_dir().and_then(|h| dev(&h)) == Some(file) {
-        return true;
+        return Some(true);
     }
     // Another volume: its own trash folder must already exist at the volume's root.
     let mut root = path.parent();
@@ -108,9 +134,7 @@ fn trash_available(path: &Path) -> bool {
             _ => break,
         }
     }
-    let Some(root) = root else {
-        return false;
-    };
+    let root = root?;
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
     [
@@ -120,9 +144,11 @@ fn trash_available(path: &Path) -> bool {
     ]
     .iter()
     .any(|n| root.join(n).is_dir())
+    .then_some(true)
 }
 
 #[cfg(windows)]
-fn trash_available(path: &Path) -> bool {
-    !path.to_string_lossy().starts_with(r"\\") || path.to_string_lossy().starts_with(r"\\?\")
+fn trash_available(path: &Path) -> Option<bool> {
+    let path = path.to_string_lossy();
+    (!path.starts_with(r"\\") || path.starts_with(r"\\?\")).then_some(true)
 }

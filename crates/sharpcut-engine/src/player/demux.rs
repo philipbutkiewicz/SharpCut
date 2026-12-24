@@ -73,6 +73,8 @@ struct Reader {
     cur: Option<Held>,
     nxt: Option<Held>,
     generation: u64,
+    /// Video packets sent in this generation.
+    sent: u64,
     eof: bool,
     rewinder: Rewinder,
 }
@@ -91,6 +93,7 @@ pub(super) fn run(first: Demuxer, p: Arc<Pipeline>) {
         }),
         nxt: None,
         generation,
+        sent: 0,
         eof: false,
         rewinder: Rewinder::default(),
         p,
@@ -140,8 +143,10 @@ impl Reader {
                     let item = Item::Packet {
                         generation: self.generation,
                         clip,
+                        number: self.sent,
                         packet,
                     };
+                    self.sent += u64::from(!audio);
                     if !send(&self.p, audio, item) {
                         return;
                     }
@@ -275,6 +280,7 @@ impl Reader {
 
     fn seek(&mut self, req: SeekReq) {
         self.generation = req.generation;
+        self.sent = 0;
         self.eof = false;
         if self.p.clip(req.clip).is_none() {
             return self.end_of_stream(req.clip);
@@ -311,7 +317,15 @@ impl Reader {
                     h.demuxer.add_seek_index(index);
                     h.indexed = true;
                 }
-                if h.demuxer.seek_to_keyframe(req.target).is_err() {
+                // MPEG-TS cannot seek to its first group of frames by time.
+                let first = h.rt.info.container.starts_with("mpegts")
+                    && req.target.rescale(MICROS).pts < h.rt.start.rescale(MICROS).pts;
+                let seeked = if first {
+                    h.demuxer.rewind()
+                } else {
+                    h.demuxer.seek_to_keyframe(req.target)
+                };
+                if seeked.is_err() {
                     let _ = self.p.events.send(Event::Error(MessageKey::MediaSeek));
                 }
             }
@@ -429,6 +443,16 @@ fn scan_clip(clip: usize, p: &Pipeline, stop: &AtomicBool, indexing: &mut Indexi
     let Some(rt) = p.clip(clip) else {
         return false;
     };
+    while p
+        .scan_hold
+        .as_ref()
+        .is_some_and(|h| h.load(Ordering::Acquire))
+    {
+        if stop.load(Ordering::Acquire) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
     let index = if indexing.needs(clip) {
         match read_index(&rt, p, stop, |read| indexing.advance(p, read)) {
             Err(Stopped) => return false,

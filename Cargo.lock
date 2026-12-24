@@ -621,6 +621,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
 name = "byteorder-lite"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1214,6 +1220,17 @@ name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+
+[[package]]
+name = "enum-primitive-derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba7795da175654fe16979af73f81f26a8ea27638d8d9823d317016888a63dc4c"
+dependencies = [
+ "num-traits",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "enumflags2"
@@ -2966,6 +2983,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mio"
+version = "1.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
+dependencies = [
+ "libc",
+ "log",
+ "wasi",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3690,6 +3719,7 @@ version = "2.0.0-rc.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d22b0417f1838db5a3ac0b3f98dfe39f6fb73624aa0a27c6bbb5040b9c7db2b"
 dependencies = [
+ "glob",
  "hmac-sha256",
  "lzma-rust2",
  "ureq",
@@ -4043,6 +4073,22 @@ dependencies = [
  "bitflags 2.13.2",
  "memchr",
  "unicase",
+]
+
+[[package]]
+name = "pulseaudio"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ba79a4c6904c987cc31fa50e9b750539404511c2dbd9ce95e5e58444177a21e"
+dependencies = [
+ "bitflags 2.13.2",
+ "byteorder",
+ "enum-primitive-derive",
+ "futures",
+ "log",
+ "mio",
+ "num-traits",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -4618,11 +4664,15 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-app"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
+ "ash",
+ "chrono",
  "dirs",
  "ffmpeg-next",
  "i-slint-backend-testing",
+ "i-slint-core",
+ "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -4640,19 +4690,23 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "windows",
+ "zbus",
 ]
 
 [[package]]
 name = "sharpcut-engine"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "cpal",
  "dirs",
  "json5",
  "libc",
+ "mio",
  "objc2-core-audio",
  "objc2-core-audio-types",
  "objc2-core-foundation",
+ "pollster",
+ "pulseaudio",
  "ron",
  "rtrb",
  "serde",
@@ -4665,15 +4719,17 @@ dependencies = [
  "trash",
  "unicode-normalization",
  "windows",
+ "windows-core",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "sharpcut-media"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "dirs",
  "ffmpeg-next",
+ "libc",
  "ring",
  "serde",
  "sharpcut-net",
@@ -4685,9 +4741,10 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-ml"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "flate2",
+ "libc",
  "ort",
  "ring",
  "serde",
@@ -4699,7 +4756,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-net"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "rustls",
  "ureq",
@@ -4707,14 +4764,14 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-previews"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "sharpcut-testmedia"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ffmpeg-next",
  "libc",
@@ -4723,7 +4780,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-train"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "libc",
  "png",

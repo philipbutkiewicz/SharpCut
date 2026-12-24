@@ -88,6 +88,9 @@ export global DisposalState {
         if status == 19 {
             return @tr("Changed since");
         }
+        if status == 20 {
+            return @tr("A source is damaged or cut short");
+        }
         return detail;
     }
 }
@@ -177,6 +180,14 @@ export component DisposalDialogs inherits Rectangle {
         }
         if DisposalState.permanent == 0: Text {
             text: @tr("They are moved to the trash.");
+            color: Theme.text-secondary;
+            font-size: Theme.fs-sm;
+            wrap: TextWrap.word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
+        if DisposalState.permanent < DisposalState.count: Text {
+            text: @tr("Files the trash refuses are deleted permanently.");
             color: Theme.text-secondary;
             font-size: Theme.fs-sm;
             wrap: TextWrap.word-wrap;

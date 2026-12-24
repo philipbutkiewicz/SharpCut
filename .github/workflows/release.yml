@@ -1,0 +1,140 @@
+# Builds every package of a version tag and publishes the release. docs/OPERATIONS.md, Releasing.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+defaults:
+  run:
+    # Named, so that pipefail is on.
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/release-check.sh "$TAG"
+
+  macos:
+    needs: check
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # SOURCE.txt: the short commit is as long as in a full clone.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          for tool in cmake meson ninja pkgconf autoconf automake libtool; do
+            brew list --versions "$tool" >/dev/null || brew install "$tool"
+          done
+      - name: FFmpeg
+        run: scripts/build-ffmpeg-macos.sh "$RUNNER_TEMP/ffmpeg" "$RUNNER_TEMP/ffmpeg-work"
+      - name: Package
+        run: |
+          "$RUNNER_TEMP/ffmpeg/bin/ffmpeg" -v error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine \
+            -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/test.mp4"
+          SHARPCUT_FFMPEG_PREFIX="$RUNNER_TEMP/ffmpeg" scripts/package-macos.sh "$RUNNER_TEMP/package" "$RUNNER_TEMP/test.mp4"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-macos
+          path: ${{ runner.temp }}/package/*.dmg
+          if-no-files-found: error
+          overwrite: true
+
+  windows:
+    needs: check
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Package
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # bindgen needs libclang; vcvars does not point at one.
+          $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
+          if (-not (Test-Path "$env:LIBCLANG_PATH\libclang.dll")) { throw "no libclang.dll in $env:LIBCLANG_PATH" }
+          $env:FFMPEG_DIR = scripts\win-ffmpeg.ps1 "$env:RUNNER_TEMP\ffmpeg"
+          & "$env:FFMPEG_DIR\bin\ffmpeg.exe" -v error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine `
+            -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac "$env:RUNNER_TEMP\test.mp4"
+          scripts\win-package.bat "$env:RUNNER_TEMP\test.mp4"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows
+          path: |
+            target/package/pkg-stage/*.zip
+            target/package/pkg-stage/*-setup.exe
+          if-no-files-found: error
+          overwrite: true
+
+  linux:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, ubuntu: '24.04', formats: appimage deb }
+          - { runner: ubuntu-24.04, ubuntu: '26.04', formats: deb }
+          - { runner: ubuntu-24.04-arm, ubuntu: '24.04', formats: appimage deb }
+          - { runner: ubuntu-24.04-arm, ubuntu: '26.04', formats: deb }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build image
+        env:
+          UBUNTU: ${{ matrix.ubuntu }}
+        run: docker build -t sharpcut-build --build-arg "UBUNTU=$UBUNTU" - <packaging/linux/Dockerfile
+      - name: Package
+        env:
+          FORMATS: ${{ matrix.formats }}
+        run: |
+          run() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src "$@"; }
+          mkdir -p target
+          run sharpcut-build ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine \
+            -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac target/test.mp4
+          run -e "SHARPCUT_LINUX_FORMATS=$FORMATS" sharpcut-build scripts/package-linux.sh target/package target/test.mp4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux-${{ matrix.runner }}-${{ matrix.ubuntu }}
+          path: |
+            target/package/*.AppImage
+            target/package/*.deb
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/packages
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: scripts/release-publish.sh "$TAG" "$RUNNER_TEMP/packages"

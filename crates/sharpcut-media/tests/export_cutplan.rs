@@ -4,7 +4,7 @@ use std::process::Command;
 
 use sharpcut_media::Demuxer;
 use sharpcut_media::export::StreamType;
-use sharpcut_media::export::cutplan::{VideoCut, decodable_from, plan_audio_cut, plan_video_cut};
+use sharpcut_media::export::cutplan::{VideoCut, plan_audio_cut, plan_video_cut};
 use sharpcut_media::export::index::{PacketMeta, StreamIndex, scan_packets};
 use sharpcut_media::export::{CutMode, SnapMode, UnsupportedReason, VideoMethod};
 use sharpcut_media::{MediaError, Rational, StreamKind, Timestamp};
@@ -479,18 +479,6 @@ const CLOSED: [&str; 8] = [
     "-movflags",
     "+faststart",
 ];
-const OPEN: [&str; 10] = [
-    "-g",
-    "25",
-    "-bf",
-    "3",
-    "-sc_threshold",
-    "0",
-    "-x264-params",
-    "open-gop=1",
-    "-movflags",
-    "+faststart",
-];
 
 #[test]
 fn scan_packets_matches_demux_for_closed_gop_fixture() {
@@ -546,92 +534,6 @@ fn scan_packets_honours_cancel() {
 fn scan_packets_missing_file_is_not_found() {
     let r = scan_packets(std::path::Path::new("/nonexistent/x.mp4"), &|| false);
     assert_eq!(r.err(), Some(MediaError::NotFound));
-}
-
-#[test]
-fn decodable_from_open_gop_keyframe_drops_leading_and_decodes() {
-    let Some((_d, path)) = make_sample("open.mp4", &OPEN) else {
-        return;
-    };
-    let index = scan_packets(&path, &|| false).unwrap();
-    let v = index
-        .streams
-        .iter()
-        .find(|s| s.kind == StreamType::Video)
-        .unwrap();
-    let key = v
-        .packets
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.key)
-        .map(|(i, _)| i)
-        .nth(1)
-        .expect("second keyframe");
-    assert!(!v.leading(key).is_empty(), "fixture should be open GOP");
-    let until = Timestamp::new(v.packets.len() as i64 * 1000, Rational::new(1, 1000));
-    assert!(decodable_from(&path, v, t(0), key, until, &|| false).unwrap());
-}
-
-fn video(path: &std::path::Path) -> StreamIndex {
-    let index = scan_packets(path, &|| false).unwrap();
-    index
-        .streams
-        .into_iter()
-        .find(|s| s.kind == StreamType::Video)
-        .unwrap()
-}
-
-fn keys(v: &StreamIndex) -> Vec<usize> {
-    (0..v.packets.len()).filter(|&i| v.packets[i].key).collect()
-}
-
-fn far() -> Timestamp {
-    Timestamp::new(1000, Rational::new(1, 1))
-}
-
-#[test]
-fn decodable_from_every_mpegts_keyframe() {
-    let Some((_d, path)) = make_sample("closed.ts", &["-g", "25", "-sc_threshold", "0"]) else {
-        return;
-    };
-    let v = video(&path);
-    for k in keys(&v) {
-        assert!(
-            decodable_from(&path, &v, t(0), k, far(), &|| false).unwrap(),
-            "key {k}"
-        );
-    }
-}
-
-#[test]
-fn decodable_from_ignores_pre_roll_hidden_by_an_edit_list() {
-    let Some((d, path)) = make_sample("src.mp4", &["-g", "50", "-sc_threshold", "0"]) else {
-        return;
-    };
-    let cut = d.path().join("cut.mp4");
-    let ok = Command::new(ffmpeg_bin())
-        .args(["-v", "error", "-y", "-ss", "1.5", "-i"])
-        .arg(&path)
-        .args(["-c", "copy"])
-        .arg(&cut)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok);
-    let v = video(&cut);
-    assert!(v.packets[0].pts.unwrap() < 0, "fixture has an edit list");
-    assert!(decodable_from(&cut, &v, t(0), 0, far(), &|| false).unwrap());
-}
-
-#[test]
-fn decodable_from_flags_intra_refresh_keyframe() {
-    let args = ["-x264-params", "intra-refresh=1", "-g", "25", "-bf", "0"];
-    let Some((_d, path)) = make_sample("gdr.mp4", &args) else {
-        return;
-    };
-    let v = video(&path);
-    let k = keys(&v)[1];
-    assert!(!decodable_from(&path, &v, t(0), k, far(), &|| false).unwrap());
 }
 
 #[test]

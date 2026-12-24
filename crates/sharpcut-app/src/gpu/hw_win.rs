@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Dxgi::{
 };
 use windows::core::Interface;
 
-use super::yuv::YuvPass;
+use super::yuv::{Extent, YuvPass};
 use super::{Gpu, Importer};
 
 /// Full access rights for the shared handles, as DXGI shared resources require for NT handles.
@@ -327,6 +327,7 @@ impl Importer for D3d11Importer {
         }
         let full = frame.color_range() == ff::color::Range::JPEG;
         let (w, h) = (frame.width(), frame.height());
+        let (offset, picture) = sharpcut_media::shown_area(frame);
         let ten_bit = match desc.Format {
             f if f == DXGI_FORMAT_NV12 => false,
             f if f == DXGI_FORMAT_P010 => true,
@@ -423,8 +424,12 @@ impl Importer for D3d11Importer {
             &cv,
             ten_bit,
             full,
-            sharpcut_media::uses_bt709(h),
-            (w, h),
+            sharpcut_media::frame_uses_bt709(frame),
+            Extent {
+                texture: (tw, th),
+                picture,
+                offset,
+            },
         );
         slot.last_use = Some(submitted);
         Ok(out)

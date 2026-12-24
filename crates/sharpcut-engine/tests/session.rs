@@ -3476,3 +3476,23 @@ fn opening_a_missing_file_says_it_was_not_found() {
             .wait_after(m, 1, |e| rejected(e) == Some(MessageKey::MediaNotFound))
     );
 }
+
+#[test]
+fn undoing_an_add_leaves_the_single_clip_project_current_and_the_two_clip_file_gone() {
+    let a = generate(Sample::AvH264);
+    let b = generate(Sample::AvSecond);
+    let d = dirs();
+    let r = rig_in(&d.cfg, &d.data);
+    r.open(&a.path);
+    r.at(1000);
+    r.edit_ok(UiCommand::InsertCut);
+    let m = r.add(&[&b.path]);
+    assert!(r.log.wait_after(m, 1, playlist_len(2)));
+    let two = r.implicit_all(&[&a.path, &b.path]);
+    wait_project(&two, |p| p.clips.len() == 2);
+    r.edit_ok(UiCommand::Undo);
+    let one = wait_project(&r.implicit(&a.path), |p| p.clips.len() == 1);
+    assert_eq!(one.clips.len(), 1);
+    sleep(Duration::from_millis(1500));
+    assert!(!two.exists(), "stale two-clip project: {two:?}");
+}

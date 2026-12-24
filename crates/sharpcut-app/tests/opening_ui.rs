@@ -6,6 +6,7 @@ use sharpcut_app::app::{AppDirs, AppHandle};
 use sharpcut_app::bind::bind_all;
 use sharpcut_app::bind::opening::{on_event, set_folder_opening, set_waiting};
 use sharpcut_app::{AppState, MainWindow};
+use sharpcut_engine::MessageKey;
 use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::player::{Event, PresentedFrame, VideoSink};
 use sharpcut_engine::session::SessionEvent;
@@ -147,7 +148,7 @@ fn the_old_players_events_do_not_end_the_wait_for_a_new_open() {
 }
 
 #[test]
-fn the_waiting_window_goes_when_the_player_never_answers() {
+fn a_silent_open_keeps_the_waiting_window_up_until_the_player_answers() {
     i_slint_backend_testing::init_no_event_loop();
     let win = MainWindow::new().unwrap();
     win.show().unwrap();
@@ -155,31 +156,21 @@ fn the_waiting_window_goes_when_the_player_never_answers() {
 
     on_event(&win, &SessionEvent::Opening(true));
     on_event(&win, &SessionEvent::Player(Event::OpenStarted));
-    mock_elapsed_time(Duration::from_secs(29));
-    assert!(s.get_opening_waiting(), "still within the limit");
-    mock_elapsed_time(Duration::from_secs(2));
-    assert!(!s.get_opening_waiting() && !s.get_modal_open());
+    mock_elapsed_time(Duration::from_secs(3600));
+    assert!(s.get_opening_waiting(), "a sleeping disk has no time limit");
 
-    // The session reading the files counts too, before the player starts.
-    on_event(&win, &SessionEvent::Opening(true));
-    mock_elapsed_time(Duration::from_secs(31));
-    assert!(!s.get_opening_waiting());
-
-    // Each step of the open starts the limit over.
-    on_event(&win, &SessionEvent::Opening(true));
-    mock_elapsed_time(Duration::from_secs(25));
-    on_event(&win, &SessionEvent::Player(Event::OpenStarted));
-    mock_elapsed_time(Duration::from_secs(25));
-    assert!(s.get_opening_waiting(), "restarted by the player's start");
-    mock_elapsed_time(Duration::from_secs(6));
-    assert!(!s.get_opening_waiting());
-
-    // An answer in time stops the clock: a later wait is not cut short by it.
-    on_event(&win, &SessionEvent::Opening(true));
-    on_event(&win, &SessionEvent::Player(Event::OpenStarted));
-    mock_elapsed_time(Duration::from_secs(20));
     on_event(&win, &SessionEvent::Player(Event::Opened(Vec::new())));
+    assert!(!s.get_opening_waiting());
+
     on_event(&win, &SessionEvent::Opening(true));
-    mock_elapsed_time(Duration::from_secs(20));
+    mock_elapsed_time(Duration::from_secs(3600));
+    assert!(s.get_opening_waiting(), "reading the files has none either");
+    on_event(&win, &SessionEvent::Player(Event::OpenStarted));
+    mock_elapsed_time(Duration::from_secs(3600));
     assert!(s.get_opening_waiting());
+    on_event(
+        &win,
+        &SessionEvent::Player(Event::Error(MessageKey::PlayerOpenFailed)),
+    );
+    assert!(!s.get_opening_waiting());
 }

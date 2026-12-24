@@ -5,6 +5,8 @@ mod concat;
 mod encoders;
 mod filters;
 mod run;
+#[cfg(target_os = "linux")]
+mod vaapi;
 mod video;
 
 use std::path::PathBuf;
@@ -17,6 +19,7 @@ pub use filters::{
     Rotate, Sharpen, SharpenMethod, Strength, interlaced_coding,
 };
 pub use run::transcode;
+pub use video::{editing_format, keeps_alpha};
 
 use crate::error::MediaError;
 use crate::export::Container;
@@ -110,6 +113,8 @@ pub struct VideoTarget {
     pub auto_deinterlace: bool,
     /// Shape the `size` raster is shown at, with pixels that are not square.
     pub display: Option<(u32, u32)>,
+    /// Fill `size` whatever its shape, without black bars.
+    pub stretch: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -145,12 +150,17 @@ pub struct TranscodeJob {
     pub tracks: Option<Vec<JoinTrack>>,
     /// The first input's attachments and cover art to carry; None: all.
     pub extras: Option<Vec<usize>>,
+    /// The video stream of a single input whose size and rotation were planned, as its container
+    /// states them. None: the first, turned by what its pictures say too.
+    pub planned: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TranscodeStats {
     pub frames: u64,
     pub duration_us: i64,
+    /// A source is damaged or cut off within the part asked for.
+    pub source_short: bool,
 }
 
 fn global_header(c: Container) -> bool {

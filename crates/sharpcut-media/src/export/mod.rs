@@ -9,10 +9,19 @@ pub mod join;
 mod movdovi;
 pub mod mux;
 pub mod remux;
+pub mod reshape;
 pub mod splice;
+pub mod spscrop;
 pub mod streams;
 
 pub type CancelCheck<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// What a copy of whole files found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Copied {
+    /// A source is damaged or cut off: the output holds less than it promises.
+    pub source_short: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum StreamType {
@@ -81,6 +90,32 @@ impl Container {
 
     pub fn is_ts(self) -> bool {
         matches!(self, Container::MpegTs | Container::M2ts)
+    }
+
+    /// Containers that drop another container's crop, which is warned about.
+    pub fn loses_crop(self) -> bool {
+        self.is_ts()
+            || matches!(
+                self,
+                Container::Flv
+                    | Container::Asf
+                    | Container::MpegPs
+                    | Container::Avi
+                    | Container::Ogg
+            )
+    }
+
+    /// Containers that drop a rotation and flips, as measured.
+    pub fn loses_rotation(self) -> bool {
+        !matches!(
+            self,
+            Container::Mp4 | Container::Mov | Container::Mkv | Container::WebM
+        )
+    }
+
+    /// A crop of the picture, next to the one inside the video.
+    pub fn keeps_crop(self) -> bool {
+        matches!(self, Container::Mp4 | Container::Mov | Container::Mkv)
     }
 
     pub fn supports_chapters(self) -> bool {

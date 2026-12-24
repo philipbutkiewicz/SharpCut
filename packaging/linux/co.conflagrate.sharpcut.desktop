@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SharpCut
+GenericName=Video Trimmer
+Comment=Lossless video trimmer
+Exec=sharpcut %f
+Icon=co.conflagrate.sharpcut
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+MimeType=application/x-sharpcut-project;video/mp4;video/x-m4v;video/quicktime;video/x-matroska;video/webm;video/x-msvideo;video/mp2t;video/mpeg;video/x-flv;video/x-ms-wmv;
+StartupWMClass=co.conflagrate.sharpcut

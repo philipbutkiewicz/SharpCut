@@ -16,11 +16,35 @@ pub fn long_paths_enabled() -> bool {
     sys::long_paths_enabled()
 }
 
+/// Client for NFS reports "NFS" for a mounted export; any other network volume is treated as SMB.
+fn is_nfs(fs_name: &str, remote: bool) -> bool {
+    remote && fs_name.eq_ignore_ascii_case("nfs")
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn label_for(fs_name: &str, remote: bool) -> String {
+    match (remote, is_nfs(fs_name, remote)) {
+        (_, true) => "NFS".into(),
+        (true, false) => "SMB".into(),
+        _ => fs_name.into(),
+    }
+}
+
 pub fn profile_for(fs_name: &str, remote: bool, name_max: Option<usize>) -> FsProfile {
-    let name = if remote { "smb" } else { fs_name };
+    let nfs = is_nfs(fs_name, remote);
+    let name = match (remote, nfs) {
+        (_, true) => "nfs",
+        (true, false) => "smb",
+        _ => fs_name,
+    };
     let caps = Caps {
         case_sensitive: None,
-        name_max: None,
+        // Unknown names fall back to the strictest rules.
+        name_max: if nfs {
+            name_max.filter(|&n| n > 0)
+        } else {
+            None
+        },
         remote,
     };
     let mut p = profile_from_fs(name, caps, HostOs::Windows);
@@ -78,7 +102,7 @@ mod sys {
     };
 
     use super::super::can_create;
-    use super::{VolumeInfo, is_unc, nearest_existing, profile_for};
+    use super::{VolumeInfo, is_unc, label_for, nearest_existing, profile_for};
 
     const DRIVE_REMOTE: u32 = 4;
     const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
@@ -134,7 +158,7 @@ mod sys {
 
         Ok(VolumeInfo {
             profile: profile_for(&fs_name, remote, Some(component_max as usize)),
-            label: if remote { "SMB".to_string() } else { fs_name },
+            label: label_for(&fs_name, remote),
             read_only: flags & FILE_READ_ONLY_VOLUME != 0
                 || !can_create(&existing, existing != std::path::absolute(dir)?),
             free_bytes: free,
@@ -213,6 +237,40 @@ mod tests {
         let p = profile_for("NTFS", false, Some(100));
         assert!(p.limits.contains(&(LengthUnit::Utf16Units, 100)));
         assert!(!p.fits_name(&"a".repeat(101)));
+    }
+
+    #[test]
+    fn remote_nfs_volume_is_nfs_with_the_reported_name_limit() {
+        let p = profile_for("NFS", true, Some(255));
+        assert_eq!(p.kind, FsKind::Nfs);
+        assert!(p.fits_name(&"a".repeat(255)));
+        assert!(!p.fits_name(&"a".repeat(256)));
+        assert!(p.reserved_device_names);
+        assert!(!p.forbidden.is_empty());
+        assert_eq!(label_for("NFS", true), "NFS");
+        // A short limit from the server is kept.
+        assert!(!profile_for("NFS", true, Some(100)).fits_name(&"a".repeat(101)));
+        // No limit reported: the strictest rules, still an NFS volume.
+        let none = profile_for("NFS", true, None);
+        assert_eq!(none.kind, FsKind::Nfs);
+        assert!(!none.fits_name(&"a".repeat(256)));
+    }
+
+    #[test]
+    fn network_labels() {
+        assert_eq!(label_for("NTFS", true), "SMB");
+        assert_eq!(label_for("NTFS", false), "NTFS");
+        assert_eq!(label_for("NFS", false), "NFS");
+        // A local volume that claims NFS is not an NFS mount.
+        assert_ne!(profile_for("NFS", false, Some(255)).kind, FsKind::Smb);
+    }
+
+    #[test]
+    fn local_zfs_volume_keeps_zfs_rules_on_windows() {
+        let p = profile_for("ZFS", false, Some(255));
+        assert_eq!(p.kind, FsKind::Zfs);
+        assert!(p.reserved_device_names);
+        assert_eq!(p.max_path, Some((LengthUnit::Utf16Units, 260)));
     }
 
     #[test]

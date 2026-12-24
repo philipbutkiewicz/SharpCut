@@ -45,6 +45,8 @@ export global BatchState {
     in property <[TemplateIssueRow]> template-issues;
     in property <bool> name-changes;
     in property <bool> can-start;
+    // Empty unless copies will lose a crop or rotation.
+    in property <string> copy-warning;
 
     out property <string> add-title: @tr("Add projects");
     out property <string> filter: @tr("SharpCut projects");
@@ -388,6 +390,11 @@ export component BatchDialog inherits Rectangle {
 
                     if BatchState.container == 0: Note {
                         text: @tr("Another container where the source's cannot hold the streams");
+                    }
+
+                    if BatchState.copy-warning != "": Note {
+                        text: BatchState.copy-warning;
+                        color: Theme.warning;
                     }
 
                     Field {

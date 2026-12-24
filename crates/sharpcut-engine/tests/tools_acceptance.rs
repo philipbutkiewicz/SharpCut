@@ -14,12 +14,16 @@ use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::export::types::OnExists;
 use sharpcut_engine::jobs::{JobId, JobState, JobView, Stage};
 use sharpcut_engine::messages::MessageKey;
+use sharpcut_engine::naming::DEFAULT_ROTATE_TEMPLATE;
 use sharpcut_engine::session::{Session, SessionDeps, SessionEvent, UiCommand};
 use sharpcut_engine::tools::*;
 use sharpcut_media::export::streams::probe_streams;
 use sharpcut_media::export::{Container, StreamType};
+use sharpcut_media::probe;
 use sharpcut_media::remote::{self, Credentials};
-use sharpcut_media::transcode::{AudioCodec, AudioTarget, HdrMode, RateControl, can_tone_map};
+use sharpcut_media::transcode::{
+    AudioCodec, AudioTarget, HdrMode, RateControl, Rotate, can_tone_map,
+};
 use sharpcut_testmedia::net::Server;
 use sharpcut_testmedia::process_dir;
 use sharpcut_testmedia::{
@@ -1046,4 +1050,35 @@ fn matching_merge_of_hdr_and_sdr_tone_maps_or_blocks() {
     let source = frames(&r.path("sdr.mp4")).frame_counters.len();
     let other = frames(&r.path("hdr.mp4")).frame_counters.len();
     assert!(facts.frame_counters.len().abs_diff(source + other) <= 2);
+}
+
+#[test]
+fn a_transform_copies_what_it_can_and_encodes_the_rest() {
+    if !x264_or_skip() {
+        return;
+    }
+    let r = rig();
+    r.inspect(1, &r.clip("a.mp4"));
+    r.inspect(
+        2,
+        &r.copy(&generate(Kind::ClosedGop, Cont::Ts).path, "b.ts"),
+    );
+    let spec = ToolSpec::Transform {
+        change: Change::Rotate(Rotate::Quarter),
+        method: Method::Lossless,
+        quality: 70,
+    };
+    let req = r.request(&[1, 2], spec, DEFAULT_ROTATE_TEMPLATE);
+    let preview = r.preview(req.clone());
+    let reencoded: Vec<bool> = preview.transforms.iter().map(|t| t.reencoded).collect();
+    assert_eq!(reencoded, [false, true]);
+    let ids = r.enqueue(req);
+    assert_eq!(ids.len(), 2);
+    for (id, turned) in ids.into_iter().zip([90, 0]) {
+        let v = probe(&r.done(id)).unwrap().video.unwrap();
+        assert_eq!(v.rotation, turned);
+        assert_eq!(v.width > v.height, turned == 90);
+    }
+    assert_eq!(r.written(), ["a-rotated.mp4", "b-rotated.ts"]);
+    r.no_parts();
 }

@@ -16,7 +16,7 @@ use super::chapters::Chapter;
 use super::containers::{Compat, check_stream};
 use super::mux::{Muxer, OutputStreamSpec};
 use super::streams::{SourceStream, probe_metadata, probe_streams};
-use super::{CancelCheck, Container, StreamType};
+use super::{CancelCheck, Container, Copied, StreamType};
 use crate::error::MediaError;
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
 use crate::probe::{Input, open, read_packet};
@@ -474,7 +474,11 @@ fn layout(spans: &[Span]) -> Vec<Part> {
 }
 
 /// The caller owns `job.output` as a part file.
-pub fn join(job: &JoinJob, progress: &dyn Fn(f32), cancel: CancelCheck) -> Result<(), MediaError> {
+pub fn join(
+    job: &JoinJob,
+    progress: &dyn Fn(f32),
+    cancel: CancelCheck,
+) -> Result<Copied, MediaError> {
     crate::probe::init();
     let count = job.inputs.len();
     if count == 0 || !(job.chapters.is_empty() || job.chapters.len() == count) {
@@ -540,6 +544,7 @@ pub fn join(job: &JoinJob, progress: &dyn Fn(f32), cancel: CancelCheck) -> Resul
     let total: u64 = sizes.iter().sum();
     let (mut done, mut reported) = (0, 0.0);
     let mut video_out = VideoOut::default();
+    let mut source_short = false;
     for part in parts {
         let (v, span) = (&videos[part.input], &spans[part.input]);
         let mut ctx = open(&job.inputs[part.input])?;
@@ -591,6 +596,7 @@ pub fn join(job: &JoinJob, progress: &dyn Fn(f32), cancel: CancelCheck) -> Resul
             }
         }
         video_out.flush(v, part, &mut out)?;
+        source_short |= ctx.short(None);
         // A source that reads short must not pass for the whole part.
         if seen + 1_000_000 < span.end {
             return Err(MediaError::Truncated { partial: true });
@@ -602,5 +608,5 @@ pub fn join(job: &JoinJob, progress: &dyn Fn(f32), cancel: CancelCheck) -> Resul
     }
     out.finish()?;
     progress(1.0);
-    Ok(())
+    Ok(Copied { source_short })
 }

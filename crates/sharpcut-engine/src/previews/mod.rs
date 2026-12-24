@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use sharpcut_media::{Demuxer, MediaError, Packet, Rational, Timestamp, remote};
+use sharpcut_media::{Demuxer, MediaError, MediaInfo, Packet, Rational, Timestamp, remote};
 use sharpcut_previews::{Peak, PreviewCache, Waveform, cache_key};
 
 use crate::job::CancelToken;
@@ -89,6 +89,10 @@ impl FileData {
 
 /// Evicting must spare what another worker is writing and what the open project shows.
 fn evict_unused(cache: &PreviewCache, limit: u64) {
+    // One at a time: a file this holds looks in use to another eviction, and two that remove the
+    // same file both go on to the next.
+    static EVICTING: Mutex<()> = Mutex::new(());
+    let _evicting = lock(&EVICTING);
     let files: Vec<_> = lock(&IN_USE).iter().filter_map(Weak::upgrade).collect();
     let keep: Vec<String> = files.iter().map(|f| lock(&f.key).clone()).collect();
     cache.evict(limit, &keep);
@@ -188,21 +192,31 @@ struct Opened {
     seekable: bool,
 }
 
+fn file_key(path: &Path, info: &MediaInfo) -> Option<String> {
+    let id = MediaIdentity::of(path).ok()?;
+    let video = info.video.as_ref()?;
+    let mut key = cache_key(&id.path, id.size, id.mtime_unix_ms);
+    // Pictures cached before they were turned or cropped must not be reused.
+    if video.rotation != 0 {
+        key = format!("{key}r{}", video.rotation);
+    }
+    let c = video.crop;
+    if c != Default::default() {
+        key = format!("{key}c{}-{}-{}-{}", c.top, c.bottom, c.left, c.right);
+    }
+    Some(key)
+}
+
 fn open_file(ctx: &Ctx, file: &FileData) -> Option<Opened> {
     // Reading a URL here would download it.
     if remote::is_remote(&file.path) {
         return None;
     }
-    let id = MediaIdentity::of(&file.path).ok()?;
-    let mut key = cache_key(&id.path, id.size, id.mtime_unix_ms);
     let mut demuxer = Demuxer::open(&file.path, Some(usize::MAX)).ok()?;
     let info = demuxer.info();
     let video = info.video.as_ref()?;
     let duration = video.duration.or(info.duration)?;
-    // Pictures cached before they were turned must not be reused.
-    if video.rotation != 0 {
-        key = format!("{key}r{}", video.rotation);
-    }
+    let key = file_key(&file.path, info)?;
     let start = info.start;
     let seekable = demuxer.has_seek_index();
     {
@@ -226,6 +240,8 @@ fn open_file(ctx: &Ctx, file: &FileData) -> Option<Opened> {
 thread_local! {
     /// Reads left on this thread before one fails.
     static FAIL_AFTER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    /// Times this thread opened a file to read its audio by blocks.
+    static OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 fn read(demuxer: &mut Demuxer) -> Result<Option<Packet>, MediaError> {

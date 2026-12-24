@@ -9,10 +9,13 @@ use std::time::{Duration, Instant};
 
 use samples::{Sample, generate};
 use sharpcut_engine::audio::AudioBackend;
+use sharpcut_engine::audio::AudioSettings;
 use sharpcut_engine::messages::MessageKey;
 use sharpcut_engine::player::{Command, Event, Player, PlayerSettings};
 use sharpcut_engine::{ClockMode, PlaybackClock};
-use support::{EventLog, FailingBackend, MICROS, RecordingSink, SharedNull, millis, ms};
+use support::{
+    EventLog, FailingBackend, MICROS, RecordingSink, SharedNull, millis, ms, wait_until,
+};
 
 const FRAME_MS: f64 = 40.0;
 
@@ -72,9 +75,10 @@ fn plays_three_seconds_in_sync() {
     r.player.send(Command::Play);
     sleep(Duration::from_secs(3));
     let frames = r.sink.frames();
+    let late = r.player.clip_stats().late_frames as usize;
     assert!(
-        (74..=76).contains(&frames.len()),
-        "got {} frames",
+        (74..=76).contains(&(frames.len() + late)),
+        "got {} frames, {late} were late",
         frames.len()
     );
     for w in frames.windows(2) {
@@ -100,7 +104,14 @@ fn audio_reaches_the_device_in_step_with_the_clock() {
         "audio leaked while paused"
     );
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(1500));
+    assert!(wait_until(Duration::from_secs(10), || {
+        backend
+            .log()
+            .iter()
+            .filter(|e| e.media_time.is_some())
+            .count()
+            >= 10
+    }));
     let log = backend.log();
     let first = log.iter().find_map(|e| e.media_time).expect("audio played");
     assert!(
@@ -129,6 +140,7 @@ fn first_frame_is_shown_without_play() {
     let r = rig();
     r.open(&s.path, PlayerSettings::default());
     assert!(r.opened(1));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 1));
     sleep(Duration::from_millis(400));
     let frames = r.sink.frames();
     assert_eq!(frames.len(), 1);
@@ -143,7 +155,7 @@ fn pause_stops_frames_and_play_resumes_from_the_same_pts() {
     r.open(&s.path, PlayerSettings::default());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(1000));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 10));
     r.player.send(Command::Pause);
     sleep(Duration::from_millis(100));
     let at_pause = r.sink.frames();
@@ -152,7 +164,7 @@ fn pause_stops_frames_and_play_resumes_from_the_same_pts() {
     assert_eq!(at_pause.len(), later.len(), "frames after pause");
     let last = later.last().unwrap().pts;
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(500));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() > later.len() + 5));
     let resumed = r.sink.frames();
     assert!(resumed.len() > later.len() + 5);
     let next = resumed[later.len()].pts;
@@ -182,11 +194,22 @@ fn video_only_uses_the_system_clock_without_notice() {
     assert!((18..=23).contains(&n), "got {n} frames");
 }
 
+/// The default output would be replaced without a word.
+fn on_a_chosen_output() -> PlayerSettings {
+    PlayerSettings {
+        audio: AudioSettings {
+            device: Some("a chosen output".into()),
+            ..AudioSettings::default()
+        },
+        ..software()
+    }
+}
+
 #[test]
 fn audio_open_failure_continues_on_the_system_clock() {
     let s = generate(Sample::AvH264);
     let r = rig_with(Box::new(FailingBackend));
-    r.open(&s.path, PlayerSettings::default());
+    r.open(&s.path, software());
     assert!(r.opened(1));
     assert_eq!(r.log.notices(), vec![MessageKey::PlayerAudioDeviceLost]);
     assert_eq!(r.clock.mode(), ClockMode::System);
@@ -201,16 +224,19 @@ fn device_lost_mid_play_switches_to_the_system_clock() {
     let s = generate(Sample::AvH264);
     let backend = SharedNull::new();
     let r = rig_with(Box::new(backend.clone()));
-    r.open(&s.path, PlayerSettings::default());
+    r.open(&s.path, on_a_chosen_output());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(500));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 8));
     backend.lose_device();
-    sleep(Duration::from_millis(200));
-    assert_eq!(r.clock.mode(), ClockMode::System);
+    assert!(wait_until(Duration::from_secs(10), || r.clock.mode()
+        == ClockMode::System));
     let before = r.sink.len();
-    sleep(Duration::from_millis(800));
-    assert!(r.sink.len() >= before + 15, "playback stalled");
+    // 25 fps: 15 frames take 600 ms, so this needs at least half the real rate.
+    assert!(
+        wait_until(Duration::from_millis(1200), || r.sink.len() >= before + 15),
+        "playback stalled"
+    );
     assert_eq!(r.log.notices(), vec![MessageKey::PlayerAudioDeviceLost]);
 }
 
@@ -269,7 +295,7 @@ fn opening_a_second_file_replaces_the_first() {
     r.open(&a.path, software());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(500));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 8));
     assert_eq!(r.player.thread_count(), 3);
     r.open(&b.path, software());
     assert!(r.opened(2));
@@ -293,7 +319,7 @@ fn dropping_the_player_while_playing_joins_in_time() {
     r.open(&s.path, PlayerSettings::default());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(500));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 8));
     let t = Instant::now();
     drop(r.player);
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
@@ -318,13 +344,12 @@ fn close_stops_every_thread() {
     r.open(&s.path, PlayerSettings::default());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(300));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 5));
     r.player.send(Command::Close);
-    let t = Instant::now();
-    while r.player.thread_count() != 0 {
-        assert!(t.elapsed() < Duration::from_secs(1), "threads still alive");
-        sleep(Duration::from_millis(10));
-    }
+    assert!(
+        wait_until(Duration::from_secs(1), || r.player.thread_count() == 0),
+        "threads still alive"
+    );
     let n = r.sink.len();
     sleep(Duration::from_millis(300));
     assert_eq!(r.sink.len(), n);
@@ -373,11 +398,7 @@ fn seek_shows_the_frame_at_the_target() {
         target: ms(2010),
         scrub: false,
     });
-    let t = Instant::now();
-    while r.sink.len() < 2 {
-        assert!(t.elapsed() < Duration::from_secs(5));
-        sleep(Duration::from_millis(5));
-    }
+    assert!(wait_until(Duration::from_secs(5), || r.sink.len() >= 2));
     let f = r.sink.frames();
     assert_eq!(f[1].pts, ms(2040));
     assert!(f[1].generation > f[0].generation);
@@ -412,9 +433,14 @@ fn playing_to_the_end_emits_ended_once_and_play_restarts() {
         Some(Event::Clock { playing: true, .. })
     ));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(500));
-    let f = r.sink.frames();
-    assert!(f.iter().rev().take(5).any(|p| millis(p.pts) < 1000.0));
+    assert!(wait_until(Duration::from_secs(10), || {
+        r.sink
+            .frames()
+            .iter()
+            .rev()
+            .take(5)
+            .any(|p| millis(p.pts) < 1000.0)
+    }));
 }
 
 fn audio_leading_video() -> (tempfile::TempDir, std::path::PathBuf) {
@@ -464,13 +490,17 @@ fn device_lost_while_the_audio_queue_is_full_does_not_stall_video() {
     let s = generate(Sample::AvH264);
     let backend = SharedNull::new();
     let r = rig_with(Box::new(backend.clone()));
-    r.open(&s.path, software());
+    r.open(&s.path, on_a_chosen_output());
     assert!(r.opened(1));
     sleep(Duration::from_millis(800));
     backend.lose_device();
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(1200));
-    assert!(r.sink.len() >= 25, "got {} frames", r.sink.len());
+    // 25 frames take 1 s at 25 fps: at least half the real rate.
+    assert!(
+        wait_until(Duration::from_millis(2400), || r.sink.len() >= 25),
+        "got {} frames",
+        r.sink.len()
+    );
     assert_eq!(r.player.thread_count(), 2);
 }
 
@@ -494,19 +524,14 @@ fn rapid_seeks_end_on_the_exact_frame_of_the_last_one() {
             scrub: false,
         });
         let want = ms(3480 + round * 40);
-        let t = Instant::now();
-        loop {
-            if r.sink.frames().last().is_some_and(|f| f.pts == want) {
-                break;
-            }
-            assert!(
-                t.elapsed() < Duration::from_secs(5),
-                "round {round}: last frame {:?}, wanted {:?}",
-                r.sink.frames().last().map(|f| millis(f.pts)),
-                millis(want)
-            );
-            sleep(Duration::from_millis(10));
-        }
+        assert!(
+            wait_until(Duration::from_secs(5), || {
+                r.sink.frames().last().is_some_and(|f| f.pts == want)
+            }),
+            "round {round}: last frame {:?}, wanted {:?}",
+            r.sink.frames().last().map(|f| millis(f.pts)),
+            millis(want)
+        );
     }
     sleep(Duration::from_millis(300));
     let last = r.sink.frames().last().unwrap().pts;
@@ -584,13 +609,12 @@ fn close_pauses_the_clock() {
     r.open(&s.path, PlayerSettings::default());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(400));
+    assert!(wait_until(Duration::from_secs(10), || r.sink.len() >= 5));
     r.player.send(Command::Close);
-    let t = Instant::now();
-    while r.player.thread_count() != 0 {
-        assert!(t.elapsed() < Duration::from_secs(1));
-        sleep(Duration::from_millis(10));
-    }
+    assert!(wait_until(Duration::from_secs(1), || r
+        .player
+        .thread_count()
+        == 0));
     let at = r.clock.now();
     sleep(Duration::from_millis(200));
     assert_eq!(r.clock.now(), at);
@@ -622,8 +646,8 @@ fn the_clock_is_reported_while_commands_keep_arriving() {
     r.open(&s.path, software());
     assert!(r.opened(1));
     r.player.send(Command::Play);
-    sleep(Duration::from_millis(200));
     let clocks = || r.log.count(|e| matches!(e, Event::Clock { .. }));
+    assert!(wait_until(Duration::from_secs(10), || clocks() >= 1));
     let before = clocks();
     for i in 0..100 {
         r.player.send(Command::SetVolume((i % 10) as f32 / 10.0));

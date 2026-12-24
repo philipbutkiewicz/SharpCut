@@ -23,6 +23,26 @@ pub fn process_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// Disk images for tests. macOS says "Resource busy" now and then: asked again, it goes.
+#[cfg(target_os = "macos")]
+pub fn hdiutil(args: &[&str]) {
+    for tries in 1.. {
+        let out = std::process::Command::new("hdiutil")
+            .args(args)
+            .output()
+            .unwrap();
+        if out.status.success() {
+            return;
+        }
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            said.contains("Resource busy") && tries < 20,
+            "hdiutil {args:?}: {said}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::process::Command;

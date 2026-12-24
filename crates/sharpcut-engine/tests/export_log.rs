@@ -55,7 +55,7 @@ fn a_done_output_gets_a_log_saying_how_the_cut_moved() {
     let out = &report.outputs[0].path;
     let log = read(&log_of(out));
     assert!(
-        log.starts_with("SharpCut export log\nSharpCut 2.0.0\nDate: "),
+        log.starts_with("SharpCut export log\nSharpCut 2.1.0\nDate: "),
         "{log}"
     );
     let source = fs::canonicalize(&rig.sources[0].path).unwrap();

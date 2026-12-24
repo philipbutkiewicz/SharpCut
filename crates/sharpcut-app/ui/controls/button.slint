@@ -10,6 +10,9 @@ export component Button inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> large;
+    // One of several to choose from; the owner sets `checked`.
+    in property <bool> toggle;
+    in property <bool> checked;
     in property <bool> enabled: true;
     in property <bool> show-hover;
     in property <bool> show-pressed;
@@ -33,6 +36,7 @@ export component Button inherits Rectangle {
     border-radius: Theme.r-md;
     border-width: 1px;
     border-color: !enabled ? (kind == ButtonKind.ghost ? transparent : Theme.border)
+        : checked ? Theme.accent
         : kind == ButtonKind.secondary ? (pressed ? Theme.border-strong : hovered ? Theme.border-strong : Theme.border)
         : transparent;
     background: kind == ButtonKind.primary
@@ -40,7 +44,7 @@ export component Button inherits Rectangle {
         : kind == ButtonKind.danger
         ? (!enabled ? Theme.bg-3 : pressed ? Theme.danger-pressed : hovered ? Theme.danger-hover : Theme.danger)
         : kind == ButtonKind.secondary
-        ? (!enabled ? Theme.bg-2 : pressed ? Theme.surface-pressed : hovered ? Theme.surface-hover : Theme.bg-3)
+        ? (!enabled ? Theme.bg-2 : checked ? Theme.selection-strong : pressed ? Theme.surface-pressed : hovered ? Theme.surface-hover : Theme.bg-3)
         : (pressed ? Theme.surface-pressed : hovered ? Theme.surface-hover : transparent);
     animate background { duration: Theme.dur-fast; }
     animate border-color { duration: Theme.dur-fast; }
@@ -48,6 +52,8 @@ export component Button inherits Rectangle {
     accessible-role: AccessibleRole.button;
     accessible-label: text;
     accessible-enabled: enabled;
+    accessible-checkable: toggle;
+    accessible-checked: checked;
     accessible-action-default => {
         if (root.enabled) {
             root.clicked();

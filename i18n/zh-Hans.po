@@ -52,6 +52,14 @@ msgstr "32 位浮点"
 msgid "5 seconds"
 msgstr "5 秒"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° left"
+msgstr "向左 90°"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "90° right"
+msgstr "向右 90°"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "A class needs its own name."
 msgstr "每个类别需要唯一的名称。"
@@ -90,6 +98,10 @@ msgstr "已安装同名同版本的模型，因此未添加此模型。它位于
 #: crates/sharpcut-engine/src/messages.rs (EditStartAtOrAfterDuration)
 msgid "A segment cannot start at or after the end of the video"
 msgstr "片段不能从视频结尾或其之后开始"
+
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "A source is damaged or cut short"
+msgstr "源文件已损坏或被截断"
 
 #: crates/sharpcut-engine/src/messages.rs (TemplateUnterminated)
 msgid "A variable in the file name template is not closed"
@@ -336,6 +348,10 @@ msgstr "自动"
 msgid "Back to lossless"
 msgstr "返回无损"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Back-step cache"
+msgstr "后退缓存"
+
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Background class"
 msgstr "背景类别"
@@ -401,6 +417,11 @@ msgstr "空白画面"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Blue/Green"
 msgstr "蓝绿"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Bottom"
+msgstr "下"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Box format"
@@ -568,7 +589,7 @@ msgstr "选择视频，添加帧，然后拖动框出每个要查找的目标。
 msgid "Choose a working folder first"
 msgstr "请先选择工作文件夹"
 
-#: crates/sharpcut-app/ui/tools/transcode.slint
+#: crates/sharpcut-app/ui/tools/output.slint
 msgid "Choose an output folder"
 msgstr "请选择输出文件夹"
 
@@ -704,6 +725,15 @@ msgstr "封面图片"
 msgid "Create segments"
 msgstr "创建片段"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Crop"
+msgstr "裁剪"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Crop area"
+msgstr "裁剪区域"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop bottom"
 msgstr "底部裁剪"
@@ -727,6 +757,14 @@ msgstr "顶部裁剪"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Crop top, bottom"
 msgstr "裁剪：上、下"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportCropShows)
+msgid "Cropped edges will show in {container}"
+msgstr "在 {container} 中，已裁掉的边缘会显示出来"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Crop…"
+msgstr "裁剪…"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Current file"
@@ -1071,6 +1109,10 @@ msgstr "文件"
 msgid "Files at once"
 msgstr "同时处理的文件数"
 
+#: crates/sharpcut-app/ui/disposal.slint
+msgid "Files the trash refuses are deleted permanently."
+msgstr "回收站拒收的文件将被永久删除。"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Fill"
 msgstr "填充"
@@ -1138,6 +1180,11 @@ msgstr "帧率"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Frame {} of {}"
 msgstr "第 {} 帧，共 {} 帧"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Free"
+msgstr "自由"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Frozen"
@@ -1455,6 +1502,11 @@ msgstr "引导部分已隐藏，起点 {}"
 msgid "Learning: {}% done"
 msgstr "学习中：已完成 {}%"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Left"
+msgstr "左"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "许可证"
@@ -1578,6 +1630,10 @@ msgstr "合并文件名模板"
 #: crates/sharpcut-app/ui/tools/chapters.slint
 msgid "Merged timeline"
 msgstr "合并后的时间线"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Method"
+msgstr "方式"
 
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Minimum seconds"
@@ -1772,6 +1828,11 @@ msgstr "还没有片段。"
 msgid "No segments yet. Press {} to insert a cut."
 msgstr "还没有片段。按 {} 插入剪切。"
 
+#: crates/sharpcut-engine/src/messages.rs (PlayerAudioUnplayable)
+msgid ""
+"No sound: this audio track's channel count ({channels}) is not supported"
+msgstr "无声音：不支持此音轨的声道数（{channels}）"
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "No source file qualified"
 msgstr "没有符合条件的源文件"
@@ -1873,6 +1934,14 @@ msgstr "每帧一帧"
 msgid "Online file"
 msgstr "在线文件"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only H.264 and HEVC can be cropped without re-encoding."
+msgstr "只有 H.264 和 HEVC 可以不重新编码就裁剪。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Only MP4, MOV and MKV can be rotated without re-encoding."
+msgstr "只有 MP4、MOV 和 MKV 可以不重新编码就旋转。"
+
 #: crates/sharpcut-engine/src/messages.rs (UrlUnsupported)
 msgid "Only http, https and ftp addresses are supported"
 msgstr "仅支持 http、https 和 ftp 地址"
@@ -1950,6 +2019,11 @@ msgstr "正在打开文件… {}%"
 msgid "Opening media…"
 msgstr "正在打开媒体…"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "shape"
+msgid "Original"
+msgstr "原始"
+
 #: crates/sharpcut-app/ui/state.slint
 msgid "Original size"
 msgstr "原始大小"
@@ -2026,6 +2100,10 @@ msgstr "全部暂停"
 msgid "Paused"
 msgstr "已暂停"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Percent"
+msgstr "百分比"
+
 #: crates/sharpcut-app/ui/controls/panel.slint
 msgid "Pin panel"
 msgstr "固定面板"
@@ -2077,6 +2155,10 @@ msgstr "预设名称"
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Press a key"
 msgstr "请按一个键"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Preview"
+msgstr "预览"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Previous Cut"
@@ -2294,6 +2376,15 @@ msgstr "全部重置"
 msgid "Resize"
 msgstr "缩放方式"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Resize"
+msgstr "调整大小"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Resize…"
+msgstr "调整大小…"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Resolution"
 msgstr "分辨率"
@@ -2301,6 +2392,14 @@ msgstr "分辨率"
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Restart required"
 msgstr "需要重启"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore"
+msgstr "恢复"
+
+#: crates/sharpcut-app/ui/dialogs_project.slint
+msgid "Restore the unsaved changes to {0} from {1}?"
+msgstr "要恢复 {0} 在 {1} 的未保存更改吗？"
 
 #: crates/sharpcut-app/ui/tools/jobs.slint
 msgid "Resume"
@@ -2326,9 +2425,23 @@ msgstr "还原"
 msgid "Review"
 msgstr "查看"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Right"
+msgstr "右"
+
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Rotate"
 msgstr "旋转"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "tool"
+msgid "Rotate"
+msgstr "旋转"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Rotate…"
+msgstr "旋转…"
 
 #: crates/sharpcut-app/ui/export_progress.slint
 msgid "Run in Background"
@@ -2587,6 +2700,14 @@ msgstr "设置…"
 msgctxt "tab"
 msgid "Setup"
 msgstr "安装"
+
+#: crates/sharpcut-app/ui/training/training.slint
+msgid "Setup is already running in another window."
+msgstr "安装已在另一个窗口中进行。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Shape"
+msgstr "形状"
 
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "SharpCut"
@@ -3023,6 +3144,10 @@ msgstr "第一个章节不是从 0:00 开始"
 msgid "The frame could not be read"
 msgstr "无法读取该画面"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "The hidden edges stay in the file and can be recovered."
+msgstr "隐藏的边缘仍留在文件中，可以恢复。"
+
 #: crates/sharpcut-engine/src/messages.rs (EditLastSegmentOpen)
 msgid "The last segment has no end yet, set its end first"
 msgstr "最后一个片段还没有结束点，请先设置"
@@ -3166,6 +3291,10 @@ msgstr "无法读取项目文件"
 msgid "The project was converted without problems"
 msgstr "项目已顺利转换"
 
+#: crates/sharpcut-engine/src/messages.rs (SessionRecoveryFailed)
+msgid "The recovery copy could not be written"
+msgstr "无法写入恢复副本"
+
 #: crates/sharpcut-engine/src/messages.rs (AudioDeviceNotFound)
 msgid "The selected audio output device was not found"
 msgstr "找不到所选的音频输出设备"
@@ -3246,6 +3375,10 @@ msgstr "没有读取媒体文件的权限"
 msgid "There is no video to edit"
 msgstr "没有可编辑的视频"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "These files cannot be cropped without re-encoding."
+msgstr "这些文件必须重新编码才能裁剪。"
+
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "They are moved to the trash."
 msgstr "它们会被移到回收站。"
@@ -3274,6 +3407,10 @@ msgstr "无法导出此媒体"
 msgid "This model is already installed."
 msgstr "该模型已安装。"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "This takes longer and loses some quality."
+msgstr "这会花更长时间，并损失一些质量。"
+
 #: crates/sharpcut-app/ui/detect.slint
 msgid "Threshold"
 msgstr "阈值"
@@ -3301,6 +3438,11 @@ msgstr "切换全屏"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
 msgstr "工具"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgctxt "side"
+msgid "Top"
+msgstr "上"
 
 #: crates/sharpcut-app/ui/segments.slint
 msgid "Total"
@@ -3344,6 +3486,10 @@ msgid "Training is not supported on this computer."
 msgstr "此电脑不支持训练。"
 
 #: crates/sharpcut-app/ui/training/training.slint
+msgid "Training is running in another window."
+msgstr "另一个窗口中正在进行训练。"
+
+#: crates/sharpcut-app/ui/training/training.slint
 msgid "Training needs its own copy of Python and PyTorch."
 msgstr "训练需要单独的 Python 和 PyTorch。"
 
@@ -3358,6 +3504,10 @@ msgstr "转码"
 #: crates/sharpcut-app/ui/main.slint
 msgid "Transcode…"
 msgstr "转码…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Transformation"
+msgstr "变换"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Two corners"
@@ -3500,6 +3650,18 @@ msgstr "WebM"
 msgid "Width"
 msgstr "宽度"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Will be re-encoded: {}."
+msgstr "将重新编码：{}。"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding"
+msgstr "不重新编码"
+
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "Without re-encoding, only the right and bottom can be cropped here."
+msgstr "此处不重新编码时只能裁剪右侧和底部。"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Working Folder…"
 msgstr "工作文件夹…"
@@ -3588,6 +3750,11 @@ msgstr "立体声"
 msgid "{0} (auto-saved)"
 msgstr "{0}（已自动保存）"
 
+#: crates/sharpcut-app/ui/tools/transform.slint
+msgid "{0} and {n} more"
+msgid_plural "{0} and {n} more"
+msgstr[0] "{0} 和另外 {n} 个"
+
 #: crates/sharpcut-app/ui/dialogs_project.slint
 msgid ""
 "{0} has changed since the project was saved, so the segments may no longer "
@@ -3635,6 +3802,10 @@ msgstr "{clip} 将转换为与第一个文件一致"
 #: crates/sharpcut-engine/src/messages.rs (ExportDownmixed)
 msgid "{clip}: {from}-channel audio will be downmixed to {to}"
 msgstr "{clip}：{from} 声道音频将缩混为 {to}"
+
+#: crates/sharpcut-engine/src/messages.rs (ExportRotationLost)
+msgid "{container} cannot keep the rotation"
+msgstr "{container} 无法保留旋转"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportChaptersSkipped)
 msgid "{container} does not support chapters, they were left out"
@@ -3724,6 +3895,10 @@ msgid ""
 "software encoder"
 msgstr "{name} 为隔行扫描：请开启反交错，或保持尺寸并使用软件编码器"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolTransformInterlaced)
+msgid "{name} is interlaced: use Transcode with Deinterlace"
+msgstr "{name} 为隔行扫描：请使用转码并开启去隔行"
+
 #: crates/sharpcut-engine/src/messages.rs (ChaptersTooShort)
 msgid "{name} is shorter than 10 seconds"
 msgstr "{name} 短于 10 秒"
@@ -3752,6 +3927,10 @@ msgstr "{name}：音频不同，无法复制"
 msgid "{name}: audio will be resampled to {rate} Hz"
 msgstr "{name}：音频将重采样为 {rate} Hz"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolCropShows)
+msgid "{name}: cropped edges will show in {container}"
+msgstr "{name}：在 {container} 中，已裁掉的边缘会显示出来"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolDownmixed)
 msgid "{name}: extra audio channels are mixed down to {channels}"
 msgstr "{name}：多余的声道将缩混为 {channels}"
@@ -3764,9 +3943,23 @@ msgstr "{name}：章节不会保留"
 msgid "{name}: markers could not be saved"
 msgstr "{name}：无法保存标记"
 
+#: crates/sharpcut-engine/src/messages.rs (ToolRotationIgnored)
+msgid ""
+"{name}: some players, such as {player}, ignore the rotation in {container}"
+msgstr "{name}：部分播放器（如 {player}）会忽略 {container} 中的旋转"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolCropIgnored)
+msgid ""
+"{name}: some players, such as {player}, still show some of the cropped edges"
+msgstr "{name}：部分播放器（如 {player}）仍会显示部分被裁剪的边缘"
+
 #: crates/sharpcut-engine/src/messages.rs (ToolSubtitleStyles)
 msgid "{name}: subtitle styles differ from the first file and will not be kept"
 msgstr "{name}：字幕样式与第一个文件不同，将不会保留"
+
+#: crates/sharpcut-engine/src/messages.rs (ToolSecondViewLost)
+msgid "{name}: the second view or transparency will be lost"
+msgstr "{name}：第二视角或透明度将丢失"
 
 #: crates/sharpcut-engine/src/messages.rs (ToolTooManyChannels)
 msgid "{name}: {codec} cannot hold this many channels"
@@ -3904,6 +4097,12 @@ msgstr "{}%"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{}, source size"
 msgstr "{}，原始尺寸"
+
+#~ msgid "Cropped edges will show in MPEG-TS"
+#~ msgstr "在 MPEG-TS 中，已裁掉的边缘会显示出来"
+
+#~ msgid "{name}: cropped edges will show in MPEG-TS"
+#~ msgstr "{name}：在 MPEG-TS 中，已裁掉的边缘会显示出来"
 
 #~ msgid "Playback reached the end"
 #~ msgstr "播放已到结尾"

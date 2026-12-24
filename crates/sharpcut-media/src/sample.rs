@@ -6,6 +6,7 @@ use ff::format::Pixel;
 use ff::software::scaling;
 use ffmpeg_next as ff;
 
+use crate::crop::PictureDecoder;
 use crate::demux::{Demuxer, StreamKind};
 use crate::error::MediaError;
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
@@ -211,13 +212,14 @@ pub fn sample_pictures(
     demuxer.keep_only(StreamKind::Video);
     let info = demuxer.info().clone();
     let video = info.video.as_ref().ok_or(MediaError::NoVideo)?;
-    let mut context =
-        ff::codec::context::Context::from_parameters(demuxer.video_parameters()).map_err(fail)?;
+    let params = demuxer.video_parameters();
+    let mut context = ff::codec::context::Context::from_parameters(params.clone()).map_err(fail)?;
     context.set_threading(ff::threading::Config {
         kind: ff::threading::Type::Frame,
         count: 0,
     });
-    let mut decoder = context.decoder().video().map_err(fail)?;
+    let decoder = context.decoder().video().map_err(fail)?;
+    let mut decoder = PictureDecoder::new(decoder, &params);
     let duration = video.duration.or(info.duration);
     let mut sampler = Sampler {
         every: i64::from(every_ms.max(1)),

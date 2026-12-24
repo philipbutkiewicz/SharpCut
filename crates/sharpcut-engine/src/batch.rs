@@ -10,6 +10,8 @@ use sharpcut_media::{Rational, Timestamp, remote};
 
 use crate::export::location::resolve_dir;
 use crate::export::names::{NameInputs, NameItem, is_protected, name_outputs};
+use crate::export::planner::copy_losses;
+use crate::export::same_source::{container_of_source, resolve_params};
 use crate::export::service::{ExportWork, Probed, scan_source};
 use crate::export::types::{Consent, ExportMode, ExportRequest, OnExists, OutputLocation};
 use crate::export::{ClipInput, ExportExecutor, PlanInputs, plan, source_container};
@@ -88,6 +90,8 @@ pub struct BatchItem {
     pub status: BatchStatus,
     pub output: Option<PathBuf>,
     sources: Vec<PathBuf>,
+    /// The videos the segments use, the first segment's first.
+    used: Vec<PathBuf>,
 }
 
 /// The checked list, which is exactly what gets queued.
@@ -354,6 +358,20 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+/// The first segment's video first: "Same as source" goes by it.
+fn used_videos(project: &Project) -> Vec<PathBuf> {
+    let mut videos = Vec::new();
+    for s in &project.segments {
+        let clip = project.clips.iter().find(|c| c.id == s.clip);
+        if let Some(c) = clip
+            && !videos.contains(&c.path)
+        {
+            videos.push(c.path.clone());
+        }
+    }
+    videos
+}
+
 /// The pre-flight. Reads the project files and looks at their videos; writes nothing.
 pub fn check(projects: &[PathBuf], options: &BatchOptions, settings: &ExportSettings) -> BatchPlan {
     check_until(projects, options, settings, &CancelToken::new())
@@ -394,6 +412,7 @@ pub fn check_until(
                 status: BatchStatus::Unreadable,
                 output: None,
                 sources: Vec::new(),
+                used: Vec::new(),
             };
             let Some(project) = project else {
                 return item;
@@ -402,6 +421,7 @@ pub fn check_until(
                 return item;
             }
             item.sources = project.clips.iter().map(|c| c.path.clone()).collect();
+            item.used = used_videos(&project);
             let problem = problem(&project);
             // A flagged project still holds its name, or the next one would take it.
             let planned = match planned_name(&project, options, &sources, now) {
@@ -435,6 +455,109 @@ pub fn check_until(
         items,
         options: options.clone(),
     })
+}
+
+/// The videos whose streams must be read to know what a copy of them loses.
+pub struct LossReading {
+    projects: Vec<Vec<PathBuf>>,
+    container: Option<Container>,
+}
+
+/// Reads nothing: the list waits for this.
+pub fn loss_reading(batch: &BatchPlan) -> LossReading {
+    let container = batch.options.container;
+    let projects = batch
+        .items
+        .iter()
+        .filter(|i| i.status == BatchStatus::Ready)
+        .filter_map(|i| videos_to_read(i, container))
+        .collect();
+    LossReading {
+        projects,
+        container,
+    }
+}
+
+/// A warning for each crop or rotation that the copies of the ready projects lose.
+pub fn losses(batch: &BatchPlan, cancel: &CancelToken) -> Vec<MessageKey> {
+    loss_reading(batch).read(cancel)
+}
+
+impl LossReading {
+    pub fn is_empty(&self) -> bool {
+        self.projects.is_empty()
+    }
+
+    pub fn read(&self, cancel: &CancelToken) -> Vec<MessageKey> {
+        let mut found = Vec::new();
+        // One container chosen for all: each loss once said is enough.
+        let most = self.container.map_or(usize::MAX, |c| {
+            usize::from(c.loses_crop()) + usize::from(c.loses_rotation())
+        });
+        for videos in &self.projects {
+            if found.len() >= most {
+                break;
+            }
+            let scan = |p: &Path| scan_source(p, None, Vec::new(), cancel).map(|s| s.probed);
+            let Some(probed) = scan_videos(videos, cancel, scan) else {
+                continue;
+            };
+            let target = self.container.unwrap_or_else(|| {
+                let wanted = container_of_source(&videos[0], &probed[0].info.container);
+                let params: Vec<_> = probed.iter().map(|p| &p.params).collect();
+                resolve_params(wanted, &params).container
+            });
+            for video in probed.iter().filter_map(|p| p.params.video.as_ref()) {
+                for loss in copy_losses(target, video) {
+                    if !found.contains(&loss) {
+                        found.push(loss);
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+/// `None` when one cannot be read, or once cancelled.
+fn scan_videos<T, E>(
+    videos: &[PathBuf],
+    cancel: &CancelToken,
+    scan: impl Fn(&Path) -> Result<T, E>,
+) -> Option<Vec<T>> {
+    videos
+        .iter()
+        .map(|p| {
+            if cancel.is_cancelled() {
+                return None;
+            }
+            scan(p).ok()
+        })
+        .collect()
+}
+
+fn videos_to_read(item: &BatchItem, container: Option<Container>) -> Option<Vec<PathBuf>> {
+    // Whatever loses a crop loses a rotation too.
+    if container.is_some_and(|c| !c.loses_rotation()) {
+        return None;
+    }
+    let videos = &item.used;
+    let first = videos.first()?;
+    if container.is_none() {
+        // These sources carry neither.
+        let bare = |p: &PathBuf| {
+            !matches!(
+                container_of_source(p, ""),
+                None | Some(Container::Mp4 | Container::Mov | Container::Mkv | Container::WebM)
+            )
+        };
+        // Only they, and a name that says nothing, can end up where something is lost.
+        let may_lose = container_of_source(first, "").is_none_or(Container::loses_rotation);
+        if !may_lose || videos.iter().all(bare) {
+            return None;
+        }
+    }
+    Some(videos.clone())
 }
 
 /// One job per ready project.
@@ -684,4 +807,23 @@ fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancel_stops_the_reading_between_videos() {
+        let cancel = CancelToken::new();
+        let read = std::cell::Cell::new(0);
+        let videos = [PathBuf::from("a"), PathBuf::from("b")];
+        let got = scan_videos(&videos, &cancel, |_| {
+            read.set(read.get() + 1);
+            cancel.cancel();
+            Ok::<_, ()>(())
+        });
+        assert!(got.is_none());
+        assert_eq!(read.get(), 1);
+    }
 }

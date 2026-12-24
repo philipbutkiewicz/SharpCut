@@ -164,6 +164,8 @@ fn the_licenses_window_opens_on_sharpcut() {
 #[test]
 fn choosing_a_component_shows_its_own_licence() {
     let (win, _) = window();
+    // Rows that are scrolled away are not found.
+    win.window().set_size(PhysicalSize::new(1000, 1000));
     state(&win).invoke_show_licenses();
     for (name, needle) in [
         ("ONNX Runtime", "Copyright (c) Microsoft Corporation"),
@@ -198,6 +200,11 @@ fn every_component_has_a_real_text() {
         "libogg",
     ] {
         assert!(parts.iter().any(|(n, _)| *n == wanted), "{wanted}");
+    }
+    let ships_dawn = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+    for wanted in ["Dawn", "Abseil", "SPIRV-Headers", "Vulkan-Headers"] {
+        let listed = parts.iter().any(|(n, _)| *n == wanted);
+        assert_eq!(listed, ships_dawn, "{wanted}");
     }
     for (name, text) in &parts {
         assert!(text.len() > 300, "{name}");

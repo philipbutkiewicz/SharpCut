@@ -88,6 +88,7 @@ fn job(inputs: &[&Path], output: &Path) -> TranscodeJob {
             filters: Default::default(),
             auto_deinterlace: false,
             display: None,
+            stretch: false,
         },
         audio: aac(),
         subtitles: true,
@@ -95,6 +96,7 @@ fn job(inputs: &[&Path], output: &Path) -> TranscodeJob {
         threads: 4,
         tracks: None,
         extras: None,
+        planned: None,
     }
 }
 

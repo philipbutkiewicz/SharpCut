@@ -20,6 +20,13 @@ pub fn start(win: &MainWindow, appearance: i32) {
     STARTED.set(true);
     win.global::<Theme>().set_appearance(appearance);
     sync(win);
+    #[cfg(target_os = "linux")]
+    {
+        let weak = win.as_weak();
+        crate::linux::watch_scheme(move || {
+            let _ = weak.upgrade_in_event_loop(|win| sync(&win));
+        });
+    }
     let weak = win.as_weak();
     TIMER.with_borrow(|t| {
         t.start(slint::TimerMode::Repeated, POLL, move || {
@@ -122,10 +129,64 @@ fn os_dark() -> Option<bool> {
     status.is_ok().then_some(light == 0)
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn force_chrome(_win: &MainWindow, _appearance: i32) {}
+#[cfg(target_os = "linux")]
+use slint::winit_030::winit::window::Theme as WinTheme;
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+thread_local! {
+    static WANTED: Cell<Option<(WinTheme, Option<bool>)>> = const { Cell::new(None) };
+    static ON_X11: Cell<bool> = const { Cell::new(false) };
+    static X11_WRITES: Cell<u8> = const { Cell::new(0) };
+}
+
+/// The title bar winit draws where the desktop leaves that to the app, as GNOME does.
+#[cfg(target_os = "linux")]
+fn force_chrome(win: &MainWindow, appearance: i32) {
+    let os = os_dark();
+    let theme = match appearance {
+        1 => WinTheme::Light,
+        2 => WinTheme::Dark,
+        _ => match os {
+            Some(true) => WinTheme::Dark,
+            Some(false) => WinTheme::Light,
+            None => return,
+        },
+    };
+    if WANTED.replace(Some((theme, os))) != Some((theme, os)) {
+        // Slint may still set its own after this, and X11 does not tell: repeat on the next polls.
+        X11_WRITES.set(3);
+    }
+    write_theme(win.window(), theme);
+}
+
+/// Slint sets the OS theme when that changes; on Wayland a redraw follows at once.
+#[cfg(target_os = "linux")]
+pub fn title_bar_redrawn(window: &slint::Window) {
+    if let (Some((theme, _)), false) = (WANTED.get(), ON_X11.get()) {
+        write_theme(window, theme);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn write_theme(window: &slint::Window, theme: WinTheme) {
+    use slint::winit_030::WinitWindowAccessor;
+
+    window.with_winit_window(|w| {
+        if w.theme() == Some(theme) || (ON_X11.get() && X11_WRITES.get() == 0) {
+            return;
+        }
+        w.set_theme(Some(theme));
+        // X11 never reports a theme.
+        if w.theme().is_some() {
+            w.request_redraw();
+        } else {
+            ON_X11.set(true);
+            X11_WRITES.set(X11_WRITES.get().saturating_sub(1));
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
 fn os_dark() -> Option<bool> {
-    None
+    crate::linux::os_dark()
 }

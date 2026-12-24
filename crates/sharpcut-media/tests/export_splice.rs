@@ -531,6 +531,106 @@ fn splice_interlaced_keeps_field_order() {
     assert!(sps.iter().all(|s| s["frame_mbs_only_flag"] == 0));
 }
 
+/// The encoded and the copied frames are both whole, so one crop fits them.
+#[test]
+fn a_splice_of_a_cropped_source_is_cropped_alike_on_both_sides() {
+    let crop = sharpcut_testmedia::Cut {
+        top: 0,
+        bottom: 10,
+        left: 0,
+        right: 16,
+    };
+    for (name, cont) in [("a.mp4", Container::Mp4), ("a.mkv", Container::Mkv)] {
+        // Cut at whole milliseconds, which is all Matroska can say.
+        let whole = closed_b(name);
+        let d = dir();
+        let path = d.path().join(name);
+        sharpcut_testmedia::set_crop(&whole.path, &path, crop);
+        let src = load(path, (None, Some(d)));
+        let out = splice(&src, 45, 105, cont);
+        assert_frames(&out.path, 45, 105);
+        let video = probe(&out.path).unwrap().video.unwrap();
+        assert_eq!((video.width, video.height), (304, 170), "{name}");
+        assert_eq!((video.crop.right, video.crop.bottom), (16, 10), "{name}");
+        assert_shown_alike(&src.path, &out.path, 45, (304, 170));
+    }
+}
+
+/// Cropping on the left makes a decoder choose between whole columns and aligned rows.
+#[test]
+fn a_splice_of_a_source_cropped_on_the_left_in_its_stream() {
+    if !x265_or_skip() {
+        return;
+    }
+    let hevc = hevc_source(
+        "b.mp4",
+        120,
+        "yuv420p",
+        "keyint=30:min-keyint=30:scenecut=0:open-gop=0",
+        &[],
+    );
+    for (whole, filter) in [
+        (closed_b("a.mp4"), "h264_metadata"),
+        (hevc, "hevc_metadata"),
+    ] {
+        let d = dir();
+        let path = d.path().join("cropped.mp4");
+        let bottom = if filter == "h264_metadata" { 12 } else { 4 };
+        let crop = format!("{filter}=crop_left=8:crop_right=0:crop_top=0:crop_bottom={bottom}");
+        let status = Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-i"])
+            .arg(&whole.path)
+            .args(["-c", "copy", "-bsf:v", &crop])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let src = load(path, (None, Some(d)));
+        let video = probe(&src.path).unwrap().video.unwrap();
+        assert_eq!((video.width, video.height), (312, 180), "{filter}");
+        let out = splice(&src, 45, 105, Container::Mp4);
+        assert_shown_alike(&src.path, &out.path, 45, (312, 180));
+    }
+}
+
+/// The picture does not move at the join: `out` shows what `src` does `from` that frame on.
+fn assert_shown_alike(src: &Path, out: &Path, from: usize, size: (u32, u32)) {
+    let shown = |path: &Path| {
+        let mut demux = Demuxer::open(path, None).unwrap();
+        let tb = demux.info().video.as_ref().unwrap().time_base;
+        let mut dec = VideoDecoder::new(demux.video_parameters(), tb, HwPreference::Off).unwrap();
+        let mut frames = Vec::new();
+        loop {
+            let packet = demux.read().unwrap();
+            let end = packet.is_none();
+            match packet {
+                Some(p) => dec.send(p).unwrap(),
+                None => dec.drain(),
+            }
+            while let Some(f) = dec.receive().unwrap() {
+                let VideoPicture::Rgba {
+                    width,
+                    height,
+                    data,
+                } = f.picture
+                else {
+                    panic!("expected rgba");
+                };
+                assert_eq!((width, height), size, "{path:?} frame {}", frames.len());
+                frames.push(data);
+            }
+            if end {
+                return frames;
+            }
+        }
+    };
+    let (want, got) = (shown(src).split_off(from), shown(out));
+    assert!(got.len() >= 60, "{out:?}");
+    for (n, (a, b)) in want.iter().zip(&got).take(60).enumerate() {
+        assert!(psnr(a, b, false) > 35.0, "{out:?} frame {n}");
+    }
+}
+
 #[test]
 fn dts_strictly_increasing_across_splice_point() {
     if !x264_or_skip() {

@@ -8,12 +8,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gate::Gate;
 use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::batch::{
-    BatchOptions, BatchPlan, BatchStatus, check, check_until, list_projects,
+    BatchOptions, BatchPlan, BatchStatus, check, check_until, list_projects, loss_reading, losses,
 };
 use sharpcut_engine::export::types::{OnExists, OutputLocation};
 use sharpcut_engine::job::CancelToken;
@@ -28,8 +28,10 @@ use sharpcut_engine::settings::ExportSettings;
 use sharpcut_engine::store::MediaIdentity;
 use sharpcut_engine::tools::{ToolCommand, ToolEvent};
 use sharpcut_engine::{ClipId, MessageKey};
-use sharpcut_media::export::CutMode;
-use sharpcut_testmedia::{Cont, Kind, assert_clean, generate, inspect};
+use sharpcut_media::export::{Container, CutMode};
+use sharpcut_testmedia::{
+    Cont, EVEN_CUT, Kind, assert_clean, ffmpeg_bin, generate, inspect, set_crop,
+};
 use support::{RecordingSink, ms};
 
 const WAIT: Duration = Duration::from_secs(60);
@@ -365,6 +367,7 @@ impl Rig {
             SessionEvent::Batch(BatchEvent::Checked {
                 request_id: 7,
                 plan,
+                ..
             }) => Some(plan.as_ref().clone()),
             _ => None,
         })
@@ -565,6 +568,7 @@ fn the_open_session_is_left_alone() {
                 | SessionEvent::SegmentsChanged(..)
                 | SessionEvent::UndoState { .. }
                 | SessionEvent::Unsaved(_)
+                | SessionEvent::Recovery(_)
                 | SessionEvent::Recents(_)
                 | SessionEvent::ExportDone(..)
         )
@@ -723,4 +727,282 @@ fn a_batch_keeps_each_sources_container_and_falls_back_where_it_must() {
         "{files:?}"
     );
     assert!(!files.contains(&"liar-cut-merged.avi".to_string()));
+}
+
+impl Folder {
+    fn cropped(&self, name: &str) -> PathBuf {
+        let path = self.path(name);
+        set_crop(&generate(Kind::ClosedGop, Cont::Mp4).path, &path, EVEN_CUT);
+        path
+    }
+
+    /// A copy of `from`, made first if it is not there, that is shown turned.
+    fn turned(&self, name: &str, from: &str) -> PathBuf {
+        let mut source = self.path(from);
+        if !source.exists() {
+            source = self.video(from);
+        }
+        let path = self.path(name);
+        let done = std::process::Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-y", "-display_rotation", "90", "-i"])
+            .arg(&source)
+            .args(["-map", "0", "-c", "copy"])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(done.success());
+        path
+    }
+
+    /// The fixture in another format.
+    fn converted(&self, name: &str, args: &[&str]) -> PathBuf {
+        let path = self.path(name);
+        let done = std::process::Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&generate(Kind::ClosedGop, Cont::Mp4).path)
+            .args(args)
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(done.success());
+        path
+    }
+}
+
+/// What the dialog says about a batch of one project with these videos.
+fn said(folder: &Folder, videos: &[&Path], container: Option<Container>) -> Vec<MessageKey> {
+    let cuts: Vec<(usize, i64, i64)> = (0..videos.len()).map(|i| (i, 1000, 2000)).collect();
+    let project = folder.project("p.sharpcut", videos, &cuts);
+    let options = BatchOptions {
+        container,
+        ..options()
+    };
+    let plan = check(&[project], &options, &settings());
+    assert_eq!(statuses(&plan), [BatchStatus::Ready]);
+    losses(&plan, &CancelToken::new())
+}
+
+fn warns(folder: &Folder, videos: &[&Path], container: Option<Container>) -> bool {
+    !said(folder, videos, container).is_empty()
+}
+
+fn crop_shows(container: Container) -> MessageKey {
+    let container = container.label().into();
+    MessageKey::ExportCropShows { container }
+}
+
+fn rotation_lost(container: Container) -> MessageKey {
+    let container = container.label().into();
+    MessageKey::ExportRotationLost { container }
+}
+
+#[test]
+fn a_batch_copy_warns_about_a_rotation_it_loses() {
+    let folder = Folder::new();
+    let turned = folder.turned("turned.mp4", "plain.mp4");
+    let cropped = folder.cropped("cropped.mkv");
+    let both = folder.turned("both.mkv", "cropped.mkv");
+    let plain = folder.path("plain.mp4");
+    let ts = Container::MpegTs;
+    assert_eq!(said(&folder, &[&turned], Some(ts)), [rotation_lost(ts)]);
+    assert!(said(&folder, &[&plain], Some(ts)).is_empty());
+    for keeps in [Container::Mp4, Container::Mov, Container::Mkv] {
+        assert!(said(&folder, &[&turned], Some(keeps)).is_empty());
+    }
+    let all = [crop_shows(ts), rotation_lost(ts)];
+    assert_eq!(said(&folder, &[&both], Some(ts)), all);
+    assert_eq!(said(&folder, &[&cropped, &turned], Some(ts)), all);
+
+    // Same as source: the first video decides.
+    let avi = folder.converted("a.avi", &["-c", "copy"]);
+    let lost = [rotation_lost(Container::Avi)];
+    assert_eq!(said(&folder, &[&avi, &turned], None), lost);
+    assert!(said(&folder, &[&avi, &plain], None).is_empty());
+    assert!(said(&folder, &[&turned, &avi], None).is_empty());
+}
+
+#[test]
+fn a_batch_copy_into_ts_warns_about_a_container_crop() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let plain = folder.video("plain.mp4");
+    let ts = Some(Container::MpegTs);
+    assert!(warns(&folder, &[&cropped], ts));
+    assert!(warns(&folder, &[&plain, &cropped], ts));
+    assert!(warns(&folder, &[&cropped], Some(Container::M2ts)));
+    assert!(!warns(&folder, &[&plain], ts));
+    assert!(!warns(&folder, &[&cropped], Some(Container::Mp4)));
+    assert!(!warns(&folder, &[&cropped], Some(Container::Mkv)));
+    assert!(!warns(&folder, &[&cropped], None));
+}
+
+#[test]
+fn a_batch_same_as_source_warns_when_it_ends_up_in_ts() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let ts = folder.converted("a.ts", &["-c", "copy"]);
+    // MPEG-PS cannot hold H.264, so the batch falls back to MPEG-TS.
+    let mpg = folder.converted("b.mpg", &["-c:v", "mpeg2video", "-c:a", "mp2"]);
+    assert!(warns(&folder, &[&ts, &cropped], None));
+    assert!(warns(&folder, &[&mpg, &cropped], None));
+    assert!(!warns(&folder, &[&ts], None));
+    assert!(!warns(&folder, &[&mpg], None));
+    assert!(!warns(&folder, &[&cropped, &ts], None));
+}
+
+#[test]
+fn a_batch_same_as_source_warns_when_it_ends_up_in_flv_wmv_avi_or_mpg() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let flv = folder.converted("a.flv", &["-c", "copy"]);
+    let wmv = folder.converted("b.wmv", &["-c", "copy"]);
+    assert!(warns(&folder, &[&flv, &cropped], None));
+    assert!(warns(&folder, &[&wmv, &cropped], None));
+    assert!(!warns(&folder, &[&flv], None));
+    assert!(!warns(&folder, &[&wmv], None));
+    assert!(!warns(&folder, &[&cropped, &flv], None));
+    let avi = folder.converted("c.avi", &["-c", "copy"]);
+    assert_eq!(
+        said(&folder, &[&avi, &cropped], None),
+        [crop_shows(Container::Avi)]
+    );
+    let mpeg2 = folder.path("m.mkv");
+    let whole = folder.converted("whole.mkv", &["-c:v", "mpeg2video", "-c:a", "mp2"]);
+    sharpcut_testmedia::set_crop(&whole, &mpeg2, sharpcut_testmedia::EVEN_CUT);
+    let mpg = folder.converted("d.mpg", &["-c:v", "mpeg2video", "-c:a", "mp2"]);
+    assert_eq!(
+        said(&folder, &[&mpg, &mpeg2], None),
+        [crop_shows(Container::MpegPs)]
+    );
+}
+
+#[test]
+fn a_project_that_is_not_exported_again_does_not_warn() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let project = folder.project("p.sharpcut", &[&cropped], &[(0, 1000, 2000)]);
+    let options = BatchOptions {
+        container: Some(Container::MpegTs),
+        ..options()
+    };
+    fs::write(folder.path("cropped-cut-merged.ts"), "done").unwrap();
+    let plan = check(&[project], &options, &settings());
+    assert_eq!(statuses(&plan), [BatchStatus::Exported]);
+    assert!(loss_reading(&plan).is_empty());
+}
+
+#[test]
+fn a_check_reports_what_is_lost_after_its_answer() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    folder.project("p.sharpcut", &[&cropped], &[(0, 1000, 2000)]);
+    let rig = Rig::new();
+    let options = BatchOptions {
+        container: Some(Container::MpegTs),
+        ..options()
+    };
+    rig.check(&folder, options);
+    let warnings = rig.until(|e| match e {
+        SessionEvent::Batch(BatchEvent::LossesRead {
+            request_id: 7,
+            warnings,
+        }) => Some(warnings.clone()),
+        _ => None,
+    });
+    assert_eq!(warnings, [crop_shows(Container::MpegTs)]);
+}
+
+#[test]
+fn only_a_container_that_loses_something_makes_start_wait() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let ts = folder.converted("a.ts", &["-c", "copy"]);
+    let waits = |videos: &[&Path], container| {
+        let cuts: Vec<(usize, i64, i64)> = (0..videos.len()).map(|i| (i, 1000, 2000)).collect();
+        let project = folder.project("p.sharpcut", videos, &cuts);
+        let options = BatchOptions {
+            container,
+            ..options()
+        };
+        let plan = check(&[project], &options, &settings());
+        !loss_reading(&plan).is_empty()
+    };
+    assert!(waits(&[&cropped], Some(Container::MpegTs)));
+    assert!(!waits(&[&cropped], Some(Container::Mp4)));
+    assert!(!waits(&[&cropped], None));
+    assert!(waits(&[&ts, &cropped], None));
+    let avi = folder.converted("b.avi", &["-c", "copy"]);
+    assert!(waits(&[&avi, &cropped], None));
+    assert!(!waits(&[&avi], None));
+    // No video that could carry either.
+    assert!(!waits(&[&ts], None));
+}
+
+#[test]
+fn what_to_read_is_known_from_the_check_alone() {
+    let folder = Folder::new();
+    let cropped = folder.cropped("cropped.mkv");
+    let project = folder.project("p.sharpcut", &[&cropped], &[(0, 1000, 2000)]);
+    let options = BatchOptions {
+        container: Some(Container::MpegTs),
+        ..options()
+    };
+    let plan = check(std::slice::from_ref(&project), &options, &settings());
+    fs::remove_file(project).unwrap();
+    let said = losses(&plan, &CancelToken::new());
+    assert_eq!(said, [crop_shows(Container::MpegTs)]);
+}
+
+/// A project with so many videos that reading them outlasts a command sent on `Checked`.
+fn many_videos(folder: &Folder) {
+    let first = folder.cropped("v0.mkv");
+    let mut videos = vec![first.clone()];
+    for i in 1..600 {
+        let next = folder.path(&format!("v{i}.mkv"));
+        fs::hard_link(&first, &next).unwrap();
+        videos.push(next);
+    }
+    let videos: Vec<&Path> = videos.iter().map(PathBuf::as_path).collect();
+    let cuts: Vec<(usize, i64, i64)> = (0..videos.len()).map(|i| (i, 1000, 2000)).collect();
+    folder.project("p.sharpcut", &videos, &cuts);
+}
+
+/// Checks, sends `then` once the list is answered, and says whether the reading still reported.
+fn reads_after(then: impl FnOnce(BatchPlan) -> BatchCommand) {
+    let folder = Folder::new();
+    many_videos(&folder);
+    let rig = Rig::new();
+    let options = BatchOptions {
+        container: Some(Container::MpegTs),
+        ..options()
+    };
+    let read = |e: &SessionEvent| matches!(e, SessionEvent::Batch(BatchEvent::LossesRead { .. }));
+    rig.check(&folder, options.clone());
+    let started = Instant::now();
+    rig.until(|e| read(e).then_some(()));
+    let whole = started.elapsed();
+
+    let plan = rig.check(&folder, options);
+    rig.session.send(UiCommand::Batch(then(plan)));
+    let end = Instant::now() + (whole * 3).max(Duration::from_secs(1));
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        let Ok(e) = rig.events.recv_timeout(left) else {
+            break;
+        };
+        assert!(!read(&e), "still reported");
+    }
+}
+
+#[test]
+fn a_cancelled_check_reports_no_reading() {
+    reads_after(|_| BatchCommand::CancelCheck);
+}
+
+#[test]
+fn a_start_stops_the_reading() {
+    reads_after(|mut plan| {
+        // Nothing to queue: only the reading matters here.
+        plan.items.clear();
+        BatchCommand::Start(Box::new(plan))
+    });
 }

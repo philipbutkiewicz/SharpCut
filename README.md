@@ -1,6 +1,6 @@
 # SharpCut v2
 
-Lossless video trimmer. Mark segments, cut without re-encoding. A Rust and Slint rewrite of [SharpCut](https://github.com/philipbutkiewicz/SharpCut) for macOS 13.4 or later (Apple Silicon) and Windows x64. Training a model needs macOS 14.
+Lossless video trimmer. Mark segments, cut without re-encoding. A Rust and Slint rewrite of [SharpCut](https://github.com/philipbutkiewicz/SharpCut) for macOS 13.4 or later (Apple Silicon) and Windows x64. Training a model needs macOS 14. Linux and Windows x64 need a processor with AVX2.
 
 ![](docs/ui/main-dark@1x.png)
 ![](docs/ui/main-light@1x.png)
@@ -13,7 +13,7 @@ Prerequisites:
 - FFmpeg 8 shared libraries and `pkg-config`
 - macOS: Xcode Command Line Tools and `brew install ffmpeg pkg-config` (no `zscale`: HDR to SDR tone mapping needs the own build, see [OPERATIONS](docs/OPERATIONS.md))
 - Windows: MSVC build tools, `FFMPEG_DIR` pointing at an FFmpeg 8 shared development build, `LIBCLANG_PATH` pointing at libclang; `scripts\win-build.bat <command>` sets up the shell
-- Linux: build and tests only, the app does not start yet; see [DEVELOPMENT](docs/DEVELOPMENT.md#linux)
+- Linux x64 and arm64: in development, runs from source; see [DEVELOPMENT](docs/DEVELOPMENT.md#linux)
 - Tests: the `ffmpeg` and `ffprobe` programs
 
 Environment variables: [OPERATIONS](docs/OPERATIONS.md#environment-variables).
@@ -32,6 +32,7 @@ Packages ([details](docs/OPERATIONS.md#packaging)) are not signed by a developer
 ```
 scripts/package-macos.sh <output folder>                                     # macOS
 scripts\win-package.bat <test video>                                         # Windows
+scripts/package-linux.sh <output folder>                                     # Ubuntu; no Linux release yet
 ```
 
 More in [docs/](docs/): [DEVELOPMENT](docs/DEVELOPMENT.md), [OPERATIONS](docs/OPERATIONS.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [BACKLOG](docs/BACKLOG.md).
@@ -42,13 +43,18 @@ Works: playback with audio, frame-accurate seek and stepping, segment editing wi
 
 Export: keyframe (default) or exact cut, separate or merged output, chapters, re-encode toggle, MP4, MOV, MKV, WebM, TS, name templates.
 
-Tools (Tools menu): Merge (lossless, track layout), Batch Export (many projects, one job each), Remux, Transcode (H.264, HEVC, AV1, VP9, MPEG-2, MPEG-4, ProRes, DNxHR, MJPEG, FFV1, GIF; built-in and saved presets, DVD-Video output), Export Chapters (YouTube, CSV). Jobs run one at a time in a queue; the Jobs panel pauses, resumes and aborts them.
+Tools (Tools menu): Merge (lossless, track layout), Batch Export (many projects, one job each), Remux, Transcode (H.264, HEVC, AV1, VP9, MPEG-2, MPEG-4, ProRes, DNxHR, MJPEG, FFV1, GIF; built-in and saved presets, DVD-Video output), Rotate, Crop and Resize (Tools > Transformation; rotate and crop without re-encoding where the file allows it), Export Chapters (YouTube, CSV). Jobs run one at a time in a queue; the Jobs panel pauses, resumes and aborts them.
 
-Detect Objects (Tools > Machine Learning): an ONNX model (YOLOX, YOLOv8 and others, [docs/MODELS.md](docs/MODELS.md)) over a video, on CoreML, DirectML or the CPU, with boxes over the picture and a model manager. Detect (Tools menu) marks blank, frozen, low-motion and silent ranges; create, skip or keep segments from the markers. Signal and object detection run in the queue.
+Detect Objects (Tools > Machine Learning): an ONNX model (YOLOX, YOLOv8 and others, [docs/MODELS.md](docs/MODELS.md)) over a video, on CoreML, DirectML, WebGPU (Linux x64) or the CPU, with boxes over the picture and a model manager. Detect (Tools menu) marks blank, frozen, low-motion and silent ranges; create, skip or keep segments from the markers. Signal and object detection run in the queue.
 
 Train Model (Tools > Machine Learning): label frames, set up the training environment (downloaded on request) and train a YOLOX model.
 
-Not yet: Windows ARM, running on Linux.
+Not yet: Windows ARM, a Linux release.
+
+## FAQ
+
+**A segment starts at 00:00:00.009, not 0. Why?**
+Some files start their video a few milliseconds after their audio (here the first frame is at 0.009 s). The first frame is the earliest picture the file has, so In on it is 0.009 and the timeline cannot go earlier. The cut is still from the first keyframe.
 
 ## Licence
 

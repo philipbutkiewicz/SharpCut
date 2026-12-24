@@ -761,7 +761,10 @@ fn pick_spec(win: &MainWindow) {
     let s = win.global::<ModelsState>();
     let dialog = rfd::AsyncFileDialog::new()
         .set_title(s.get_spec_title().as_str())
-        .add_filter(s.get_spec_title().as_str(), &["toml"]);
+        .add_filter(
+            s.get_spec_title().as_str(),
+            &crate::bind::filter_extensions(&["toml"]),
+        );
     let weak = win.as_weak();
     let _ = slint::spawn_local(async move {
         if let Some(file) = dialog.pick_file().await
@@ -809,7 +812,10 @@ fn pick(win: &MainWindow) {
     let s = win.global::<ModelsState>();
     let dialog = rfd::AsyncFileDialog::new()
         .set_title(s.get_import_title().as_str())
-        .add_filter(s.get_filter().as_str(), &["toml", "onnx"]);
+        .add_filter(
+            s.get_filter().as_str(),
+            &crate::bind::filter_extensions(&["toml", "onnx"]),
+        );
     let weak = win.as_weak();
     let _ = slint::spawn_local(async move {
         if let Some(file) = dialog.pick_file().await

@@ -95,18 +95,13 @@ impl Rig {
         .unwrap()
     }
 
-    /// The frame on screen once nothing new has come for a while, in microseconds.
+    /// The frame on screen once every command sent so far has taken effect, in microseconds.
     fn still(&self) -> i64 {
-        let mut n = self.sink.len();
-        let mut since = Instant::now();
         let deadline = Instant::now() + WAIT;
-        while since.elapsed() < Duration::from_millis(350) {
-            sleep(Duration::from_millis(5));
-            if self.sink.len() != n {
-                n = self.sink.len();
-                since = Instant::now();
-            }
-            assert!(Instant::now() < deadline);
+        // `None` while a decode outlasts the player's own limit.
+        while self.session.frame_on_screen().is_none() {
+            assert!(Instant::now() < deadline, "the player never settled");
+            sleep(Duration::from_millis(2));
         }
         self.sink.frames().last().unwrap().pts.rescale(MICROS).pts
     }
@@ -211,9 +206,14 @@ fn cut_keys_follow_the_screen(media: &Path) {
         r.still();
         r.session.send(UiCommand::Play);
         sleep(Duration::from_millis(150 + i * 13));
+        let paused = r.mark();
         r.session.send(UiCommand::Pause);
         r.check_insert(&format!("pause {i}"), &mut bad);
         let shown = r.still();
+        // The time the pause reports can arrive after its frame is known.
+        r.wait_log(paused, |e| {
+            matches!(e, SessionEvent::Player(Event::Clock { playing: false, .. }))
+        });
         if (r.readout() - shown).abs() > 1 {
             bad.push(format!(
                 "pause {i}: readout {}, screen {shown}",
@@ -315,13 +315,6 @@ fn holding_a_step_key_shows_frames_as_it_goes() {
         } else {
             5_400_000
         };
-        // The last jump can decode a whole GOP, longer than `still` waits.
-        let deadline = Instant::now() + WAIT;
-        while r.sink.frames().last().unwrap().pts.rescale(MICROS).pts != want
-            && Instant::now() < deadline
-        {
-            sleep(Duration::from_millis(5));
-        }
         assert_eq!(r.still(), want, "forward {forward}");
     }
 }

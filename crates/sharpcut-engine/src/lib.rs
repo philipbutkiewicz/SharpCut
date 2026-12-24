@@ -24,6 +24,7 @@ pub mod player;
 pub mod previews;
 mod priority;
 pub mod project;
+pub mod recovery;
 mod segments;
 pub mod session;
 pub mod settings;

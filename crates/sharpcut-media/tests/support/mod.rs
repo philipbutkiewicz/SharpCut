@@ -379,3 +379,75 @@ pub fn generate(kind: Sample) -> Generated {
     };
     Generated { path, _dir: dir }
 }
+
+/// Registers a renderer that takes or refuses every frame, on the first GPU of this Linux machine.
+/// False when that GPU decodes nothing, as in a container. The first call decides for the process.
+#[cfg(target_os = "linux")]
+pub fn register_renderer(takes: bool) -> bool {
+    use sharpcut_media::{Demuxer, HwPreference, VideoDecoder, hw};
+    let Some(node) = hw::render_nodes().into_iter().next() else {
+        return false;
+    };
+    hw::set_renderer(node, move |_| takes).unwrap();
+    let s = generate(Sample::AvH264);
+    let d = Demuxer::open(&s.path, None).unwrap();
+    let tb = d.info().video.as_ref().unwrap().time_base;
+    let dec = VideoDecoder::new(d.video_parameters(), tb, HwPreference::Auto).unwrap();
+    dec.uses_hardware()
+}
+
+/// Noise, whose every moment can be told from the others, and clips that carry it.
+pub struct Noise {
+    samples: Vec<f32>,
+    dir: TempDir,
+}
+
+impl Noise {
+    pub const RATE: usize = 48_000;
+
+    pub fn new() -> Noise {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (wav, raw) = (dir.path().join("noise.wav"), dir.path().join("noise.raw"));
+        let noise = "anoisesrc=seed=7:r=48000:d=12:a=0.5,lowpass=3000,lowpass=3000";
+        run(&["-f", "lavfi", "-i", noise, "-c:a", "pcm_f32le"], &wav);
+        run(&["-i", wav.to_str().unwrap(), "-f", "f32le"], &raw);
+        let bytes = std::fs::read(raw).unwrap();
+        let samples = bytes.as_chunks::<4>().0;
+        Noise {
+            samples: samples.iter().map(|b| f32::from_le_bytes(*b)).collect(),
+            dir,
+        }
+    }
+
+    pub fn clip(&self, codec: &str, container: &str) -> PathBuf {
+        let path = self.dir.path().join(format!("{codec}.{container}"));
+        let wav = self.dir.path().join("noise.wav");
+        let mut args = vec!["-f", "lavfi", "-i"];
+        args.push("testsrc2=size=160x90:rate=25:duration=12");
+        args.extend(["-i", wav.to_str().unwrap(), "-c:a", codec, "-b:a", "192k"]);
+        args.extend(["-c:v", "libx264", "-preset", "ultrafast", "-g", "25"]);
+        run(&args, &path);
+        path
+    }
+
+    /// How late mono sound said to start at `at` seconds is, in milliseconds.
+    pub fn late_ms(&self, sound: &[f32], at: f64) -> f64 {
+        const LEN: usize = 3000;
+        const REACH: i64 = 2400;
+        let at = (at * Noise::RATE as f64).round() as i64;
+        let match_at = |shift: i64| {
+            let from = usize::try_from(at - shift).ok()?;
+            let there = self.samples.get(from..from + LEN)?;
+            let dot: f64 = (there.iter().zip(sound))
+                .map(|(a, b)| f64::from(a * b))
+                .sum();
+            let power: f64 = there.iter().map(|a| f64::from(a * a)).sum();
+            Some(dot / power.sqrt())
+        };
+        assert!(sound.len() >= LEN, "{} samples", sound.len());
+        let best = (-REACH..=REACH)
+            .filter_map(|s| Some((match_at(s)?, s)))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        best.expect("within the noise").1 as f64 * 1000.0 / Noise::RATE as f64
+    }
+}

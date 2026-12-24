@@ -113,6 +113,10 @@ impl Bound {
 
     /// Answers the last check sent, as the session would.
     fn answer(&self) {
+        self.answer_with(false);
+    }
+
+    fn answer_with(&self, reading: bool) -> u64 {
         let Some(BatchCommand::Check {
             request_id,
             projects,
@@ -124,8 +128,13 @@ impl Bound {
         let plan = Box::new(check(&projects, &options, &ExportSettings::default()));
         on_event(
             &self.win,
-            &SessionEvent::Batch(BatchEvent::Checked { request_id, plan }),
+            &SessionEvent::Batch(BatchEvent::Checked {
+                request_id,
+                plan,
+                reading,
+            }),
         );
+        request_id
     }
 
     fn rows(&self) -> Vec<BatchRow> {
@@ -173,6 +182,72 @@ fn dropped_projects_are_listed_and_started() {
 }
 
 #[test]
+fn start_waits_while_the_videos_are_read_and_what_is_lost_is_said() {
+    let b = bound();
+    b.open_with(&["a"]);
+    b.state().invoke_changed();
+    let request_id = b.answer_with(true);
+    assert_eq!(b.rows().len(), 1);
+    assert!(b.state().get_busy());
+    assert_eq!(b.start_enabled(), Some(false));
+    let read = |request_id| {
+        let warnings = vec![
+            MessageKey::ExportCropShows {
+                container: "MPEG-TS".into(),
+            },
+            MessageKey::ExportRotationLost {
+                container: "FLV".into(),
+            },
+        ];
+        let event = SessionEvent::Batch(BatchEvent::LossesRead {
+            request_id,
+            warnings,
+        });
+        on_event(&b.win, &event);
+        b.state().get_copy_warning()
+    };
+    assert_eq!(read(request_id - 1), "");
+    assert_eq!(b.start_enabled(), Some(false));
+    let text = "Cropped edges will show in MPEG-TS\nFLV cannot keep the rotation";
+    assert_eq!(read(request_id), text);
+    assert!(!b.state().get_busy());
+    assert_eq!(b.start_enabled(), Some(true));
+    let shown = ElementHandle::find_by_accessible_label(&b.win, text)
+        .filter(|e| e.size().width > 0.0)
+        .count();
+    assert_eq!(shown, 1);
+    b.state().invoke_changed();
+    assert_eq!(b.state().get_copy_warning(), "");
+}
+
+#[test]
+fn a_change_and_a_close_stop_a_check_or_reading_under_way() {
+    let cancelled = |b: &Bound| {
+        let sent = b.take();
+        sent.iter().any(|c| matches!(c, BatchCommand::CancelCheck))
+    };
+    let b = bound();
+    b.open_with(&["a"]);
+    // Answered in full: there is nothing to stop.
+    b.state().invoke_changed();
+    assert!(!cancelled(&b));
+    // Not answered yet.
+    b.state().invoke_clear();
+    assert!(cancelled(&b), "clear");
+    for close in [false, true] {
+        b.open_with(&["a"]);
+        b.state().invoke_changed();
+        b.answer_with(true);
+        if close {
+            b.state().invoke_close();
+        } else {
+            b.state().invoke_template_edited();
+        }
+        assert!(cancelled(&b), "close: {close}");
+    }
+}
+
+#[test]
 fn exact_mode_needs_one_consent() {
     let b = bound();
     b.open_with(&["a"]);
@@ -201,6 +276,7 @@ fn an_answer_to_an_older_check_is_ignored() {
         &SessionEvent::Batch(BatchEvent::Checked {
             request_id: 0,
             plan: Box::new(stale),
+            reading: false,
         }),
     );
     assert_eq!(b.rows().len(), 1);

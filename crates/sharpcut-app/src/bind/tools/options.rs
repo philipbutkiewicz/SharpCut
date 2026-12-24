@@ -8,7 +8,7 @@ use sharpcut_engine::export::planner::VideoParams;
 use sharpcut_engine::session::UiCommand;
 use sharpcut_engine::tools::builtin::{BuiltIn, Group, Tag, builtins};
 use sharpcut_engine::tools::options::{
-    codec_label, codecs_for, fit_to, has_profiles, preset_size, software_encoder,
+    codec_label, codecs_for, fit_to, has_profiles, has_rate, preset_size, software_encoder,
 };
 use sharpcut_engine::tools::{ToolCommand, ToolEvent, TranscodeOptions};
 use sharpcut_media::Rational;
@@ -997,10 +997,7 @@ fn render(editing: &str) {
             &DNXHR[..]
         };
         s.set_profile(list.iter().position(|p| *p == f.profile).unwrap_or(0) as i32);
-        s.set_has_rate(!matches!(
-            f.codec,
-            VideoCodec::ProRes | VideoCodec::DnxHr | VideoCodec::Ffv1 | VideoCodec::Gif
-        ));
+        s.set_has_rate(has_rate(f.codec));
         s.set_has_speed(matches!(
             f.codec,
             VideoCodec::H264 | VideoCodec::Hevc | VideoCodec::Av1 | VideoCodec::Vp9

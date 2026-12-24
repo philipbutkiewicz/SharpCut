@@ -1,5 +1,6 @@
 //! `<key>.data` is sparse, `<key>.map` says which blocks of it are there.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,9 @@ pub(crate) struct Saved {
     pub validator: String,
     pub blocks: Vec<bool>,
 }
+
+/// Runs what it is given unless the file of that key is open, and says whether it did.
+pub type Remover<'a> = &'a dyn Fn(&str, &dyn Fn()) -> bool;
 
 impl CacheDir {
     pub fn new(root: PathBuf) -> CacheDir {
@@ -42,19 +46,18 @@ impl CacheDir {
         out.extend((validator.len() as u32).to_le_bytes());
         out.extend(validator.as_bytes());
         out.extend(blocks.iter().map(|&b| u8::from(b)));
-        let part = self.root.join(format!("{key}.map.part"));
+        let part = self.map_part(key);
         fs::write(&part, out)?;
         fs::rename(part, self.map(key))
     }
 
-    pub(crate) fn load(&self, key: &str) -> Option<Saved> {
+    /// `len` is the length of the data file: one cut short must not pass for complete.
+    pub(crate) fn load(&self, key: &str, len: u64) -> Option<Saved> {
         let data = fs::read(self.map(key)).ok()?;
         let rest = data.strip_prefix(MAGIC)?;
         let size = u64::from_le_bytes(rest.get(..8)?.try_into().ok()?);
         let n = u32::from_le_bytes(rest.get(8..12)?.try_into().ok()?) as usize;
         let validator = String::from_utf8(rest.get(12..12 + n)?.to_vec()).ok()?;
-        // A data file cut short must not pass for complete.
-        let len = fs::metadata(self.data(key)).map_or(0, |m| m.len());
         let blocks = rest
             .get(12 + n..)?
             .iter()
@@ -68,67 +71,97 @@ impl CacheDir {
         })
     }
 
+    fn map_part(&self, key: &str) -> PathBuf {
+        self.root.join(format!("{key}.map.part"))
+    }
+
     pub fn remove(&self, key: &str) {
-        let _ = fs::remove_file(self.map(key));
-        let _ = fs::remove_file(self.data(key));
-    }
-
-    pub fn size(&self) -> u64 {
-        self.entries(None).iter().map(|f| f.2).sum()
-    }
-
-    /// Last use, key and size. With `keep`, data files without a map are removed unless kept.
-    fn entries(&self, keep: Option<&[String]>) -> Vec<(SystemTime, String, u64)> {
-        let Ok(entries) = fs::read_dir(&self.root) else {
-            return Vec::new();
-        };
-        let mut found = Vec::new();
-        for path in entries.filter_map(|e| Some(e.ok()?.path())) {
-            let Some(key) = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                // Only files named like ours are ever removed.
-                .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-                .map(str::to_string)
-            else {
-                continue;
-            };
-            match path.extension().and_then(|e| e.to_str()) {
-                Some("map") => {
-                    let used = fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .unwrap_or(SystemTime::UNIX_EPOCH);
-                    let blocks = self.load(&key).map_or(0, |s| {
-                        (s.blocks.iter().filter(|&&b| b).count() as u64 * BLOCK).min(s.size)
-                    });
-                    found.push((used, key, blocks));
-                }
-                // Left by a run that ended before its first map was written.
-                Some("data")
-                    if !self.map(&key).exists() && keep.is_some_and(|k| !k.contains(&key)) =>
-                {
-                    let _ = fs::remove_file(&path);
-                }
-                _ => {}
-            }
+        for file in [self.map(key), self.data(key), self.map_part(key)] {
+            let _ = fs::remove_file(file);
         }
-        found
+    }
+
+    /// Bytes on disk.
+    pub fn size(&self) -> u64 {
+        self.keys().iter().map(|k| self.size_of(k)).sum()
+    }
+
+    /// Not by the map alone: until a transfer in order has ended, it says that nothing is there.
+    fn size_of(&self, key: &str) -> u64 {
+        let Ok(data) = fs::metadata(self.data(key)) else {
+            return 0;
+        };
+        let listed = self.load(key, data.len()).map_or(0, |s| {
+            (s.blocks.iter().filter(|&&b| b).count() as u64 * BLOCK).min(s.size)
+        });
+        listed.max(on_disk(&data))
+    }
+
+    /// Only files named like ours are ever looked at or removed.
+    fn keys(&self) -> BTreeSet<String> {
+        let entries = fs::read_dir(&self.root).into_iter().flatten().flatten();
+        let ours = entries.filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let key = [".data", ".map", ".map.part"]
+                .iter()
+                .find_map(|x| name.strip_suffix(x))?;
+            (key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())).then(|| key.to_string())
+        });
+        let keys = ours.collect();
+        #[cfg(test)]
+        super::tests::reached("evicting");
+        keys
     }
 
     /// Removes the longest unused files until the rest fit in `limit` bytes.
-    /// `keep` are open: they count but stay.
-    pub fn evict(&self, limit: u64, keep: &[String]) {
-        let mut found = self.entries(Some(keep));
+    /// Open ones count but stay.
+    pub fn evict(&self, limit: u64, remove: Remover) {
+        let mut found = Vec::new();
+        for key in self.keys() {
+            // Left by a run that ended before its first map was written.
+            let gone = std::cell::Cell::new(false);
+            remove(&key, &|| {
+                if !self.map(&key).exists() {
+                    self.remove(&key);
+                    gone.set(true);
+                }
+            });
+            if !gone.get() {
+                let used = fs::metadata(self.map(&key))
+                    .and_then(|m| m.modified())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+                let size = self.size_of(&key);
+                found.push((used, key, size));
+            }
+        }
         found.sort();
         let mut total: u64 = found.iter().map(|f| f.2).sum();
         for (_, key, size) in found {
             if total <= limit {
                 break;
             }
-            if !keep.contains(&key) {
-                self.remove(&key);
+            if remove(&key, &|| self.remove(&key)) {
                 total -= size;
             }
         }
     }
+
+    /// Removes every file that is not open.
+    pub fn clear(&self, remove: Remover) {
+        for key in self.keys() {
+            remove(&key, &|| self.remove(&key));
+        }
+    }
+}
+
+/// The files are sparse, so their length says little.
+#[cfg(unix)]
+fn on_disk(data: &fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(data) * 512
+}
+
+/// Not marked as sparse here, so all of the length is allocated.
+#[cfg(not(unix))]
+fn on_disk(data: &fs::Metadata) -> u64 {
+    data.len()
 }

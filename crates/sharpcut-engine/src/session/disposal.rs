@@ -74,6 +74,7 @@ pub(super) struct Pending {
     title: String,
     assessment: Assessment,
     kept: Vec<(PathBuf, Keep)>,
+    permanent: Vec<PathBuf>,
 }
 
 impl Controller {
@@ -109,7 +110,7 @@ impl Controller {
                 let permanent = assessment
                     .candidates
                     .iter()
-                    .filter(|c| !trash.available(&c.path))
+                    .filter(|c| trash.available(&c.path) != Some(true))
                     .map(|c| c.path.clone())
                     .collect();
                 let _ = tx.send(Msg::Disposal(DisposalMsg::Assessed {
@@ -158,6 +159,7 @@ impl Controller {
                             title: title.clone(),
                             assessment,
                             kept: kept.clone(),
+                            permanent: permanent.clone(),
                         },
                     );
                     DisposalEvent::Confirm(Box::new(Confirm {
@@ -194,7 +196,12 @@ impl Controller {
         }
         let (world, trash, tx) = (self.queue.world(), self.trasher(), self.tx.clone());
         thread::spawn(move || {
-            let results = remove(&pending.assessment.candidates, &world, trash.as_ref());
+            let results = remove(
+                &pending.assessment.candidates,
+                &pending.permanent,
+                &world,
+                trash.as_ref(),
+            );
             let _ = tx.send(Msg::Disposal(DisposalMsg::Removed {
                 title: pending.title,
                 results,

@@ -182,6 +182,11 @@ pub fn has_profiles(codec: VideoCodec) -> bool {
     matches!(codec, VideoCodec::ProRes | VideoCodec::DnxHr)
 }
 
+/// Quality or bitrate can be set.
+pub fn has_rate(codec: VideoCodec) -> bool {
+    !has_profiles(codec) && !matches!(codec, VideoCodec::Ffv1 | VideoCodec::Gif)
+}
+
 /// True when something had to change to fit the container.
 pub fn fit_to(c: Container, o: &TranscodeOptions) -> (TranscodeOptions, bool) {
     let (video, audio) = codecs_for(c);
@@ -313,8 +318,14 @@ fn shown(v: &VideoParams) -> Option<(u32, u32)> {
     (w > 0 && h > 0).then_some((w + w % 2, h + h % 2))
 }
 
+/// The 2x2 part of a display matrix lies the picture on its side.
+pub(super) fn on_its_side(rotation: [i32; 4]) -> bool {
+    let [a, b, ..] = rotation.map(i32::unsigned_abs);
+    b > a
+}
+
 /// The shape as shown, not rounded: a rounded width gives 1282x720 from a DVD.
-fn ratio(v: &VideoParams) -> Option<(u32, u32)> {
+pub(super) fn ratio(v: &VideoParams) -> Option<(u32, u32)> {
     let (num, den) = v.display.sar;
     let (num, den) = if num > 0 && den > 0 {
         (num as u32, den as u32)
@@ -408,6 +419,7 @@ pub fn resolve(
         filters: o.filters.clone(),
         auto_deinterlace: o.auto_deinterlace,
         display: o.display,
+        stretch: false,
     };
     Ok((video, o.audio.clone()))
 }

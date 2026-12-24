@@ -9,7 +9,7 @@
 #define VCVersion GetVersionNumbersString(VCRedist)
 #define AppName "SharpCut"
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.1.0"
 #endif
 #define AppExe "SharpCut.exe"
 #define AppURL "https://github.com/philipbutkiewicz/SharpCut"
@@ -79,9 +79,9 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; Val
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".wmv"; ValueData: ""
 
 [CustomMessages]
-english.RuntimeFailed=The Microsoft Visual C++ runtime could not be installed (code %1). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and run this setup again.
-polish.RuntimeFailed=Nie udało się zainstalować środowiska Microsoft Visual C++ (kod %1). Zainstaluj je z https://aka.ms/vs/17/release/vc_redist.x64.exe i uruchom instalator ponownie.
-japanese.RuntimeFailed=Microsoft Visual C++ ランタイムをインストールできませんでした (コード %1)。https://aka.ms/vs/17/release/vc_redist.x64.exe からインストールして、セットアップをもう一度実行してください。
+english.RuntimeFailed=The Microsoft Visual C++ runtime could not be installed (code %1). Install it from https://aka.ms/vc14/vc_redist.x64.exe and run this setup again.
+polish.RuntimeFailed=Nie udało się zainstalować środowiska Microsoft Visual C++ (kod %1). Zainstaluj je z https://aka.ms/vc14/vc_redist.x64.exe i uruchom instalator ponownie.
+japanese.RuntimeFailed=Microsoft Visual C++ ランタイムをインストールできませんでした (コード %1)。https://aka.ms/vc14/vc_redist.x64.exe からインストールして、セットアップをもう一度実行してください。
 
 [Code]
 var

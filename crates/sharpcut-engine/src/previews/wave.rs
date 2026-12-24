@@ -54,16 +54,22 @@ pub(super) struct Pass {
 }
 
 fn decoder_for(demuxer: &Demuxer, track: usize) -> Option<AudioDecoder> {
+    decoders_for(demuxer, track)?()
+}
+
+/// Makes fresh decoders for the track.
+fn decoders_for(
+    demuxer: &Demuxer,
+    track: usize,
+) -> Option<impl Fn() -> Option<AudioDecoder> + use<>> {
     let info = demuxer.info().audio_tracks.get(track)?;
-    AudioDecoder::new(
-        demuxer.audio_track_parameters(track)?.1,
-        demuxer.audio_time_base()?,
-        AudioFormat {
-            sample_rate: info.sample_rate,
-            channels: info.channels,
-        },
-    )
-    .ok()
+    let format = AudioFormat {
+        sample_rate: info.sample_rate,
+        channels: info.channels,
+    };
+    let params = demuxer.audio_track_parameters(track)?.1;
+    let time_base = demuxer.audio_time_base()?;
+    Some(move || AudioDecoder::new(params.clone(), time_base, format).ok())
 }
 
 fn selected(demuxer: &Demuxer, track: Option<usize>) -> Option<usize> {
@@ -89,7 +95,13 @@ impl Pass {
         let seconds = (opened.duration_us / 1_000_000).max(1);
         let pps = (MAX_BINS / seconds).clamp(1, PEAKS_PER_SECOND);
         let bins = (opened.duration_us * pps).div_euclid(1_000_000).max(1) as usize;
-        let cache_name = format!("{}-a{track}.scwave", opened.key);
+        // Sound without a layout was saved as silence once: that must not be reused.
+        let unstated = if demuxer.states_channel_layout(track) {
+            ""
+        } else {
+            "u"
+        };
+        let cache_name = format!("{}-a{track}{unstated}.scwave", opened.key);
         let path = ctx.cache.root().join(&cache_name);
         {
             let mut wave = lock(&data.wave);
@@ -196,8 +208,9 @@ impl Pass {
             .as_ref()
             .map_or(0, Waveform::len);
         self.settle(ctx, 0..len);
+        self.save(ctx);
         let mut wave = lock(&ctx.files[self.file].wave);
-        wave.finished |= wave.track == Some(self.track);
+        wave.finished |= wave.track == Some(self.track) && !ctx.cancel.is_cancelled();
     }
 
     pub(super) fn save(&mut self, ctx: &Ctx) {
@@ -436,6 +449,8 @@ struct Reader<'a> {
     geo: &'a Geo,
     plan: &'a Plan,
     demuxer: Demuxer,
+    /// Nothing was read or sought yet.
+    at_start: bool,
     /// The block whose first packet is read next, so that it needs no seek.
     reached: Option<usize>,
     /// The last second before `reached`, and the packet that ended the block.
@@ -447,6 +462,8 @@ struct Reader<'a> {
 }
 
 fn open_audio(geo: &Geo, ctx: &Ctx) -> Option<Demuxer> {
+    #[cfg(test)]
+    super::OPENS.set(super::OPENS.get() + 1);
     let mut d = Demuxer::open(&ctx.files[geo.file].path, Some(geo.track)).ok()?;
     d.keep_only(StreamKind::Audio);
     Some(d)
@@ -461,6 +478,7 @@ impl<'a> Reader<'a> {
             plan,
             paced: demuxer.position(),
             demuxer,
+            at_start: true,
             reached: None,
             tail: Vec::new(),
             carry: None,
@@ -475,18 +493,30 @@ impl<'a> Reader<'a> {
         self.paced = self.demuxer.position();
     }
 
+    /// `None` where the path no longer holds the file as it was when the pass began: it may be
+    /// another one, or this one still being written.
+    fn reopen(&self) -> Option<Demuxer> {
+        let fresh = open_audio(self.geo, self.ctx)?;
+        let path = &self.ctx.files[self.geo.file].path;
+        (super::file_key(path, fresh.info())? == self.geo.key).then_some(fresh)
+    }
+
     fn seek(&mut self, to_us: i64) -> bool {
-        let at = (to_us - PRE_ROLL_US).max(0) + self.geo.start_us;
+        let at = to_us - PRE_ROLL_US;
+        let target = Timestamp::new(at.max(0) + self.geo.start_us, MICROS);
+        let at_start = std::mem::take(&mut self.at_start);
+        let there = if at <= 0 {
+            at_start
+        } else {
+            self.demuxer.seek_to_keyframe(target).is_ok()
+        };
         // MPEG-TS refuses seeks near its start: read from the beginning instead.
-        if self
-            .demuxer
-            .seek_to_keyframe(Timestamp::new(at, MICROS))
-            .is_err()
-        {
-            let Some(fresh) = open_audio(self.geo, self.ctx) else {
-                return false;
-            };
-            self.demuxer = fresh;
+        if !there && self.demuxer.seek_to_audio_start().is_err() {
+            match self.reopen() {
+                Some(fresh) => self.demuxer = fresh,
+                None if self.demuxer.seek_to_keyframe(target).is_ok() => {}
+                None => return false,
+            }
         }
         self.paced = self.demuxer.position();
         true
@@ -572,13 +602,12 @@ impl<'a> Reader<'a> {
 }
 
 /// The peaks of the block's own bins.
-fn decode_job(decoder: &mut AudioDecoder, geo: &Geo, job: Job) -> Vec<Option<Peak>> {
+fn decode_job(mut decoder: AudioDecoder, geo: &Geo, job: Job) -> Vec<Option<Peak>> {
     let span = geo.span(job.block);
     let mut pending = Pending {
         base: span.start,
         peaks: Vec::new(),
     };
-    decoder.flush();
     let mut take = |decoder: &mut AudioDecoder| {
         while let Ok(Some(chunk)) = decoder.receive() {
             let (from, _) = span_of(&chunk, geo.start_us);
@@ -589,23 +618,26 @@ fn decode_job(decoder: &mut AudioDecoder, geo: &Geo, job: Job) -> Vec<Option<Pea
     };
     for packet in job.packets {
         if decoder.send(packet).is_ok() {
-            take(decoder);
+            take(&mut decoder);
         }
     }
     decoder.drain();
-    take(decoder);
+    take(&mut decoder);
     pending.take(&span)
 }
 
-/// Hands a decoded block over and marks it.
-fn finish_job(
-    ctx: &Ctx,
-    geo: &Geo,
-    plan: &Plan,
-    block: usize,
-    complete: bool,
-    head: Vec<Option<Peak>>,
-) {
+/// Decodes a block, hands it over and marks it.
+fn run_job(ctx: &Ctx, geo: &Geo, plan: &Plan, job: Job, fresh: &impl Fn() -> Option<AudioDecoder>) {
+    let (block, complete, bytes) = (job.block, job.complete, job.bytes);
+    // Never a flushed one: AAC keeps its noise generator and window shape across a flush, so
+    // the peaks would depend on the blocks decoded before.
+    let head = fresh().map(|decoder| decode_job(decoder, geo, job));
+    plan.inflight.fetch_sub(bytes, Ordering::Relaxed);
+    let Some(head) = head else {
+        plan.failed.store(true, Ordering::Relaxed);
+        plan.set(block, TODO);
+        return;
+    };
     if !publish(ctx, geo, plan, &geo.span(block), head, complete) {
         plan.failed.store(true, Ordering::Relaxed);
     }
@@ -680,8 +712,9 @@ pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
         return;
     }
     if lock(&plan.state).iter().all(|&s| s == DONE) {
+        pass.save(ctx);
         let mut wave = lock(&data.wave);
-        wave.finished |= wave.track == Some(geo.track);
+        wave.finished |= wave.track == Some(geo.track) && !ctx.cancel.is_cancelled();
     }
     ctx.changed();
 }
@@ -717,19 +750,14 @@ fn gate(ctx: &Ctx, plan: &Plan, id: usize, low: &mut bool) -> bool {
 fn read_and_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, id: usize, n: usize, lowered: bool) {
     let mut low = lowered;
     let ready = Reader::new(ctx, geo, plan).and_then(|r| {
-        let decoder = decoder_for(&r.demuxer, geo.track)?;
-        Some((r, decoder))
+        let fresh = decoders_for(&r.demuxer, geo.track)?;
+        Some((r, fresh))
     });
-    if let Some((mut reader, mut decoder)) = ready {
+    if let Some((mut reader, fresh)) = ready {
         loop {
             let spread = n > 1 && !ctx.shared.playing.load(Ordering::Relaxed);
             match reader.next_job(id, &mut low, spread) {
-                Next::Job(job) => {
-                    let (block, complete, bytes) = (job.block, job.complete, job.bytes);
-                    let head = decode_job(&mut decoder, geo, job);
-                    plan.inflight.fetch_sub(bytes, Ordering::Relaxed);
-                    finish_job(ctx, geo, plan, block, complete, head);
-                }
+                Next::Job(job) => run_job(ctx, geo, plan, job, &fresh),
                 Next::Done | Next::Stop => break,
             }
         }
@@ -751,8 +779,8 @@ fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
             let _ = thread::Builder::new()
                 .name("sharpcut-wave-pool".into())
                 .spawn_scoped(scope, move || {
-                    let Some(mut decoder) =
-                        open_audio(geo, ctx).and_then(|d| decoder_for(&d, geo.track))
+                    let Some(fresh) =
+                        open_audio(geo, ctx).and_then(|d| decoders_for(&d, geo.track))
                     else {
                         plan.failed.store(true, Ordering::Relaxed);
                         return;
@@ -766,10 +794,7 @@ fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
                             priority::set(playing);
                             low = playing;
                         }
-                        let (block, complete, bytes) = (job.block, job.complete, job.bytes);
-                        let head = decode_job(&mut decoder, geo, job);
-                        plan.inflight.fetch_sub(bytes, Ordering::Relaxed);
-                        finish_job(ctx, geo, plan, block, complete, head);
+                        run_job(ctx, geo, plan, job, &fresh);
                     }
                 });
         }

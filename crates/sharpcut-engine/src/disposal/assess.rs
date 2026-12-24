@@ -13,6 +13,8 @@ pub struct Outcome {
     pub outputs: Vec<PathBuf>,
     /// Done, with no failed, skipped or cancelled part.
     pub ok: bool,
+    /// One of the sources is damaged or cut off.
+    pub damaged: bool,
 }
 
 /// Everything outside the run that can make a file unsafe to remove.
@@ -30,6 +32,8 @@ pub struct World {
 pub enum Keep {
     /// A job that needed it did not finish cleanly, or made no output.
     Unfinished,
+    /// A job that needed it met a damaged or cut off source, this one or another.
+    Damaged,
     /// An output is missing or empty.
     NoOutput,
     /// It is an output of a job.
@@ -93,6 +97,9 @@ fn judge(source: &Path, jobs: &[Outcome], world: &World) -> Result<Candidate, Ke
     for job in users {
         if !job.ok || job.outputs.is_empty() {
             return Err(Keep::Unfinished);
+        }
+        if job.damaged {
+            return Err(Keep::Damaged);
         }
         if job.outputs.iter().any(|o| !non_empty(o)) {
             return Err(Keep::NoOutput);

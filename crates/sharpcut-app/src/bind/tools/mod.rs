@@ -1,5 +1,6 @@
 mod batch;
 mod chapters;
+mod crop;
 pub(super) mod inputs;
 mod jobs;
 mod merge;
@@ -8,6 +9,7 @@ mod objects;
 pub(crate) mod options;
 mod remux;
 mod transcode;
+mod transform;
 
 use sharpcut_engine::session::SessionEvent;
 use sharpcut_engine::tools::ToolEvent;
@@ -27,6 +29,7 @@ pub fn bind_all_tools(win: &MainWindow, app: &AppHandle) {
     batch::bind(win, app);
     merge::bind(win, app);
     transcode::bind(win, app);
+    transform::bind(win, app);
     inputs::bind(win, app);
     options::bind(win, app);
     objects::bind(win, app);
@@ -40,6 +43,7 @@ pub fn on_event(win: &MainWindow, event: &ToolEvent) {
     remux::on_event(win, event);
     merge::on_event(win, event);
     transcode::on_event(win, event);
+    transform::on_event(win, event);
     inputs::on_event(win, event);
     options::on_event(win, event);
     objects::on_event(win, event);

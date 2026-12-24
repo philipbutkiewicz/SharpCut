@@ -11,6 +11,7 @@ use super::cutplan::{VideoCut, plan_video_cut};
 use super::hevc;
 use super::index::{StreamIndex, seek_targets};
 use super::mux::Muxer;
+use super::reshape::set_extradata;
 use super::{CancelCheck, CutMode, SnapMode, UnsupportedReason, VideoMethod};
 use crate::CodecParameters;
 use crate::error::MediaError;
@@ -259,20 +260,32 @@ pub(super) fn unescape(data: &[u8]) -> Vec<u8> {
 /// `(id, max_num_ref_frames)` of an H.264 SPS.
 fn parse_sps(nal: &[u8]) -> Option<(u32, u32)> {
     let data = rbsp(nal);
-    let mut b = Bits { data: &data, at: 0 };
+    let head = sps_until_size(&mut Bits { data: &data, at: 0 })?;
+    Some((head.id, head.refs))
+}
+
+pub(super) struct SpsHead {
+    id: u32,
+    refs: u32,
+    /// `ChromaArrayType`.
+    pub chroma: u32,
+}
+
+/// Leaves `b` at the picture size of an H.264 SPS.
+pub(super) fn sps_until_size(b: &mut Bits) -> Option<SpsHead> {
+    let mut chroma = 1;
     let profile = b.bits(8)?;
     b.bits(16)?;
     let id = b.ue()?;
     if [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].contains(&profile) {
-        let chroma = b.ue()?;
-        if chroma == 3 {
-            b.bit()?;
-        }
+        let format = b.ue()?;
+        let separate = format == 3 && b.bit()? == 1;
+        chroma = if separate { 0 } else { format };
         b.ue()?;
         b.ue()?;
         b.bit()?;
         if b.bit()? == 1 {
-            for i in 0..if chroma == 3 { 12 } else { 8 } {
+            for i in 0..if format == 3 { 12 } else { 8 } {
                 if b.bit()? == 0 {
                     continue;
                 }
@@ -303,7 +316,9 @@ fn parse_sps(nal: &[u8]) -> Option<(u32, u32)> {
         }
         _ => {}
     }
-    Some((id, b.ue()?))
+    let refs = b.ue()?;
+    b.bit()?;
+    Some(SpsHead { id, refs, chroma })
 }
 
 pub(super) fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
@@ -359,7 +374,8 @@ struct ParamSets {
     refs: u32,
 }
 
-fn param_sets(extradata: &[u8], key: &[u8]) -> Result<ParamSets, MediaError> {
+/// NALs of an `avcC` or Annex B extradata, and the length prefix size.
+pub(super) fn avcc_nals(extradata: &[u8]) -> (Option<usize>, Vec<&[u8]>) {
     let avcc = extradata.len() > 6 && extradata[0] == 1;
     let length_size = avcc.then(|| (extradata[4] & 3) as usize + 1);
     let mut found: Vec<&[u8]> = Vec::new();
@@ -378,9 +394,15 @@ fn param_sets(extradata: &[u8], key: &[u8]) -> Result<ParamSets, MediaError> {
                 at += len;
             }
         }
+        found.retain(|n| !n.is_empty());
     } else {
         found = annexb_nals(extradata);
     }
+    (length_size, found)
+}
+
+fn param_sets(extradata: &[u8], key: &[u8]) -> Result<ParamSets, MediaError> {
+    let (length_size, mut found) = avcc_nals(extradata);
     let is_set = |n: &&[u8]| n.first().is_some_and(|h| matches!(h & 0x1f, 7 | 8));
     found.retain(is_set);
     if found.is_empty() {
@@ -683,20 +705,8 @@ pub fn add_parameter_sets(
         .parameters();
     let (stitch, _) = prepare(&source, &first, v.time_base, choice)?;
     let merged = hevc::with_sets(extradata(raw_params(params)), &stitch.lead);
-    // SAFETY: the old buffer is freed and replaced by a padded one of the new size.
-    unsafe {
-        let p = params.as_mut_ptr();
-        let size = merged.len() + ff::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize;
-        let buf = ff::ffi::av_mallocz(size) as *mut u8;
-        if buf.is_null() {
-            return Err(MediaError::Mux);
-        }
-        std::ptr::copy_nonoverlapping(merged.as_ptr(), buf, merged.len());
-        ff::ffi::av_freep(&mut (*p).extradata as *mut _ as *mut std::ffi::c_void);
-        (*p).extradata = buf;
-        (*p).extradata_size = merged.len() as i32;
-    }
-    Ok(())
+    // SAFETY: the parameters own their extradata.
+    unsafe { set_extradata(params.as_mut_ptr(), &merged) }
 }
 
 /// HDR Vivid has no carry-over.
@@ -944,6 +954,7 @@ pub fn write_boundary(
         count: 0,
     });
     let mut decoder = context.decoder().video().map_err(|_| MediaError::Decode)?;
+    crate::crop::cut_exactly(&mut decoder);
 
     let mut encode = Encode {
         encoder,

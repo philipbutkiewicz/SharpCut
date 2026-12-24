@@ -1,14 +1,9 @@
 //! Every `Timestamp` passed in or returned is segment time: raw stream time minus
 //! `origin`, the clip's `MediaInfo::start`. `PacketIndex` values stay raw.
 
-use std::path::Path;
-
 use super::index::{PacketMeta, StreamIndex};
-use super::{CancelCheck, CutMode, SnapMode, UnsupportedReason, VideoMethod};
-use crate::demux::{Demuxer, Packet, StreamKind};
-use crate::error::MediaError;
+use super::{CutMode, SnapMode, UnsupportedReason, VideoMethod};
 use crate::time::{Rational, Timestamp};
-use crate::vdec::{HwPreference, VideoDecoder};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct VideoCut {
@@ -301,110 +296,4 @@ pub fn plan_audio_cut(
         end_pos,
         offset_us,
     }
-}
-
-/// Seeks to before `key_pos` and reads up to it. TS seeks can land late, so this
-/// retries from further back and finally from the start of the file.
-fn open_at(
-    path: &Path,
-    v: &StreamIndex,
-    key_pos: usize,
-    cancel: CancelCheck,
-) -> Result<(Demuxer, Packet), MediaError> {
-    let tb = v.time_base;
-    let key = &v.packets[key_pos];
-    let earlier: Vec<i64> = v.packets[..key_pos]
-        .iter()
-        .filter(|p| p.key)
-        .filter_map(PacketMeta::time)
-        .collect();
-    let targets = [1, 3, 9]
-        .into_iter()
-        .filter_map(|back| earlier.len().checked_sub(back).map(|i| Some(earlier[i])))
-        .chain([None]);
-    for target in targets {
-        let mut demux = Demuxer::open(path, None)?;
-        if let Some(t) = target
-            && demux.seek_to_keyframe(Timestamp::new(t, tb)).is_err()
-        {
-            continue;
-        }
-        while let Some(p) = demux.read()? {
-            if cancel() {
-                return Err(MediaError::Cancelled);
-            }
-            if p.kind != StreamKind::Video {
-                continue;
-            }
-            let (pts, dts) = (p.pts.map(|t| t.pts), p.dts.map(|t| t.pts));
-            if (pts, dts) == (key.pts, key.dts) {
-                return Ok((demux, p));
-            }
-            if dts.zip(key.dts).is_some_and(|(d, k)| d > k) {
-                break;
-            }
-        }
-    }
-    Err(MediaError::Seek)
-}
-
-/// Decodes from `key_pos` and checks every frame shown in `[key, until)`,
-/// except the key's leading pictures and discarded pre-roll, comes out.
-pub fn decodable_from(
-    path: &Path,
-    v: &StreamIndex,
-    origin: Timestamp,
-    key_pos: usize,
-    until: Timestamp,
-    cancel: CancelCheck,
-) -> Result<bool, MediaError> {
-    let tb = v.time_base;
-    let key = v.packets.get(key_pos).ok_or(MediaError::Unsupported)?;
-    let key_time = key.time().ok_or(MediaError::Unsupported)?;
-    let hi = ceil_ticks(until, origin_ticks(origin, tb), tb);
-    let to = window(v, key_pos, hi);
-    let leading = v.leading(key_pos);
-    let mut expected: Vec<i64> = (key_pos..to)
-        .filter(|&i| !leading.contains(&i) && !v.packets[i].discard)
-        .filter_map(|i| v.packets[i].time())
-        .filter(|&t| t >= key_time && t < hi)
-        .collect();
-    expected.sort_unstable();
-    expected.dedup();
-
-    let demux = Demuxer::open(path, None)?;
-    let video = demux.info().video.as_ref().ok_or(MediaError::NoVideo)?;
-    if video.index != v.stream {
-        return Err(MediaError::Unsupported);
-    }
-    let mut dec = VideoDecoder::new(demux.video_parameters(), tb, HwPreference::Off)?;
-    let (mut demux, first) = open_at(path, v, key_pos, cancel)?;
-
-    let mut seen = std::collections::HashSet::new();
-    let budget = to - key_pos + 64;
-    let mut fed = 0;
-    let mut collect = |dec: &mut VideoDecoder| -> Result<(), MediaError> {
-        while let Some(f) = dec.receive()? {
-            seen.insert(f.pts.rescale(tb).pts);
-        }
-        Ok(())
-    };
-    let mut next = Some(first);
-    while fed < budget {
-        if cancel() {
-            return Err(MediaError::Cancelled);
-        }
-        let Some(p) = next.take().map_or_else(|| demux.read(), |p| Ok(Some(p)))? else {
-            break;
-        };
-        if p.kind != StreamKind::Video {
-            continue;
-        }
-        fed += 1;
-        dec.send(p)?;
-        collect(&mut dec)?;
-    }
-    dec.drain();
-    collect(&mut dec)?;
-    Ok(expected.iter().all(|t| seen.contains(t)))
 }

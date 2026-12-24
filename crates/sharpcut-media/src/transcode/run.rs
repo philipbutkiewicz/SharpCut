@@ -11,6 +11,7 @@ use super::video::{Pass, VideoChain, VideoSource, encoder_error, is_hdr_transfer
 use super::{
     AudioTarget, HdrMode, RateControl, TranscodeError, TranscodeJob, TranscodeStats, can_tone_map,
 };
+use crate::crop::PictureDecoder;
 use crate::error::MediaError;
 use crate::export::chapters::Chapter;
 use crate::export::containers::{Compat, check_stream};
@@ -22,6 +23,7 @@ use crate::probe::{Input, open, rational, read_packet};
 use crate::time::{Rational, Timestamp};
 
 const US: Rational = Rational::new(1, 1_000_000);
+const UPRIGHT: [i32; 9] = [1 << 16, 0, 0, 0, 1 << 16, 0, 0, 0, 1 << 30];
 
 pub fn transcode(
     job: &TranscodeJob,
@@ -120,7 +122,7 @@ impl Source {
         let streams = probe_streams(path)?;
         let video = streams
             .iter()
-            .find(|s| s.kind == StreamType::Video)
+            .find(|s| s.kind == StreamType::Video && job.planned.is_none_or(|i| i == s.index))
             .cloned()
             .ok_or(MediaError::NoVideo)?;
         // SAFETY: `params` is valid while `video` lives.
@@ -246,6 +248,7 @@ pub(super) fn open_at(
         let mut ctx = open(path)?;
         let target = start.saturating_sub(back);
         let seek = |ctx: &mut Input| {
+            ctx.seen.forget();
             // SAFETY: the context is open and the stream exists.
             unsafe {
                 ff::ffi::av_seek_frame(
@@ -274,7 +277,7 @@ pub(super) fn open_at(
     open(path)
 }
 
-pub(super) fn decoder(s: &SourceStream, threads: usize) -> Result<ff::decoder::Video, MediaError> {
+pub(super) fn decoder(s: &SourceStream, threads: usize) -> Result<PictureDecoder, MediaError> {
     let mut ctx = ff::codec::context::Context::from_parameters(s.params.clone())
         .map_err(|_| MediaError::Decode)?;
     ctx.set_threading(ff::threading::Config {
@@ -288,7 +291,8 @@ pub(super) fn decoder(s: &SourceStream, threads: usize) -> Result<ff::decoder::V
             den: s.time_base.den,
         };
     }
-    ctx.decoder().video().map_err(|_| MediaError::Decode)
+    let decoder = ctx.decoder().video().map_err(|_| MediaError::Decode)?;
+    Ok(PictureDecoder::new(decoder, &s.params))
 }
 
 /// A subtitle packet on the output timeline, in its own time base. None
@@ -627,14 +631,11 @@ fn encode(
 ) -> Result<TranscodeStats, TranscodeError> {
     let writes = !matches!(pass, Pass::First(_));
     let tb = source.video.time_base;
-    let video = VideoChain::new(
-        &job.video,
-        job.container,
-        job.threads,
-        video_source(&source.video),
-        pass,
-        cancel,
-    )?;
+    let mut shown = video_source(&source.video);
+    if job.planned.is_some() {
+        shown.matrix.get_or_insert(UPRIGHT);
+    }
+    let video = VideoChain::new(&job.video, job.container, job.threads, shown, pass, cancel)?;
     let mut sink = if writes {
         Some(Sink::new(job, source, cancel)?)
     } else {
@@ -689,7 +690,7 @@ fn encode(
         progress,
         cancel,
     };
-    decode_video(
+    let source_short = decode_video(
         ctx,
         &source.video,
         job.threads,
@@ -707,6 +708,7 @@ fn encode(
     let stats = TranscodeStats {
         frames: video.frames(),
         duration_us: video.duration_us(),
+        source_short,
     };
     if let Some(mut sink) = sink {
         if stats.frames == 0 {
@@ -805,7 +807,8 @@ impl Reader for One<'_> {
     }
 }
 
-/// Reads and decodes one input, handing over what lies in the window.
+/// Reads and decodes one input, handing over what lies in the window. True when the file is
+/// damaged or cut off there.
 pub(super) fn decode_video(
     mut ctx: Input,
     video: &SourceStream,
@@ -814,7 +817,7 @@ pub(super) fn decode_video(
     input: usize,
     reader: &mut dyn Reader,
     cancel: CancelCheck,
-) -> Result<(), TranscodeError> {
+) -> Result<bool, TranscodeError> {
     let index = video.index;
     let tb = video.time_base;
     let mut decoder = decoder(video, threads)?;
@@ -940,5 +943,6 @@ pub(super) fn decode_video(
         return Err(MediaError::Io.into());
     }
 
-    Ok(())
+    let us = |t: i64| Timestamp::new(t, tb).rescale(US).pts;
+    Ok(ctx.short(window.range.map(|(start, end)| (us(start), us(end)))))
 }

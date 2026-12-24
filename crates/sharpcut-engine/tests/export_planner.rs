@@ -13,6 +13,7 @@ use sharpcut_engine::naming::TemplateIssueKind;
 use sharpcut_engine::project::MediaRef;
 use sharpcut_engine::settings::Settings;
 use sharpcut_engine::{ClipId, Rgb, Segment, SegmentId};
+use sharpcut_media::export::containers::all_containers;
 use sharpcut_media::export::index::{PacketIndex, PacketMeta, StreamIndex};
 use sharpcut_media::export::{
     Container, CutMode, SnapMode, StreamType, UnsupportedReason, VideoMethod,
@@ -510,6 +511,92 @@ fn hdr_into_ts_warns() {
 }
 
 #[test]
+fn a_container_crop_warns_in_a_copy_that_loses_it() {
+    let cropped = || {
+        let mut c = clip(1, "a.mp4");
+        c.params.video.as_mut().unwrap().display.crop.top = 2;
+        c
+    };
+    let warned = |req: &ExportRequest, c: ClipInput| {
+        run(req, &[c], &[seg(1, 1, 0, 1000)])
+            .warnings
+            .contains(&MessageKey::ExportCropShows {
+                container: req.container.label().into(),
+            })
+    };
+    for container in [
+        Container::MpegTs,
+        Container::M2ts,
+        Container::Flv,
+        Container::Asf,
+        Container::MpegPs,
+        Container::Avi,
+        Container::Ogg,
+    ] {
+        let mut req = request();
+        req.container = container;
+        assert!(warned(&req, cropped()), "{container:?}");
+        assert!(!warned(&req, clip(1, "a.mp4")), "{container:?}");
+        assert!(warned(&exact(container), cropped()), "{container:?}");
+        req.reencode = Some(Default::default());
+        assert!(!warned(&req, cropped()), "{container:?}");
+    }
+    for container in [Container::Mp4, Container::Mov, Container::Mkv] {
+        let mut req = request();
+        req.container = container;
+        assert!(!warned(&req, cropped()), "{container:?}");
+    }
+    let mut req = request();
+    req.container = Container::MpegTs;
+    let p = run(&req, &[cropped()], &[seg(1, 1, 0, 1000)]);
+    assert!(p.can_start());
+}
+
+#[test]
+fn a_rotation_warns_in_a_copy_that_loses_it() {
+    let turned = |matrix| {
+        let mut c = clip(1, "a.mp4");
+        c.params.video.as_mut().unwrap().display.rotation = matrix;
+        c
+    };
+    const ONE: i32 = 1 << 16;
+    let quarter = [0, ONE, -ONE, 0];
+    let mirrored = [-ONE, 0, 0, ONE];
+    let warned = |req: &ExportRequest, c: ClipInput| {
+        run(req, &[c], &[seg(1, 1, 0, 1000)])
+            .warnings
+            .contains(&MessageKey::ExportRotationLost {
+                container: req.container.label().into(),
+            })
+    };
+    for &container in all_containers() {
+        let mut req = request();
+        req.container = container;
+        let lost = container.loses_rotation();
+        assert_eq!(warned(&req, turned(quarter)), lost, "{container:?}");
+        assert_eq!(warned(&req, turned(mirrored)), lost, "{container:?}");
+        assert_eq!(
+            warned(&exact(container), turned(quarter)),
+            lost,
+            "{container:?}"
+        );
+        assert!(!warned(&req, clip(1, "a.mp4")), "{container:?}");
+        assert_eq!(warned(&req, turned([1, ONE, -ONE, -1])), lost);
+        // Only scaled, rounded or empty.
+        for matrix in [
+            [2 * ONE, 0, 0, 2 * ONE],
+            [ONE, 1, -1, ONE],
+            [ONE - 1, 0, 1, ONE + 1],
+            [0; 4],
+        ] {
+            assert!(!warned(&req, turned(matrix)), "{container:?} {matrix:?}");
+        }
+        req.reencode = Some(Default::default());
+        assert!(!warned(&req, turned(quarter)), "{container:?}");
+    }
+}
+
+#[test]
 fn audio_offset_above_40ms_warns() {
     let mut c = clip(1, "a.mp4");
     let mut index = (*c.index).clone();
@@ -790,6 +877,22 @@ fn merge_compares_the_display_metadata() {
         assert_eq!(kinds(&p), [BlockerKind::MergeIncompatible], "{want:?}");
         assert_eq!(p.blockers[0].message, want);
     }
+}
+
+/// Pictures of one size can be cut out of different places.
+#[test]
+fn merge_compares_the_crop() {
+    let mut b = clip(2, "b.mp4");
+    b.params.video.as_mut().unwrap().display.crop.top = 2;
+    let p = merge_two(b);
+    assert_eq!(kinds(&p), [BlockerKind::MergeIncompatible]);
+    assert_eq!(
+        p.blockers[0].message,
+        MessageKey::ExportMergeVideo {
+            clip: "b.mp4".into(),
+            detail: "crop 0:0:0:0 / crop 0:0:2:0".into()
+        }
+    );
 }
 
 fn exact_open_gop(p: &ExportPlan) -> bool {

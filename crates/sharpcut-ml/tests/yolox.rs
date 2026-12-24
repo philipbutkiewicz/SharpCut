@@ -1,7 +1,9 @@
 //! Real weights and the network: run with `cargo test -p sharpcut-ml -- --ignored`.
 //! `SHARPCUT_DOG_RGB` is a 768x576 RGB24 dump of YOLOX's `assets/dog.jpg`.
 
-use sharpcut_ml::{Accel, CATALOG, Detector, Finds, ModelStore, describe, download, fit, inspect};
+use sharpcut_ml::{
+    Accel, CATALOG, Detector, Finds, ModelStore, Provider, describe, download, fit, inspect,
+};
 
 fn scale(rgb: &[u8], (w, h): (u32, u32), (to_w, to_h): (u32, u32)) -> Vec<u8> {
     let mut out = Vec::new();
@@ -24,6 +26,7 @@ fn downloaded_yolox_finds_the_dog() {
     for model in &CATALOG[..6] {
         let id = download(&store, model, &|_| {}, &|| false).unwrap();
         store.verify(&id).unwrap();
+        let mut on_cpu = Vec::new();
         for accel in [Accel::Cpu, Accel::Auto] {
             let mut d = Detector::load(&store.path(&id).unwrap(), accel).unwrap();
             let side = d.manifest().input.width;
@@ -38,6 +41,24 @@ fn downloaded_yolox_finds_the_dog() {
             println!("{id} {:?} {:?} {names:?}", d.provider(), start.elapsed());
             assert!(names.iter().any(|n| n.0 == "dog"), "{names:?}");
             assert!(names.iter().any(|n| n.0 == "bicycle"), "{names:?}");
+            if accel == Accel::Cpu {
+                on_cpu = found;
+                continue;
+            }
+            if d.provider() == Provider::Cpu {
+                eprintln!("SKIPPED downloaded_yolox_finds_the_dog {id}: no GPU");
+                continue;
+            }
+            assert_eq!(found.len(), on_cpu.len(), "{found:?} {on_cpu:?}");
+            for (a, b) in found.iter().zip(&on_cpu) {
+                let near = [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)];
+                assert!(
+                    a.class == b.class
+                        && (a.score - b.score).abs() < 0.01
+                        && near.iter().all(|(a, b)| (a - b).abs() < 0.01),
+                    "{a:?} {b:?}"
+                );
+            }
         }
     }
 }
@@ -53,6 +74,9 @@ fn downloaded_extras_load_and_run() {
         store.verify(&id).unwrap();
         let path = store.path(&id).unwrap();
         let mut d = Detector::load(&path, Accel::Auto).unwrap();
+        if d.provider() == Provider::Cpu {
+            eprintln!("SKIPPED downloaded_extras_load_and_run {id} on the GPU: no GPU");
+        }
         let grey = vec![127; 640 * 360 * 3];
         let found = d.detect_frame(&grey, 640, 360, 0.5).unwrap();
         assert!(found.is_empty(), "{found:?}");

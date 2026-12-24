@@ -246,8 +246,10 @@ fn a_blocked_read_can_be_cancelled_and_released() {
             })
         }
     });
-    std::thread::sleep(Duration::from_millis(400));
-    assert!(remote::buffering().is_some());
+    while remote::buffering().is_none() {
+        assert!(started.elapsed() < Duration::from_secs(4), "not buffering");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     cancel.store(true, Ordering::SeqCst);
     assert!(reader.join().unwrap().is_err());
     let source = remote::source(&path).unwrap();
@@ -370,11 +372,15 @@ fn the_cache_keeps_to_its_limit_and_can_be_cleared() {
         store.save(name, 3 * MB as u64, "v", &[true; 12]).unwrap();
         std::thread::sleep(Duration::from_millis(20 + i as u64));
     }
-    store.evict(7 * MB as u64, &[]);
+    let all = |_: &str, remove: &dyn Fn()| {
+        remove();
+        true
+    };
+    store.evict(7 * MB as u64, &all);
     assert!(!store.data(&old).exists() && store.data(&mid).exists() && store.data(&new).exists());
-    store.evict(0, std::slice::from_ref(&new));
+    store.evict(0, &|key, remove| key != new && all(key, remove));
     assert!(!store.data(&mid).exists() && store.data(&new).exists());
-    store.evict(0, &[]);
+    store.evict(0, &all);
     assert_eq!(
         std::fs::read_dir(dir.path()).unwrap().count(),
         1,

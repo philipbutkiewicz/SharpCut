@@ -2,12 +2,17 @@ use ffmpeg_next as ff;
 use slint::wgpu_30::wgpu;
 
 mod presenter;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(target_os = "linux")]
+mod vaapi;
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod yuv;
 
 #[cfg_attr(target_os = "macos", path = "hw_mac.rs")]
 #[cfg_attr(target_os = "windows", path = "hw_win.rs")]
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), path = "stub.rs")]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows")),
+    path = "hw_linux.rs"
+)]
 mod native;
 
 #[cfg(test)]
@@ -42,10 +47,12 @@ pub trait Importer: Send + Sync {
 /// so a renderer this platform lacks falls back to Automatic.
 pub fn backends_for(renderer: sharpcut_engine::settings::Renderer) -> wgpu::Backends {
     use sharpcut_engine::settings::Renderer;
-    let native = if cfg!(target_os = "windows") {
-        Renderer::Dx12
+    let (native, backends) = if cfg!(target_os = "windows") {
+        (Renderer::Dx12, wgpu::Backends::DX12)
+    } else if cfg!(target_os = "macos") {
+        (Renderer::Metal, wgpu::Backends::METAL)
     } else {
-        Renderer::Metal
+        (Renderer::Auto, wgpu::Backends::VULKAN)
     };
     if renderer != Renderer::Auto && renderer != native {
         eprintln!(
@@ -53,11 +60,7 @@ pub fn backends_for(renderer: sharpcut_engine::settings::Renderer) -> wgpu::Back
             renderer.as_str()
         );
     }
-    if cfg!(target_os = "windows") {
-        wgpu::Backends::DX12
-    } else {
-        wgpu::Backends::METAL
-    }
+    backends
 }
 
 /// Opens the GPU, makes it Slint's renderer device and returns the importer
@@ -68,6 +71,8 @@ pub fn select_backend(
     use slint::wgpu_30::WGPUConfiguration;
     let gpu = open_gpu_on(backends_for(renderer))?;
     let importer = create_importer(&gpu)?;
+    #[cfg(target_os = "linux")]
+    native::allow_software_drawing(&gpu.adapter);
     let Gpu {
         instance,
         adapter,
@@ -84,4 +89,24 @@ pub fn select_backend(
         .select()
         .map_err(|e| format!("select wgpu backend: {e}"))?;
     Ok(importer.into())
+}
+
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+    use sharpcut_engine::settings::Renderer;
+
+    #[test]
+    fn every_renderer_setting_gives_the_one_backend_of_this_platform() {
+        let native = if cfg!(target_os = "windows") {
+            wgpu::Backends::DX12
+        } else if cfg!(target_os = "macos") {
+            wgpu::Backends::METAL
+        } else {
+            wgpu::Backends::VULKAN
+        };
+        for renderer in [Renderer::Auto, Renderer::Metal, Renderer::Dx12] {
+            assert_eq!(backends_for(renderer), native, "{renderer:?}");
+        }
+    }
 }

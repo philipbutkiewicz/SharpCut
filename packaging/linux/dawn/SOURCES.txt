@@ -1,0 +1,7 @@
+libwebgpu_dawn.so (object detection on the GPU, x86_64 only): Dawn v20260916.214021 as built by pyke for ONNX Runtime 1.31.0, stripped
+  source: https://github.com/google/dawn/tree/v20260916.214021
+  download: the webgpu build for x86_64-unknown-linux-gnu named in ort-sys 2.0.0-rc.15 (build/download/dist.tsv)
+Built into it, licence texts in dawn/:
+  Abseil (Apache-2.0): https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+/2d78d7ce09549caca58fc28b442bbad3a19da432
+  SPIRV-Headers (MIT): https://github.com/KhronosGroup/SPIRV-Headers/tree/04fd3caa1e8267e4d95c806cad901181728e1006
+  Vulkan-Headers (MIT OR Apache-2.0): https://github.com/KhronosGroup/Vulkan-Headers/tree/ee2ec5fd83dafce291024683b50dc89219333076

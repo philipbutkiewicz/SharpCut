@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use sharpcut_media::MediaError;
 use sharpcut_media::export::containers::{Compat, check_stream};
-use sharpcut_media::export::remux::remux;
+use sharpcut_media::export::remux::{remux, remux_reshaped};
+use sharpcut_media::export::reshape::Reshape;
 use sharpcut_media::export::streams::SourceStream;
 use sharpcut_media::export::{Container, StreamType};
 use sharpcut_media::remote::{self, RemoteError};
@@ -20,7 +21,7 @@ use super::{
 use crate::export::types::OnExists;
 use crate::job::JobCtx;
 use crate::jobs::{After, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work};
-use crate::messages::MessageKey;
+use crate::messages::{MessageKey, SOURCE_SHORT};
 
 /// `inputs` may hold more than the request lists.
 pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
@@ -54,6 +55,7 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
         let mut dropped = BTreeSet::new();
         let mut left = 0;
         let mut shape = false;
+        let mut cropped = false;
         let issue = |message, blocks| ToolIssue {
             input: Some(input.id),
             message,
@@ -66,9 +68,9 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
             let chosen = drop.get(&(input.id, s.index)) == Some(&true);
             let fits = check_stream(container, s.kind, &s.params) == Compat::Ok;
             let misshapen = fits
-                && container == Container::MpegTs
+                && container.loses_rotation()
                 && s.kind == StreamType::Video
-                && loses_shape(input, s.index);
+                && loses_shape(input, s.index, container);
             if chosen || !fits || misshapen {
                 preview.dropped.push(DroppedStream {
                     input: input.id,
@@ -102,6 +104,9 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
                 ));
             } else {
                 shape |= misshapen;
+                cropped |= container.loses_crop()
+                    && s.kind == StreamType::Video
+                    && s.display.crop != Default::default();
             }
         }
         if skipped {
@@ -115,6 +120,13 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
                 },
                 true,
             ));
+        }
+        if cropped {
+            let name = input.name.clone();
+            let container = container.label().into();
+            preview
+                .issues
+                .push(issue(MessageKey::ToolCropShows { name, container }, false));
         }
         if left == 0 {
             preview.issues.push(issue(MessageKey::MediaNoStreams, true));
@@ -153,23 +165,37 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     if !preview.issues.iter().any(|i| i.blocks) {
         let protect: Vec<PathBuf> = listed.iter().map(|i| i.path.clone()).collect();
         for ((input, drop), planned) in kept.into_iter().zip(drops).zip(&preview.outputs) {
-            jobs.push(JobSpec {
-                kind: JobKind::Remux,
-                title: input.name.clone(),
-                inputs: protect.clone(),
-                after: After::new(req.after, vec![input.path.clone()]),
-                work: Box::new(RemuxWork {
-                    input: input.clone(),
-                    planned: planned.clone(),
-                    container,
-                    drop,
-                    on_exists: req.on_exists,
-                    write_log: req.write_log,
-                }),
-            });
+            jobs.push(job(req, input, planned, container, drop, None, &protect));
         }
     }
     Planned { preview, jobs }
+}
+
+/// Copies one file. `change` turns or crops the video stream of that index.
+pub(super) fn job(
+    req: &ToolRequest,
+    input: &InputInfo,
+    planned: &Path,
+    container: Container,
+    drop: Vec<usize>,
+    change: Option<(usize, Reshape)>,
+    protect: &[PathBuf],
+) -> JobSpec {
+    JobSpec {
+        kind: JobKind::Remux,
+        title: input.name.clone(),
+        inputs: protect.to_vec(),
+        after: After::new(req.after, vec![input.path.clone()]),
+        work: Box::new(RemuxWork {
+            input: input.clone(),
+            planned: planned.to_path_buf(),
+            container,
+            drop,
+            change,
+            on_exists: req.on_exists,
+            write_log: req.write_log,
+        }),
+    }
 }
 
 fn label(container: Container) -> String {
@@ -177,7 +203,7 @@ fn label(container: Container) -> String {
 }
 
 /// MP4 and MOV list chapters as a text track too; `remux` writes them anew.
-fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
+pub(super) fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
     // SAFETY: only a field of the owned parameters is read.
     let tag = unsafe { (*s.params.as_ptr()).codec_tag };
     s.kind == StreamType::Data
@@ -186,10 +212,10 @@ fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
         && input.media.container.contains("mov")
 }
 
-/// TS refuses a rotation or container-only pixel aspect. The bitstream's aspect
-/// is not in `SourceStream`, so `remux` is asked: it checks the video before it
-/// creates the output, and an empty path cannot be created.
-fn loses_shape(input: &InputInfo, video: usize) -> bool {
+/// Whether `container` would lose the rotation or a container-only pixel aspect. The
+/// bitstream's aspect is not in `SourceStream`, so `remux` is asked: it checks the video before
+/// it creates the output, and an empty path cannot be created.
+fn loses_shape(input: &InputInfo, video: usize, container: Container) -> bool {
     let others: Vec<usize> = input
         .streams
         .iter()
@@ -199,7 +225,7 @@ fn loses_shape(input: &InputInfo, video: usize) -> bool {
     let refused = remux(
         &input.path,
         Path::new(""),
-        Container::MpegTs,
+        container,
         &others,
         &|_| {},
         &|| false,
@@ -212,6 +238,7 @@ struct RemuxWork {
     planned: PathBuf,
     container: Container,
     drop: Vec<usize>,
+    change: Option<(usize, Reshape)>,
     on_exists: OnExists,
     write_log: bool,
 }
@@ -231,7 +258,8 @@ impl Work for RemuxWork {
     fn run(self: Box<Self>, ctx: &JobCtx<TaskProgress>, protected: &Protected) -> TaskReport {
         let mut report = TaskReport::default();
         match self.write(ctx, protected) {
-            Ok(path) => {
+            Ok((path, short)) => {
+                report.warnings.extend(short.then_some(SOURCE_SHORT));
                 if self.write_log && log(&self, &path, protected).is_err() {
                     let name = path.file_name().unwrap_or_default();
                     report.warnings.push(MessageKey::ExportLogFailed {
@@ -248,7 +276,12 @@ impl Work for RemuxWork {
 }
 
 impl RemuxWork {
-    fn write(&self, ctx: &JobCtx<TaskProgress>, protected: &Protected) -> Result<PathBuf, Stop> {
+    /// The output, and whether the source is damaged or cut off.
+    fn write(
+        &self,
+        ctx: &JobCtx<TaskProgress>,
+        protected: &Protected,
+    ) -> Result<(PathBuf, bool), Stop> {
         let src = &self.input.path;
         let cancel = || ctx.cancel_check();
         let progress = |fraction, stage| TaskProgress {
@@ -284,7 +317,16 @@ impl RemuxWork {
         })?;
         ctx.progress_now(progress(0.0, Stage::Copying));
         let copied = |f| ctx.progress(progress(f, Stage::Copying));
-        remux(src, &part, self.container, &self.drop, &copied, &cancel).map_err(|e| match e {
+        let done = remux_reshaped(
+            src,
+            &part,
+            self.container,
+            &self.drop,
+            self.change,
+            &copied,
+            &cancel,
+        )
+        .map_err(|e| match e {
             MediaError::Cancelled => Stop::Cancelled,
             e => Stop::Failed(remote::take_error().map_or_else(|| e.into(), MessageKey::from)),
         })?;
@@ -293,7 +335,8 @@ impl RemuxWork {
         if cancel() {
             return Err(Stop::Cancelled);
         }
-        Ok(writer.commit(&self.planned, self.on_exists, protected)?)
+        let path = writer.commit(&self.planned, self.on_exists, protected)?;
+        Ok((path, done.source_short))
     }
 }
 
@@ -311,6 +354,19 @@ fn log(work: &RemuxWork, output: &Path, protected: &Protected) -> io::Result<()>
         env!("CARGO_PKG_VERSION"),
         label(work.container),
     );
+    match work.change {
+        Some((_, Reshape::Turn(turn))) => {
+            let _ = writeln!(text, "Turned: {turn:?}");
+        }
+        Some((_, Reshape::Crop(c))) => {
+            let _ = writeln!(
+                text,
+                "Hidden: left {}, right {}, top {}, bottom {}",
+                c.left, c.right, c.top, c.bottom
+            );
+        }
+        None => {}
+    }
     for stream in &work.drop {
         // Writing into a String cannot fail.
         let _ = writeln!(text, "Dropped stream: #{stream}");

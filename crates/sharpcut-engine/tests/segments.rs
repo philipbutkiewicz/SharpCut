@@ -195,6 +195,19 @@ fn prev_next_cut_location() {
     assert_eq!(e.next_cut_location(secs(8)), None);
 }
 
+/// v1 gave every new section an end at the media duration and stepped to it. An open end here is "not set yet", so it is no cut location; an end the user set at the duration is one.
+#[test]
+fn an_open_end_is_not_a_cut_location_but_an_end_at_the_duration_is() {
+    let mut e = editor();
+    e.set_start(secs(2)).unwrap();
+    assert_eq!(e.next_cut_location(secs(2)), None);
+    assert_eq!(e.next_cut_location(secs(0)), Some(secs(2)));
+    e.set_end(secs(100_000)).unwrap();
+    let end = e.next_cut_location(secs(2)).unwrap();
+    assert!(end > secs(2));
+    assert_eq!(e.next_cut_location(end), None);
+}
+
 #[test]
 fn reorder_changes_order_only() {
     let mut e = editor();

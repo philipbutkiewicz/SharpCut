@@ -10,13 +10,9 @@ use crate::MainWindow;
 use crate::app::AppHandle;
 
 const SHOW_AFTER: Duration = Duration::from_millis(300);
-/// The waiting window has no cancel: if the player says nothing for this long after it started,
-/// the window goes and the app can be used again.
-const WAIT_LIMIT: Duration = Duration::from_secs(30);
 
 thread_local! {
     static TIMER: Timer = Timer::default();
-    static WAIT_TIMER: Timer = Timer::default();
     static OPENED: Cell<bool> = const { Cell::new(false) };
     /// The read in progress is for clips appended to an already open project.
     static APPENDED: Cell<bool> = const { Cell::new(false) };
@@ -35,25 +31,12 @@ enum Wait {
 }
 
 pub fn set_waiting(win: &MainWindow, on: bool) {
-    WAIT_TIMER.with(Timer::stop);
     WAIT.set(Wait::Asked);
     state(win).set_opening_waiting(on);
 }
 
 pub fn set_folder_opening(on: bool) {
     FOLDER.set(on);
-}
-
-/// Starts the limit over: every step of an open that is heard of gives it a new one.
-fn arm_wait_limit(win: &MainWindow) {
-    let weak = win.as_weak();
-    WAIT_TIMER.with(|t| {
-        t.start(TimerMode::SingleShot, WAIT_LIMIT, move || {
-            if let Some(win) = weak.upgrade() {
-                set_waiting(&win, false);
-            }
-        })
-    });
 }
 
 fn hide(win: &MainWindow) {
@@ -85,9 +68,6 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
         SessionEvent::Opening(on) => {
             set_waiting(win, *on);
             WAIT.set(Wait::Reading);
-            if *on {
-                arm_wait_limit(win);
-            }
         }
         SessionEvent::RemoteOpening(true) => set_waiting(win, false),
         SessionEvent::Player(Event::Error(_)) if !old_player => set_waiting(win, false),
@@ -95,9 +75,6 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             OPENED.set(false);
             if WAIT.get() == Wait::Reading {
                 WAIT.set(Wait::Started);
-            }
-            if waiting {
-                arm_wait_limit(win);
             }
             hide(win);
         }

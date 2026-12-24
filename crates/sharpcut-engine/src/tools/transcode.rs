@@ -9,17 +9,18 @@ use std::thread;
 use sharpcut_media::MediaError;
 use sharpcut_media::export::containers::{Compat, check_stream};
 use sharpcut_media::export::join::JoinTrack;
-use sharpcut_media::export::streams::SourceStream;
+use sharpcut_media::export::streams::{Beside, SourceStream};
 use sharpcut_media::export::{Container, StreamType};
 use sharpcut_media::remote::{self, RemoteError};
 use sharpcut_media::transcode::{
     AudioTarget, HdrMode, InputSpec, RateControl, TranscodeError, TranscodeJob, VideoCodec,
-    can_tone_map, transcode,
+    VideoTarget, can_tone_map, editing_format, keeps_alpha, transcode,
 };
 
 use super::common::{Writer, check_listed, check_space, check_unchanged, plan_names};
 use super::estimate::estimate;
-use super::options::{audio_limits, codec_label, codecs_for, conform, resolve};
+use super::options::{audio_limits, codec_label, codecs_for, conform, on_its_side, resolve};
+use super::remux::is_chapter_track;
 use super::{
     DroppedStream, InputInfo, Planned, ToolEnv, ToolIssue, ToolPreview, ToolRequest, ToolSpec,
     TranscodeOptions,
@@ -27,7 +28,7 @@ use super::{
 use crate::export::types::OnExists;
 use crate::job::JobCtx;
 use crate::jobs::{After, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work};
-use crate::messages::MessageKey;
+use crate::messages::{MessageKey, SOURCE_SHORT};
 
 /// `inputs` may hold more than the request lists.
 pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
@@ -51,7 +52,7 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     preview.issues.extend(check_listed(req, &listed));
     let mut checked = Vec::with_capacity(listed.len());
     for &input in &listed {
-        let mut check = check(input, options, env, threads);
+        let mut check = check(input, options, env, threads, None);
         preview.issues.append(&mut check.issues);
         preview.dropped.extend_from_slice(&check.dropped);
         checked.push(check);
@@ -91,31 +92,7 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     if !preview.issues.iter().any(|i| i.blocks) {
         let protect: Vec<PathBuf> = listed.iter().map(|i| i.path.clone()).collect();
         for (check, planned) in checked.into_iter().zip(&preview.outputs) {
-            let Some(mut job) = check.job else {
-                continue;
-            };
-            job.output = planned.clone();
-            let input = check.input;
-            jobs.push(JobSpec {
-                kind: JobKind::Transcode,
-                title: input.name.clone(),
-                inputs: protect.clone(),
-                after: After::new(req.after, vec![input.path.clone()]),
-                work: Box::new(TranscodeWork {
-                    input: input.clone(),
-                    job,
-                    software: check.software,
-                    dropped: check.dropped,
-                    warnings: preview
-                        .issues
-                        .iter()
-                        .filter(|i| i.input == Some(input.id))
-                        .map(|i| i.message.clone())
-                        .collect(),
-                    on_exists: req.on_exists,
-                    write_log: req.write_log,
-                }),
-            });
+            jobs.extend(check.into_job(req, planned, &preview.issues, &protect));
         }
     }
     Planned { preview, jobs }
@@ -129,15 +106,37 @@ pub(crate) fn threads() -> usize {
         .max(1)
 }
 
-/// What re-encoding one input blocks, loses or changes. Export uses it too.
+/// Whether the re-encode of `input` drops its second view or transparency. `first` is the first
+/// input of a join, whose pictures set the format.
+pub(crate) fn loses_beside(input: &InputInfo, first: &InputInfo, target: &VideoTarget) -> bool {
+    let video = |i: &InputInfo| {
+        let v = i.params.video.as_ref()?;
+        let s = i.streams.iter().find(|s| s.index == v.stream)?;
+        Some((s.beside.clone(), v.pix_fmt.clone(), v.hdr))
+    };
+    let (Some((beside, _, hdr)), Some((_, format, _))) = (video(input), video(first)) else {
+        return false;
+    };
+    // The tone map works without alpha.
+    let toned = hdr && target.hdr == HdrMode::ToneMap;
+    match beside {
+        Beside::Nothing => false,
+        Beside::Undecoded => true,
+        Beside::Alpha(_) => toned || !keeps_alpha(target, &format),
+    }
+}
+
+/// What re-encoding one input blocks, loses or changes. Export uses it too. `planned` is as in
+/// `TranscodeJob`.
 pub(crate) fn check<'a>(
     input: &'a InputInfo,
     options: &TranscodeOptions,
     env: &ToolEnv,
     threads: usize,
+    planned: Option<usize>,
 ) -> Check<'a> {
     let options = &conform(options, input.params.video.as_ref());
-    let mut check = Check::new(input, options.container);
+    let mut check = Check::new(input, options.container, planned);
     check.streams(options);
     check.video(options, env, threads);
     check
@@ -147,24 +146,58 @@ pub(crate) fn check<'a>(
 pub(crate) struct Check<'a> {
     input: &'a InputInfo,
     container: Container,
+    planned: Option<usize>,
     pub(crate) issues: Vec<ToolIssue>,
     pub(crate) dropped: Vec<DroppedStream>,
     tracks: Vec<JoinTrack>,
-    job: Option<TranscodeJob>,
+    pub(super) job: Option<TranscodeJob>,
     software: Option<String>,
 }
 
 impl<'a> Check<'a> {
-    fn new(input: &'a InputInfo, container: Container) -> Self {
+    fn new(input: &'a InputInfo, container: Container, planned: Option<usize>) -> Self {
         Check {
             input,
             container,
+            planned,
             issues: Vec::new(),
             dropped: Vec::new(),
             tracks: Vec::new(),
             job: None,
             software: None,
         }
+    }
+
+    /// `issues` are all of the preview, which the report repeats.
+    pub(super) fn into_job(
+        self,
+        req: &ToolRequest,
+        planned: &Path,
+        issues: &[ToolIssue],
+        protect: &[PathBuf],
+    ) -> Option<JobSpec> {
+        let mut job = self.job?;
+        job.output = planned.to_path_buf();
+        let input = self.input;
+        Some(JobSpec {
+            kind: JobKind::Transcode,
+            title: input.name.clone(),
+            inputs: protect.to_vec(),
+            after: After::new(req.after, vec![input.path.clone()]),
+            work: Box::new(TranscodeWork {
+                input: input.clone(),
+                job,
+                software: self.software,
+                dropped: self.dropped,
+                warnings: issues
+                    .iter()
+                    .filter(|i| i.input == Some(input.id))
+                    .map(|i| i.message.clone())
+                    .collect(),
+                on_exists: req.on_exists,
+                write_log: req.write_log,
+            }),
+        })
     }
 
     fn issue(&mut self, message: MessageKey, blocks: bool) {
@@ -202,11 +235,8 @@ impl<'a> Check<'a> {
 
     fn streams(&mut self, options: &TranscodeOptions) {
         let input = self.input;
-        let video = input
-            .streams
-            .iter()
-            .find(|s| s.kind == StreamType::Video)
-            .map(|s| s.index);
+        let first = input.streams.iter().find(|s| s.kind == StreamType::Video);
+        let video = self.planned.or(first.map(|s| s.index));
         if video.is_none() {
             let name = self.name();
             self.issue(MessageKey::ToolNoVideo { name }, true);
@@ -318,7 +348,8 @@ impl<'a> Check<'a> {
             self.unsupported(codec_label(options.codec).into());
         }
         let resized = options.size.is_some() || options.short_side.is_some();
-        let quarter = options.filters.quarter_turn();
+        // Turned fields would be columns, whoever turns them.
+        let quarter = options.filters.quarter_turn() || on_its_side(source.display.rotation);
         // A DVD raster kept as it is stays interlaced.
         let kept = self.container == Container::MpegPs
             && options.size == Some((source.width, source.height))
@@ -375,18 +406,28 @@ impl<'a> Check<'a> {
             self.issue(message, true);
         }
 
+        if loses_beside(input, input, &video) {
+            let name = self.name();
+            self.issue(MessageKey::ToolSecondViewLost { name }, false);
+        }
+
         // Every format above 8 bits is named for its byte order.
         let deep = |f: &str| f.ends_with("le") || f.ends_with("be");
         let from = source.pix_fmt.as_str();
         // Tone-mapped H.264 is 8-bit.
         let sdr_h264 =
             source.hdr && video.hdr == HdrMode::ToneMap && options.codec == VideoCodec::H264;
-        let (to, same): (_, &[&str]) = if deep(from) && encoder.ten_bit && !sdr_h264 {
+        let own = editing_format(&encoder.name, &video.rate, from);
+        let (to, same): (_, &[&str]) = if let Some(own) = own {
+            (own, &[own])
+        } else if deep(from) && encoder.ten_bit && !sdr_h264 {
             ("yuv420p10le", &["yuv420p10le", "p010le"])
         } else {
             ("yuv420p", &["yuv420p", "yuvj420p", "nv12"])
         };
-        if !from.is_empty() && !same.contains(&from) {
+        // Full range has names of its own.
+        let alike = from.replace("yuvj", "yuv");
+        if !from.is_empty() && !same.contains(&from) && !same.contains(&alike.as_str()) {
             let message = MessageKey::ToolPixelFormat {
                 name: self.name(),
                 from: from.into(),
@@ -420,27 +461,19 @@ impl<'a> Check<'a> {
             threads,
             tracks: Some(self.tracks.clone()),
             extras: None,
+            planned: self.planned,
         });
     }
 }
 
-/// MP4 and MOV list chapters as a text track too.
-fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
-    // SAFETY: only a field of the owned parameters is read.
-    let tag = unsafe { (*s.params.as_ptr()).codec_tag };
-    s.codec == "bin_data"
-        && tag == u32::from_le_bytes(*b"text")
-        && input.media.container.contains("mov")
-}
-
 // The engine has no FFmpeg bindings of its own, so the enums are matched by name.
-/// VideoToolbox would code the fields as one progressive picture and tag it so.
+/// VideoToolbox and VAAPI would code the fields as one progressive picture and tag it so.
 pub(super) fn no_interlaced_coding(encoder: &str) -> bool {
     // DNxHR has no interlaced form.
-    encoder.ends_with("_videotoolbox") || encoder == "dnxhd"
+    encoder.ends_with("_videotoolbox") || encoder.ends_with("_vaapi") || encoder == "dnxhd"
 }
 
-fn is_interlaced(s: &SourceStream) -> bool {
+pub(super) fn is_interlaced(s: &SourceStream) -> bool {
     // SAFETY: only a field of the owned parameters is read.
     let order = format!("{:?}", unsafe { (*s.params.as_ptr()).field_order });
     ["_TT", "_BB", "_TB", "_BT"]
@@ -489,7 +522,8 @@ impl Work for TranscodeWork {
             ..TaskReport::default()
         };
         match self.write(ctx, protected) {
-            Ok(path) => {
+            Ok((path, short)) => {
+                report.warnings.extend(short.then_some(SOURCE_SHORT));
                 if self.write_log && log(&self, &path, protected).is_err() {
                     let name = path.file_name().unwrap_or_default();
                     report.warnings.push(MessageKey::ExportLogFailed {
@@ -516,7 +550,12 @@ impl Work for TranscodeWork {
 }
 
 impl TranscodeWork {
-    fn write(&self, ctx: &JobCtx<TaskProgress>, protected: &Protected) -> Result<PathBuf, Stop> {
+    /// The output, and whether the source is damaged or cut off.
+    fn write(
+        &self,
+        ctx: &JobCtx<TaskProgress>,
+        protected: &Protected,
+    ) -> Result<(PathBuf, bool), Stop> {
         let src = &self.input.path;
         let cancel = || ctx.cancel_check();
         let progress = |fraction, stage| TaskProgress {
@@ -557,13 +596,14 @@ impl TranscodeWork {
         };
         ctx.progress_now(progress(0.0, Stage::Encoding));
         let encoded = |f| ctx.progress(progress(f, Stage::Encoding));
-        transcode(&job, &encoded, &cancel).map_err(|e| self.failure(e))?;
+        let stats = transcode(&job, &encoded, &cancel).map_err(|e| self.failure(e))?;
         ctx.progress_now(progress(1.0, Stage::Finalizing));
         check_unchanged(&self.input)?;
         if cancel() {
             return Err(Stop::Cancelled);
         }
-        Ok(writer.commit(planned, self.on_exists, protected)?)
+        let path = writer.commit(planned, self.on_exists, protected)?;
+        Ok((path, stats.source_short))
     }
 
     fn failure(&self, e: TranscodeError) -> Stop {

@@ -45,6 +45,7 @@ struct Worker {
     dec_rt: Option<Arc<ClipRt>>,
     stream: Option<usize>,
     tempo: Option<TempoFilter>,
+    speed: f64,
     /// Decoded at source speed and kept for pause history; only what is pushed
     /// goes through the tempo filter, so a speed change can re-push from here.
     ahead: VecDeque<Chunk>,
@@ -86,7 +87,8 @@ pub(super) fn run(ctx: Context) {
 impl Worker {
     fn new(ctx: Context) -> Worker {
         let state = ctx.pipeline.gate.snapshot();
-        let tempo = TempoFilter::new(ctx.format, ctx.pipeline.speed()).ok();
+        let speed = ctx.pipeline.speed();
+        let tempo = TempoFilter::new(ctx.format, speed).ok();
         let flushes = ctx.pipeline.audio_flushes();
         Worker {
             p: ctx.pipeline,
@@ -95,6 +97,7 @@ impl Worker {
             dec_rt: None,
             stream: None,
             tempo,
+            speed,
             ahead: VecDeque::new(),
             out: VecDeque::new(),
             tempo_drained: false,
@@ -131,14 +134,15 @@ impl Worker {
             }
             let now = self.p.clock.now().rescale(MICROS).pts;
             let mut worked = self.trim_history(now);
+            let from = self.push_from(now);
             if state.playing && !state.hold {
-                worked |= self.push_ready(now);
+                worked |= self.push_ready(from);
             }
             let want_more = !self.at_end()
                 && self
                     .ahead
                     .back()
-                    .is_none_or(|c| c.end_us(self.format) < now + self.lead(DECODE_AHEAD_US));
+                    .is_none_or(|c| c.end_us(self.format) < from + self.lead(DECODE_AHEAD_US));
             if want_more {
                 let wait = if worked { Duration::ZERO } else { POP_WAIT };
                 match self.p.audio_q.pop_timeout(wait) {
@@ -197,10 +201,10 @@ impl Worker {
         self.need_trim = true;
         self.out.clear();
         self.tempo_drained = false;
-        let speed = self.p.speed();
+        self.speed = self.p.speed();
         match self.tempo.as_mut() {
             Some(t) => {
-                if t.set_speed(speed).is_err() || t.flush().is_err() {
+                if t.set_speed(self.speed).is_err() || t.flush().is_err() {
                     self.rebuild_tempo();
                 }
             }
@@ -209,7 +213,7 @@ impl Worker {
     }
 
     fn rebuild_tempo(&mut self) {
-        self.tempo = TempoFilter::new(self.format, self.p.speed()).ok();
+        self.tempo = TempoFilter::new(self.format, self.speed).ok();
     }
 
     /// The audio track or the device changed: nothing decoded so far is valid.
@@ -234,11 +238,24 @@ impl Worker {
         any
     }
 
+    /// Where the sound to push starts: the clock, or the end of what the device already has when
+    /// that goes on. Counting the lead from the clock alone would leave a device with a long
+    /// latency without sound after slowing down.
+    fn push_from(&self, now: i64) -> i64 {
+        let played = self
+            .p
+            .writer
+            .as_ref()
+            .and_then(|w| w.lock().unwrap_or_else(|e| e.into_inner()).played_to());
+        played.map_or(now, |at| at.max(now))
+    }
+
     fn push_ready(&mut self, now: i64) -> bool {
         let Some(writer) = self.p.writer.clone() else {
             return false;
         };
         let mut writer = writer.lock().unwrap_or_else(|e| e.into_inner());
+        writer.set_speed(self.speed);
         let channels = self.format.channels as usize;
         let rate = self.format.sample_rate as i64;
         let mut any = false;
@@ -265,7 +282,7 @@ impl Worker {
                 }
                 break;
             }
-            let chunk = &mut self.ahead[self.pushed];
+            let chunk = &self.ahead[self.pushed];
             if chunk.start_us >= now + lead {
                 break;
             }
@@ -275,25 +292,25 @@ impl Worker {
             if !follows && chunk.start_us > now + PUSH_LEAD_US {
                 break;
             }
+            let (mut start_us, mut samples) = (chunk.start_us, &chunk.samples[..]);
             if self.need_trim {
                 if chunk.end_us(self.format) <= now {
                     self.pushed += 1;
                     any = true;
                     continue;
                 }
-                if chunk.start_us < now {
-                    let skip = ((now - chunk.start_us) * rate / SECOND_US) as usize;
-                    chunk
-                        .samples
-                        .drain(..(skip * channels).min(chunk.samples.len()));
-                    chunk.start_us += skip as i64 * SECOND_US / rate;
+                // The chunk itself stays whole: a pause can go back to before `now`.
+                if start_us < now {
+                    let skip = ((now - start_us) * rate / SECOND_US) as usize;
+                    samples = &samples[(skip * channels).min(samples.len())..];
+                    start_us += skip as i64 * SECOND_US / rate;
                 }
                 self.need_trim = false;
             }
             let input = AudioChunk {
-                pts: Timestamp::new(chunk.start_us, MICROS),
+                pts: Timestamp::new(start_us, MICROS),
                 format: self.format,
-                samples: chunk.samples.clone(),
+                samples: samples.to_vec(),
             };
             let end = chunk.end_us(self.format);
             self.pushed_end_us = Some(end);
@@ -349,6 +366,7 @@ impl Worker {
                 generation,
                 clip,
                 packet,
+                ..
             } => {
                 self.adopt(generation);
                 if generation != self.generation || self.scrub {
@@ -436,7 +454,7 @@ impl Worker {
                 true
             }
             None => {
-                self.p.link.lost();
+                self.p.link.give_up();
                 false
             }
         }
@@ -486,15 +504,117 @@ impl Worker {
             self.tail_us = Some(chunk.end_us(self.format));
             self.ahead.push_back(chunk);
         }
+        if let (Some(channels), Some(stream)) = (dec.unplayable_channels(), self.stream) {
+            self.p.report_unplayable(&rt.path, stream, channels);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use sharpcut_media::Demuxer;
 
     use super::super::samples::{Sample, generate};
     use super::*;
+    use crate::audio::{AudioFeed, Renderer, Shared};
+
+    /// A worker with `chunks` of 20 ms decoded from the start, and the device it feeds.
+    fn rig(path: &std::path::Path, chunks: i64) -> (Arc<Pipeline>, Renderer, Worker) {
+        let mut p = super::super::test_pipeline(path, &Demuxer::open(path, None).unwrap());
+        let format = AudioFormat {
+            sample_rate: 48_000,
+            channels: 2,
+        };
+        let (writer, feed) = AudioFeed::new(p.clock.clone(), 64, Box::new(|| {}));
+        Arc::get_mut(&mut p).unwrap().writer = Some(Arc::new(Mutex::new(writer)));
+        let device = Renderer::new(feed, Shared::new(), format);
+        let mut w = Worker::new(Context {
+            pipeline: p.clone(),
+            format,
+        });
+        w.ahead = (0..chunks)
+            .map(|i| Chunk {
+                start_us: i * 20_000,
+                samples: vec![0.1; 960 * 2],
+            })
+            .collect();
+        (p, device, w)
+    }
+
+    #[test]
+    fn a_speed_change_goes_on_after_the_last_sound_and_a_pause_goes_back() {
+        let s = generate(Sample::AvH264);
+        let (p, mut device, mut w) = rig(&s.path, 40);
+        // The clock stands at zero throughout, behind what the device was given.
+        let mut play = |w: &mut Worker| {
+            w.epoch = w.p.gate.snapshot().epoch;
+            w.restart_push();
+            w.push_ready(w.push_from(0));
+            let got = device.fill_report(&mut [0.0; 4800 * 2], Duration::ZERO);
+            got.unwrap().media_time.rescale(MICROS).pts
+        };
+        assert_eq!(play(&mut w), 0);
+        p.change_speed(2.0);
+        assert_eq!(play(&mut w), 100_000);
+        p.change_speed(1.0);
+        assert_eq!(play(&mut w), 300_000);
+        p.pause();
+        assert_eq!(play(&mut w), 0);
+    }
+
+    #[test]
+    fn slowing_down_is_not_silent_on_a_device_far_ahead_of_the_clock() {
+        let s = generate(Sample::AvH264);
+        let (p, mut device, mut w) = rig(&s.path, 250);
+        // The clock stands at zero while the device takes 300 ms at 4x.
+        let mut play = |w: &mut Worker, ms: usize| {
+            w.epoch = w.p.gate.snapshot().epoch;
+            w.restart_push();
+            w.push_ready(w.push_from(0));
+            let mut out = vec![0.0; ms * 96];
+            let got = device.fill_report(&mut out, Duration::ZERO);
+            let silent = out.iter().filter(|s| s.abs() < 0.01).count() / 96;
+            (got.map(|r| r.media_time.rescale(MICROS).pts / 1000), silent)
+        };
+        p.change_speed(4.0);
+        assert_eq!(play(&mut w, 300), (Some(0), 0));
+        p.change_speed(0.25);
+        assert_eq!(play(&mut w, 100), (Some(1200), 0));
+        p.change_speed(4.0);
+        assert_eq!(play(&mut w, 100), (Some(1225), 0));
+    }
+
+    #[test]
+    fn a_pause_after_a_speed_change_goes_back_to_whole_sound() {
+        let s = generate(Sample::AvH264);
+        let (p, mut device, mut w) = rig(&s.path, 40);
+        // Every sample tells its time.
+        let tone = |frame: usize| 0.1 + frame as f32 / 100_000.0;
+        for (i, chunk) in w.ahead.iter_mut().enumerate() {
+            for (k, s) in chunk.samples.iter_mut().enumerate() {
+                *s = tone(i * 960 + k / 2);
+            }
+        }
+        // The clock stands at zero while the device goes on to the middle of a chunk.
+        let mut play = |w: &mut Worker, ms: usize| {
+            w.epoch = w.p.gate.snapshot().epoch;
+            w.restart_push();
+            w.push_ready(w.push_from(0));
+            let mut out = vec![0.0; ms * 96];
+            device.fill_report(&mut out, Duration::ZERO);
+            out
+        };
+        play(&mut w, 30);
+        p.change_speed(0.5);
+        play(&mut w, 10);
+        p.pause();
+        p.change_speed(1.0);
+        let out = play(&mut w, 100);
+        let wrong = (0..4800).find(|&f| (out[f * 2] - tone(f)).abs() > 1e-4);
+        assert_eq!(wrong, None);
+    }
 
     #[test]
     fn a_failed_tempo_filter_is_built_again() {

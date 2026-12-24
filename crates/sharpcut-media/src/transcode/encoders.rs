@@ -32,7 +32,7 @@ const SOFTWARE: [(&str, VideoCodec); 11] = [
     ("gif", VideoCodec::Gif),
 ];
 
-const HARDWARE: [(&str, VideoCodec); 15] = [
+const HARDWARE: &[(&str, VideoCodec)] = &[
     ("h264_videotoolbox", VideoCodec::H264),
     ("hevc_videotoolbox", VideoCodec::Hevc),
     ("h264_mf", VideoCodec::H264),
@@ -48,6 +48,12 @@ const HARDWARE: [(&str, VideoCodec); 15] = [
     ("hevc_qsv", VideoCodec::Hevc),
     ("av1_qsv", VideoCodec::Av1),
     ("vp9_qsv", VideoCodec::Vp9),
+    #[cfg(target_os = "linux")]
+    ("h264_vaapi", VideoCodec::H264),
+    #[cfg(target_os = "linux")]
+    ("hevc_vaapi", VideoCodec::Hevc),
+    #[cfg(target_os = "linux")]
+    ("av1_vaapi", VideoCodec::Av1),
 ];
 
 /// The encoders that open and return a packet. The first call of each kind
@@ -58,13 +64,17 @@ pub fn detect_encoders(hardware: bool) -> Vec<EncoderInfo> {
     crate::probe::init();
     let mut list = SOFT.get_or_init(|| probe_all(&SOFTWARE, false)).clone();
     if hardware {
-        list.extend_from_slice(HARD.get_or_init(|| probe_all(&HARDWARE, true)));
+        list.extend_from_slice(HARD.get_or_init(|| probe_all(HARDWARE, true)));
     }
     list
 }
 
 fn probe_all(candidates: &[(&str, VideoCodec)], hardware: bool) -> Vec<EncoderInfo> {
     probe_with(candidates, hardware, |name, ten_bit| {
+        #[cfg(target_os = "linux")]
+        if super::vaapi::is_vaapi(name) {
+            return super::vaapi::node_for(name, ten_bit).is_some();
+        }
         test_encode(name, ten_bit, &RateControl::default(), Speed::Fast).is_ok()
     })
 }
@@ -106,7 +116,9 @@ pub fn native_quality(encoder: &str, q: u8) -> u8 {
     // q * 0.4, rounded
     let step = ((u16::from(q) * 2 + 2) / 5) as u8;
     match encoder {
-        "libx265" => (56 - step).min(51),
+        // An HEVC QP means a higher quality than the same H.264 one. VideoToolbox and Media
+        // Foundation take no QP.
+        "libx265" | "hevc_amf" | "hevc_nvenc" | "hevc_qsv" | "hevc_vaapi" => (56 - step).min(51),
         // Quantizer scale, 2 (best) to 31.
         "mpeg2video" | "mpeg4" | "mjpeg" => {
             let off = u32::from(100 - q);
@@ -215,6 +227,12 @@ pub(crate) fn settings_for(
                     out.push(("cq", n.to_string()));
                     out.push(("b", "0".into()));
                 }
+                "vaapi" => {
+                    // To 255 for AV1, as for AMF.
+                    let qp = u16::from(n) * if enc == "av1_vaapi" { 5 } else { 1 };
+                    out.push(("rc_mode", "CQP".into()));
+                    out.push(("global_quality", qp.to_string()));
+                }
                 "qsv" => out.push(("global_quality", n.to_string())),
                 _ => {
                     out.push(("crf", n.to_string()));
@@ -255,8 +273,38 @@ impl Drop for Dict {
     }
 }
 
+/// Whether a VAAPI encoder works on this render node.
+#[cfg(target_os = "linux")]
+pub(super) fn works_on(name: &str, ten_bit: bool, node: &std::ffi::CStr) -> bool {
+    test_encode_on(
+        name,
+        ten_bit,
+        &RateControl::default(),
+        Speed::Fast,
+        Some(node),
+    )
+    .is_ok()
+}
+
 /// Encodes one 640x360 frame. An option the encoder does not take is a failure.
 fn test_encode(name: &str, ten_bit: bool, rate: &RateControl, speed: Speed) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if super::vaapi::is_vaapi(name) {
+        let node = super::vaapi::node_for(name, ten_bit).ok_or("no gpu")?;
+        return test_encode_on(name, ten_bit, rate, speed, Some(&node));
+    }
+    test_encode_on(name, ten_bit, rate, speed, None)
+}
+
+/// `node` is the GPU of a VAAPI encoder.
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn test_encode_on(
+    name: &str,
+    ten_bit: bool,
+    rate: &RateControl,
+    speed: Speed,
+    node: Option<&std::ffi::CStr>,
+) -> Result<(), String> {
     crate::probe::init();
     let codec = ff::encoder::find_by_name(name).ok_or("not built in")?;
     let hardware = !SOFTWARE.iter().any(|(n, _)| *n == name);
@@ -280,6 +328,16 @@ fn test_encode(name: &str, ten_bit: bool, rate: &RateControl, speed: Speed) -> R
     video.set_format(format);
     video.set_time_base((1, 30));
     video.set_frame_rate(Some((30, 1)));
+
+    #[cfg(target_os = "linux")]
+    let upload = if let Some(node) = node {
+        let upload =
+            super::vaapi::Upload::new(node, format, 640, 360).map_err(|e| format!("gpu: {e}"))?;
+        upload.attach(&mut video);
+        Some(upload)
+    } else {
+        None
+    };
 
     let mut dict = Dict(std::ptr::null_mut());
     // 10-bit DNxHR is HQX.
@@ -308,6 +366,10 @@ fn test_encode(name: &str, ten_bit: bool, rate: &RateControl, speed: Speed) -> R
         frame.data_mut(plane).fill(0);
     }
     frame.set_pts(Some(0));
+    #[cfg(target_os = "linux")]
+    if let Some(upload) = &upload {
+        frame = upload.copy(&frame).map_err(|e| format!("upload: {e}"))?;
+    }
     // SAFETY: the encoder is open; the frame matches its size and format.
     unsafe {
         let ctx = video.as_mut_ptr();
@@ -341,6 +403,29 @@ mod tests {
             .map(|(_, v)| v)
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_gpu_that_cannot_encode_is_passed_over() {
+        use super::super::vaapi::{first_working, node_for};
+        let order = |works: &str| {
+            let nodes = [c"/a", c"/b", c"/c"].map(|n| n.to_owned()).to_vec();
+            first_working(nodes, |n| works.contains(&n.to_str().unwrap()[1..]))
+        };
+        assert_eq!(order("bc").as_deref(), Some(c"/b"));
+        assert_eq!(order(""), None);
+
+        crate::probe::init();
+        let Some(good) = node_for("h264_vaapi", false) else {
+            eprintln!("SKIPPED a_gpu_that_cannot_encode_is_passed_over: no VAAPI encoder");
+            return;
+        };
+        // No such file, then a device that is no GPU.
+        let mut nodes = vec![c"/dev/dri/none".to_owned(), c"/dev/null".to_owned()];
+        nodes.push(good.clone());
+        let found = first_working(nodes, |n| works_on("h264_vaapi", false, n));
+        assert_eq!(found, Some(good));
+    }
+
     // Closing SVT-AV1 can abort the process, so detection must not open one.
     #[test]
     fn detection_lists_svt_av1_without_opening_it() {
@@ -363,6 +448,42 @@ mod tests {
         assert_eq!(value("libx264", q, Speed::Medium, "crf").unwrap(), "23");
         assert_eq!(value("libx265", q, Speed::Medium, "crf").unwrap(), "28");
         assert_eq!(value("libvpx-vp9", q, Speed::Medium, "b").unwrap(), "0");
+    }
+
+    // HEVC at a QP means more than H.264 at it: hardware takes libx265's numbers.
+    #[test]
+    fn hardware_hevc_has_the_software_quantizer() {
+        for (q, hevc) in [(0, 51), (10, 51), (50, 36), (70, 28), (100, 16)] {
+            assert_eq!(native_quality("libx265", q), hevc);
+            for enc in ["hevc_amf", "hevc_nvenc", "hevc_qsv", "hevc_vaapi"] {
+                assert_eq!(native_quality(enc, q), hevc, "{enc} at {q}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_hevc_hardware_differs_from_h264() {
+        for (enc, at_70) in [
+            ("libx264", 23),
+            ("libsvtav1", 35),
+            ("libvpx-vp9", 35),
+            ("h264_amf", 23),
+            ("h264_nvenc", 23),
+            ("h264_qsv", 23),
+            ("h264_vaapi", 23),
+            ("av1_amf", 23),
+            ("av1_nvenc", 23),
+            ("av1_qsv", 23),
+            ("av1_vaapi", 23),
+            ("vp9_qsv", 23),
+            ("h264_videotoolbox", 70),
+            ("hevc_videotoolbox", 70),
+            ("h264_mf", 70),
+            ("hevc_mf", 70),
+            ("av1_mf", 70),
+        ] {
+            assert_eq!(native_quality(enc, 70), at_70, "{enc}");
+        }
     }
 
     #[test]
@@ -391,6 +512,30 @@ mod tests {
             assert_eq!(value("libsvtav1", q, speed, "preset").unwrap(), svt);
             assert_eq!(value("libvpx-vp9", q, speed, "cpu-used").unwrap(), vp9);
         }
+    }
+
+    #[test]
+    fn vaapi_quality_is_a_constant_quantizer() {
+        let q = RateControl::Quality(70);
+        for (enc, qp) in [
+            ("h264_vaapi", "23"),
+            ("hevc_vaapi", "28"),
+            ("av1_vaapi", "115"),
+        ] {
+            assert_eq!(value(enc, q, Speed::Medium, "rc_mode").unwrap(), "CQP");
+            assert_eq!(value(enc, q, Speed::Medium, "global_quality").unwrap(), qp);
+            assert_eq!(value(enc, q, Speed::Medium, "crf"), None);
+        }
+        // Without a mode FFmpeg takes the best the driver has for a bitrate.
+        let rate = RateControl::Bitrate {
+            kbps: 1500,
+            two_pass: false,
+        };
+        assert_eq!(
+            value("av1_vaapi", rate, Speed::Medium, "b").unwrap(),
+            "1500000"
+        );
+        assert_eq!(value("av1_vaapi", rate, Speed::Medium, "rc_mode"), None);
     }
 
     // T10 opens encoders with these: an option FFmpeg does not take would be ignored silently.

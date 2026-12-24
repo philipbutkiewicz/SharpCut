@@ -76,14 +76,25 @@ pub fn plan_names(
     ext: &str,
     env: &ToolEnv,
 ) -> Result<Vec<PathBuf>, ToolIssue> {
-    let ext = format!(".{}", ext.trim_start_matches('.'));
     let outputs = match req.spec {
         ToolSpec::Merge { .. } => inputs.len().min(1),
         _ => inputs.len(),
     };
-    let mut out: Vec<PathBuf> = Vec::with_capacity(outputs);
+    let named: Vec<_> = inputs[..outputs].iter().map(|&i| (i, ext)).collect();
+    plan_names_with(&named, listed, req, env)
+}
+
+/// [`plan_names`] for inputs that each have their own extension.
+pub fn plan_names_with(
+    inputs: &[(&InputInfo, &str)],
+    listed: &[&InputInfo],
+    req: &ToolRequest,
+    env: &ToolEnv,
+) -> Result<Vec<PathBuf>, ToolIssue> {
+    let mut out: Vec<PathBuf> = Vec::with_capacity(inputs.len());
     let mut taken = HashSet::new();
-    for input in &inputs[..outputs] {
+    for &(input, ext) in inputs {
+        let ext = format!(".{}", ext.trim_start_matches('.'));
         let dir = match &req.dest {
             Destination::Folder(dir) => dir.clone(),
             Destination::NextToSource if remote::is_remote(&input.path) => {

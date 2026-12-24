@@ -48,9 +48,13 @@ export global InputsState {
     in-out property <int> drag-from: -1;
     in-out property <int> drag-to: -1;
     in property <int> focus-row: -1;
+    // One row is chosen, for the picture beside the list.
+    in property <bool> selectable;
+    in property <int> selected: -1;
 
     // 0 merge, 1 remux, 2 transcode.
     callback open(int);
+    callback select(int);
     callback close();
     callback add-files();
     callback add-paths([string]);
@@ -198,16 +202,48 @@ component Row inherits Rectangle {
     in property <InputRow> data;
     in property <int> index;
     property <bool> dragged: InputsState.drag-from == root.index;
+    property <bool> chosen: InputsState.selectable && InputsState.selected == root.data.id;
     property <bool> target: InputsState.drag-to == root.index && InputsState.drag-from >= 0 && !root.dragged;
 
     height: layout.preferred-height;
-    background: Theme.bg-3;
+    background: root.chosen ? Theme.selection : Theme.bg-3;
     border-radius: Theme.r-md;
     border-width: root.target ? 2px : 1px;
-    border-color: root.target ? Theme.accent : root.data.blocks || root.data.state == 4 ? Theme.danger : Theme.border;
+    border-color: root.target ? Theme.accent : root.data.blocks || root.data.state == 4 ? Theme.danger : root.chosen ? Theme.accent : Theme.border;
     opacity: root.dragged ? 0.6 : 1;
     accessible-role: AccessibleRole.list-item;
     accessible-label: root.data.name;
+
+    // Behind the row's own controls.
+    if InputsState.selectable: FocusScope {
+        property <bool> kb-focus;
+        focus-gained(reason) => {
+            self.kb-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(reason) => {
+            self.kb-focus = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                InputsState.select(root.data.id);
+                return accept;
+            }
+            reject
+        }
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                parent.focus();
+                InputsState.select(root.data.id);
+            }
+        }
+        // Inside the row: the list clips what is around it.
+        Rectangle {
+            border-radius: Theme.r-md;
+            border-width: parent.kb-focus ? 2px : 0px;
+            border-color: Theme.focus-ring;
+        }
+    }
 
     layout := HorizontalLayout {
         padding: 8px;
@@ -352,6 +388,13 @@ component Row inherits Rectangle {
     }
 }
 
+component ChoiceRow inherits Row {
+    accessible-item-selected: InputsState.selected == self.data.id;
+    accessible-action-default => {
+        InputsState.select(self.data.id);
+    }
+}
+
 // A framed list, with its buttons on top and messages about it at the bottom.
 export component InputList inherits Rectangle {
     in property <[string]> errors;
@@ -441,9 +484,19 @@ export component InputList inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                for item[index] in InputsState.rows: Row {
-                    data: item;
-                    index: index;
+                if !InputsState.selectable && InputsState.rows.length > 0: VerticalLayout {
+                    spacing: 4px;
+                    for item[index] in InputsState.rows: Row {
+                        data: item;
+                        index: index;
+                    }
+                }
+                if InputsState.selectable && InputsState.rows.length > 0: VerticalLayout {
+                    spacing: 4px;
+                    for item[index] in InputsState.rows: ChoiceRow {
+                        data: item;
+                        index: index;
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ fn source(width: u32, height: u32, rate: (i64, i64), sar: (i32, i32)) -> VideoPa
             sar,
             color: [0; 4],
             hdr: Vec::new(),
+            crop: Default::default(),
         },
         encoder: Ok("libx264".into()),
         unsupported_in: Vec::new(),

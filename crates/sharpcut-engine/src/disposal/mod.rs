@@ -2,6 +2,8 @@
 //! No UI. Nothing here deletes unless asked, and a doubt keeps the file.
 
 mod assess;
+#[cfg(target_os = "linux")]
+mod linux;
 mod list;
 mod remove;
 

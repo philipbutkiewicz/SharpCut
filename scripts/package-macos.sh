@@ -50,6 +50,8 @@ done
 iconutil -c icns "$WORK/icon.iconset" -o "$RES/SharpCut.icns"
 
 python3 -I "$ROOT/scripts/bundle-dylibs.py" "$APP" "$RES/licenses" ${FFPREFIX:+"$FFPREFIX"}
+# The licence list reads `cargo metadata --offline`, which wants dev-dependencies too: a build does not fetch them.
+cargo fetch --manifest-path "$ROOT/Cargo.toml" --target aarch64-apple-darwin
 python3 -I "$ROOT/scripts/third-party-licenses.py" aarch64-apple-darwin "$RES/licenses/RUST-CRATES.txt"
 cp "$ROOT/LICENSE" "$RES/licenses/LICENSE.txt"
 cp "$ROOT/NOTICE" "$RES/licenses/NOTICE.txt"

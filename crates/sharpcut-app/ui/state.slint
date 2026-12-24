@@ -422,12 +422,17 @@ export global AppState {
     callback notices-close();
 
     in property <bool> save-question;
+    in property <bool> recovery-question;
+    in property <string> recovery-name;
+    in property <string> recovery-time;
+    /// 0 later, 1 restore, 2 discard.
+    callback recovery-answer(int);
     // 0 cancel, 1 save, 2 discard.
     callback save-answer(int);
     // Segments a picked file is too short for; 0 hides the question.
     in property <int> relink-question;
     callback relink-answer(bool);
-    out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open || opening-waiting;
+    out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || recovery-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open || opening-waiting;
     // Set when the open dialog holds something typed or picked that closing would lose.
     in-out property <bool> dialog-edited;
     in-out property <bool> discard-question;
@@ -453,6 +458,7 @@ export global AppState {
     in-out property <bool> settings-open;
     in property <bool> settings-busy;
     in property <bool> settings-test-busy;
+    in property <bool> settings-exclusive-visible: true;
     in-out property <bool> settings-exclusive;
     callback settings-exclusive-toggled(bool);
     in property <bool> settings-can-reload;
@@ -528,6 +534,9 @@ export global AppState {
     in property <string> settings-cache-used;
     in-out property <int> settings-cache-index;
     callback settings-cache-selected(int);
+    in property <[string]> settings-history-options;
+    in-out property <int> settings-history-index;
+    callback settings-history-selected(int);
     callback settings-clear-cache();
     callback settings-scaling-selected(int);
     callback settings-filter-selected(int);

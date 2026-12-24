@@ -50,6 +50,28 @@ impl Drop for Staging {
     }
 }
 
+/// Windows reports a folder held by another process as a sharing violation
+/// (os error 32) as well as access denied.
+fn held(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && e.raw_os_error() == Some(32))
+}
+
+/// Suspected, not confirmed: Windows refuses to rename or remove a folder for a moment while a
+/// scanner or indexer has a file in it open. Retries for about a second, then gives up.
+fn settle(mut rename: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match rename() {
+            Err(e) if held(&e) && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            other => return other,
+        }
+    }
+}
+
 impl ModelStore {
     pub fn new(dir: PathBuf) -> ModelStore {
         ModelStore { dir }
@@ -122,7 +144,7 @@ impl ModelStore {
         }
         Detector::open(&model, manifest.clone(), Accel::Cpu)?;
         fs::write(staging.0.join(MANIFEST_FILE), manifest.to_toml()?)?;
-        fs::rename(&staging.0, self.dir.join(&id))?;
+        settle(|| fs::rename(&staging.0, self.dir.join(&id)))?;
         Ok(id)
     }
 
@@ -143,7 +165,7 @@ impl ModelStore {
         manifest.sha256 = Some(digest(&copy)?);
         Detector::open(&copy, manifest.clone(), Accel::Cpu)?;
         fs::write(staging.0.join(MANIFEST_FILE), manifest.to_toml()?)?;
-        fs::rename(&staging.0, self.dir.join(&id))?;
+        settle(|| fs::rename(&staging.0, self.dir.join(&id)))?;
         Ok(id)
     }
 
@@ -181,7 +203,8 @@ impl ModelStore {
     }
 
     pub fn remove(&self, id: &str) -> Result<(), MlError> {
-        fs::remove_dir_all(self.path(id)?)?;
+        let folder = self.path(id)?;
+        settle(|| fs::remove_dir_all(&folder))?;
         Ok(())
     }
 
@@ -196,5 +219,47 @@ impl ModelStore {
             return Err(MlError::Digest);
         }
         Detector::open(&model, manifest, Accel::Cpu).map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn a_folder_held_open_for_a_moment_is_renamed_after() {
+        let mut refused = 3;
+        let result = super::settle(|| match refused {
+            0 => Ok(()),
+            _ => {
+                refused -= 1;
+                Err(Error::from(ErrorKind::PermissionDenied))
+            }
+        });
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn a_folder_that_stays_refused_fails_after_the_bound() {
+        let mut calls = 0;
+        let started = std::time::Instant::now();
+        let result = super::settle(|| {
+            calls += 1;
+            Err(Error::from(ErrorKind::PermissionDenied))
+        });
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+        assert_eq!(calls, 21);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn another_failure_is_not_retried() {
+        let mut calls = 0;
+        let result = super::settle(|| {
+            calls += 1;
+            Err(Error::from(ErrorKind::NotFound))
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
     }
 }

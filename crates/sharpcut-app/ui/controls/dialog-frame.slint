@@ -14,6 +14,8 @@ export component DialogFrame inherits Rectangle {
     in property <length> top: -1px;
     // False while the dialog cannot be left: no X, Esc does nothing.
     in property <bool> closable: true;
+    // False where dragging by touch means something else than scrolling.
+    in property <bool> touch-pan: true;
     // Enter does what Esc does, unless it is the primary action's.
     in property <bool> enter-cancels;
     // False keeps Enter from a destructive primary action.
@@ -21,6 +23,8 @@ export component DialogFrame inherits Rectangle {
     in property <bool> body-focus;
     // Focus returns to the frame when this changes: the control that had it may be gone.
     in property <int> refocus-on;
+    in property <bool> has-notice;
+    in property <string> notice;
     in property <string> primary-text;
     in property <image> primary-icon;
     in property <bool> primary-enabled: true;
@@ -133,6 +137,9 @@ export component DialogFrame inherits Rectangle {
             card-width: root.card-width;
             top: root.top;
             closable: root.closable;
+            touch-pan: root.touch-pan;
+            has-notice: root.has-notice;
+            notice: root.notice;
             primary-text: root.primary-text;
             primary-icon: root.primary-icon;
             primary-enabled: root.primary-enabled;

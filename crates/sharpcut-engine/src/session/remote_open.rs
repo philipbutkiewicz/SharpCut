@@ -22,11 +22,24 @@ pub(super) struct Remotes {
     downloads: HashMap<JobId, Awaited>,
 }
 
+/// Puts `DiscardThen` back around a command that goes on later.
+fn rewrap(discard: Option<u64>, cmd: UiCommand) -> UiCommand {
+    match discard {
+        Some(edits) => UiCommand::DiscardThen {
+            cmd: Box::new(cmd),
+            edits: Some(edits),
+        },
+        None => cmd,
+    }
+}
+
 struct Awaited {
     url: PathBuf,
     then: Box<UiCommand>,
     /// The open project when asked: another one since means the download is not opened.
     token: u64,
+    /// Its first file; a reopen of the same project changes the token but not this.
+    project: Option<PathBuf>,
     had_login: bool,
 }
 
@@ -87,6 +100,10 @@ impl Controller {
     fn give_up(&mut self) {
         self.remote.token.fetch_add(1, Ordering::SeqCst);
         self.remote.login = None;
+        self.end_wait();
+    }
+
+    pub(super) fn end_wait(&mut self) {
         if std::mem::take(&mut self.remote.pending) {
             self.emit(SessionEvent::RemoteOpening(false));
         }
@@ -105,6 +122,11 @@ impl Controller {
 
     /// `None` when the command has to wait for a server.
     pub(super) fn fetch_first(&mut self, mut cmd: UiCommand) -> Option<UiCommand> {
+        let mut discard = None;
+        if let UiCommand::DiscardThen { cmd: inner, edits } = cmd {
+            discard = Some(edits.unwrap_or(self.edits));
+            cmd = *inner;
+        }
         // By address: a login is for one server and must not reach another.
         let mut logins = HashMap::new();
         match &mut cmd {
@@ -129,13 +151,22 @@ impl Controller {
                 remote::approve(&asked);
                 if download && download::can_download(&asked) {
                     self.give_up();
-                    self.queue_download(asked, login, then);
+                    self.queue_download(asked, login, rewrap(discard, then));
+                    // A job, not a wait: an answer to a prompt must be heard to be taken.
+                    self.emit(SessionEvent::RemoteOpening(false));
                     return None;
                 }
                 if let Some(login) = login {
                     logins.insert(asked, login);
                 }
-                cmd = then;
+                // A command that waited for this login keeps its own answer.
+                cmd = match then {
+                    UiCommand::DiscardThen { cmd: inner, edits } => {
+                        discard = discard.or(edits);
+                        *inner
+                    }
+                    then => then,
+                };
             }
             UiCommand::CancelOpenUrl => {
                 self.give_up();
@@ -172,6 +203,17 @@ impl Controller {
                     );
                 }
             }
+            UiCommand::Recover(RecoveryAnswer::Restore) => {
+                if let Some(copy) = self.offers.next() {
+                    wanted.extend(
+                        copy.project
+                            .clips
+                            .iter()
+                            .map(|c| c.path.clone())
+                            .filter(|p| remote::is_remote(p)),
+                    );
+                }
+            }
             _ => {}
         }
         if matches!(
@@ -179,13 +221,14 @@ impl Controller {
             UiCommand::OpenMedia(_)
                 | UiCommand::OpenFolder { .. }
                 | UiCommand::OpenProject(_)
+                | UiCommand::Recover(RecoveryAnswer::Restore)
                 | UiCommand::Close
         ) {
             self.give_up();
         }
         wanted.retain(|url| !self.remote.probed.contains_key(url));
         if wanted.is_empty() {
-            return Some(cmd);
+            return Some(rewrap(discard, cmd));
         }
         self.give_up();
         self.remote.pending = true;
@@ -200,7 +243,10 @@ impl Controller {
             let mut failed = None;
             let mut dead = Vec::new();
             // A project opens without the clips whose server has nothing to give.
-            let keep_going = matches!(cmd, UiCommand::OpenProject(_));
+            let keep_going = matches!(
+                cmd,
+                UiCommand::OpenProject(_) | UiCommand::Recover(RecoveryAnswer::Restore)
+            );
             remote::with_cancel(stop, || {
                 for url in wanted {
                     let login = logins.get(&url).cloned();
@@ -229,7 +275,7 @@ impl Controller {
                 failed,
                 dead,
                 had_login,
-                then: Box::new(cmd),
+                then: Box::new(rewrap(discard, cmd)),
             }));
         });
         None
@@ -250,8 +296,6 @@ impl Controller {
             }
             return;
         }
-        self.remote.pending = false;
-        self.emit(SessionEvent::RemoteOpening(false));
         self.remote.probed.extend(opened.probed);
         let Some((url, failure)) = opened.failed else {
             for f in opened.dead {
@@ -260,7 +304,15 @@ impl Controller {
                     Failure::Media(k) => self.reject(k),
                 }
             }
-            return self.run_command(*opened.then);
+            if let Some(p) = &self.hooks.command_panics
+                && p.swap(false, Ordering::SeqCst)
+            {
+                panic!("command panic injected by a test");
+            }
+            self.run_command(*opened.then);
+            self.sync_appending();
+            // Last: whoever waits for this must already know what it brought.
+            return self.end_wait();
         };
         self.release_remote(&used);
         match failure {
@@ -279,6 +331,8 @@ impl Controller {
             Failure::Server(e) => self.reject(e.into()),
             Failure::Media(k) => self.reject(k),
         }
+        // Last, as above: a login or a new address may be wanted.
+        self.end_wait();
     }
 
     fn queue_download(&mut self, url: PathBuf, login: Option<Credentials>, then: UiCommand) {
@@ -290,10 +344,16 @@ impl Controller {
                 url,
                 then: Box::new(then),
                 token: self.token.load(Ordering::SeqCst),
+                project: self.first_file(),
                 had_login,
             },
         );
         self.jobs_changed(None, None);
+    }
+
+    fn first_file(&self) -> Option<PathBuf> {
+        let l = self.loaded.as_ref()?;
+        l.project.clips.first().map(|c| c.path.clone())
     }
 
     /// Goes on with the open that waited for the download.
@@ -305,7 +365,9 @@ impl Controller {
             return;
         };
         match done.error {
-            None if waited.token == self.token.load(Ordering::SeqCst) => {
+            None if waited.token == self.token.load(Ordering::SeqCst)
+                || (waited.project.is_some() && waited.project == self.first_file()) =>
+            {
                 self.command(*waited.then);
             }
             Some(RemoteError::Auth) => {

@@ -185,6 +185,26 @@ fn a_second_open_reads_the_cache() {
     assert_eq!(written("scwave"), peaks);
 }
 
+/// Both files are the same size and age, as when an update starts to honour the crop.
+#[test]
+fn a_crop_has_its_own_cached_pictures() {
+    use sharpcut_testmedia::{EVEN_CUT, assert_uncut, cropped_clip};
+    let media = tempfile::tempdir().unwrap();
+    let codec = ["-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p"];
+    let path = cropped_clip(&media.path().join("a.mp4"), (320, 180), EVEN_CUT, &codec);
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Service::new(dir.path().into(), ON);
+    s.set_files(&[path], None);
+    wait("a picture", || s.thumbnail(0, 0).is_some());
+    let (w, h, rgba) = decode_jpeg(&s.thumbnail(0, 0).unwrap()).unwrap();
+    assert_uncut(&rgba, (w, h), 4, "thumbnail");
+    idle(&s);
+    let named = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap());
+    assert!(named.into_iter().any(|n| n.contains("c4-6-8-10")));
+}
+
 #[test]
 fn late_audio_in_matroska_keeps_its_place() {
     let dir = tempfile::tempdir().unwrap();

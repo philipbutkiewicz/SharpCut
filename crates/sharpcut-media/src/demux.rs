@@ -121,6 +121,15 @@ impl Demuxer {
         self.ctx.stream(t.index).map(|s| (t.index, s.parameters()))
     }
 
+    /// Whether the file says which channels a track has, not only how many.
+    pub fn states_channel_layout(&self, track: usize) -> bool {
+        self.audio_track_parameters(track).is_some_and(|(_, p)| {
+            // SAFETY: the parameters are valid.
+            let order = unsafe { (*p.as_ptr()).ch_layout.order };
+            order != ff::ffi::AVChannelOrder::AV_CHANNEL_ORDER_UNSPEC
+        })
+    }
+
     /// Out of range indices leave the selection unchanged.
     pub fn set_audio_track(&mut self, index: usize) {
         if let Some(t) = self.info.audio_tracks.get(index) {
@@ -271,6 +280,32 @@ impl Demuxer {
 
     pub fn seek_to_keyframe(&mut self, target: Timestamp) -> Result<(), MediaError> {
         let ts = target.rescale(self.video_tb).pts;
+        self.seek_stream(self.video_index, ts)
+    }
+
+    /// To the first audio packet. It can lie before the start, for the encoder delay, where a
+    /// seek by time passes over it. An error where only a newly opened file is that far back.
+    pub fn seek_to_audio_start(&mut self) -> Result<(), MediaError> {
+        if self.info.container.starts_with("mpegts") {
+            return self.rewind();
+        }
+        let first = self
+            .audio_index
+            .filter(|_| self.info.container.starts_with("mov"))
+            .and_then(|i| {
+                // SAFETY: the context is open, the stream index is valid and the entry is read
+                // before anything can change the index.
+                unsafe {
+                    let st = *(*self.ctx.as_ptr()).streams.add(i);
+                    let e = ff::ffi::avformat_index_get_entry(st, 0).as_ref()?;
+                    Some((i, e.timestamp))
+                }
+            });
+        let (stream, ts) = first.ok_or(MediaError::Seek)?;
+        self.seek_stream(stream, ts)
+    }
+
+    fn seek_stream(&mut self, stream: usize, ts: i64) -> Result<(), MediaError> {
         // SAFETY: the context is open, `pb` is checked for null and the stream index is valid.
         let r = unsafe {
             // A read that failed on the network may work from here.
@@ -281,11 +316,31 @@ impl Demuxer {
             }
             ff::ffi::av_seek_frame(
                 self.ctx.as_mut_ptr(),
-                self.video_index as i32,
+                stream as i32,
                 ts,
                 ff::ffi::AVSEEK_FLAG_BACKWARD,
             )
         };
         if r < 0 { Err(MediaError::Seek) } else { Ok(()) }
     }
+
+    /// See [`first_byte`].
+    pub fn rewind(&mut self) -> Result<(), MediaError> {
+        first_byte(&mut self.ctx)
+    }
+}
+
+/// Back to the first byte, for a stream (MPEG-TS) whose seek by time cannot reach its first
+/// group of frames: it lands on a packet after it.
+pub(crate) fn first_byte(ctx: &mut Input) -> Result<(), MediaError> {
+    // SAFETY: the context is open, `pb` is checked for null.
+    let r = unsafe {
+        let pb = (*ctx.as_ptr()).pb;
+        if !pb.is_null() {
+            (*pb).error = 0;
+            (*pb).eof_reached = 0;
+        }
+        ff::ffi::av_seek_frame(ctx.as_mut_ptr(), -1, 0, ff::ffi::AVSEEK_FLAG_BYTE)
+    };
+    if r < 0 { Err(MediaError::Seek) } else { Ok(()) }
 }

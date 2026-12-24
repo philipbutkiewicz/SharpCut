@@ -47,6 +47,7 @@ fn dvd(input: &Path, height: u32, display: (u32, u32), fps: Rational) -> PathBuf
             deinterlace: false,
             filters: Default::default(),
             auto_deinterlace: false,
+            stretch: false,
         },
         audio: AudioTarget::Encode {
             codec: AudioCodec::Ac3,
@@ -59,6 +60,7 @@ fn dvd(input: &Path, height: u32, display: (u32, u32), fps: Rational) -> PathBuf
         threads: 4,
         tracks: None,
         extras: None,
+        planned: None,
     };
     transcode(&job, &|_| {}, &|| false).expect("transcode");
     output

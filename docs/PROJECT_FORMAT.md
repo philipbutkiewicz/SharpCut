@@ -13,6 +13,7 @@ RON text file: the clips on the timeline in order, the segments cut from them, a
 | --- | --- |
 | Sidecar | `<stem>.sharpcut` next to the first clip, created at the first cut when `autosave_project` is on. Taken names get `-2`, `-3`. Not writable: falls back to implicit, one notice. Reopening the media prefers it. |
 | Implicit | `<data>/SharpCut/implicit/<key>.sharpcut`, key hashed from the ordered media identities. |
+| Recovery copy | `<data>/SharpCut/recovery/<id>.ron`: `original` (project file), `base` (hash of that file as the changes found it, if it existed), `saved_unix_ms`, `project` (the format below as a string, media paths absolute). |
 | Explicit | Save As, anywhere. |
 
 A project whose first clip is a URL gets no sidecar.

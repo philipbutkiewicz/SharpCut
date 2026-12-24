@@ -6,23 +6,34 @@ struct U { y_off: f32, y_rng: f32, c_off: f32, c_rng: f32, scale: f32, rv: f32, 
 @group(0) @binding(1) var ctex: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<uniform> u: U;
+@group(0) @binding(4) var<uniform> crop: vec4<f32>;
 struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
     let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
     var o: V;
     o.pos = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-    o.uv = vec2<f32>(p.x, 1.0 - p.y);
+    o.uv = vec2<f32>(p.x, 1.0 - p.y) * crop.xy + crop.zw;
     return o;
 }
 @fragment fn fs(v: V) -> @location(0) vec4<f32> {
     let y = (textureSample(ytex, samp, v.uv).r * u.scale - u.y_off) / u.y_rng;
-    let c = (textureSample(ctex, samp, v.uv).rg * u.scale - u.c_off) / u.c_rng;
+    // Chroma rows and columns ahead of the picture must not be filtered into its edge.
+    let size = vec2<f32>(textureDimensions(ctex));
+    let first = (floor(crop.zw * size + 0.01) + 0.5) / size;
+    let c = (textureSample(ctex, samp, max(v.uv, first)).rg * u.scale - u.c_off) / u.c_rng;
     let r = y + u.rv * c.y;
     let g = y - u.gu * c.x - u.gv * c.y;
     let b = y + u.bu * c.x;
     return vec4<f32>(clamp(vec3<f32>(r, g, b), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 ";
+
+/// The size of the source textures, and the size and top left corner of the picture inside them.
+pub struct Extent {
+    pub texture: (u32, u32),
+    pub picture: (u32, u32),
+    pub offset: (u32, u32),
+}
 
 pub struct YuvPass {
     device: wgpu::Device,
@@ -49,6 +60,16 @@ impl YuvPass {
             },
             count: None,
         };
+        let uniform_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
@@ -60,16 +81,8 @@ impl YuvPass {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
+                uniform_entry(3),
+                uniform_entry(4),
             ],
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -145,7 +158,9 @@ impl YuvPass {
         }
     }
 
-    /// The returned index lets a caller wait until the GPU has finished reading the source views.
+    /// The output shows the picture only. The returned index lets a caller wait until the GPU has
+    /// finished reading the source views.
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn convert(
         &self,
         yv: &wgpu::TextureView,
@@ -153,8 +168,22 @@ impl YuvPass {
         ten_bit: bool,
         full: bool,
         bt709: bool,
-        (w, h): (u32, u32),
+        extent: Extent,
     ) -> (wgpu::Texture, wgpu::SubmissionIndex) {
+        self.convert_after(yv, cv, ten_bit, full, bt709, (extent, None))
+    }
+
+    /// `convert`, with commands to submit just ahead of it.
+    pub fn convert_after(
+        &self,
+        yv: &wgpu::TextureView,
+        cv: &wgpu::TextureView,
+        ten_bit: bool,
+        full: bool,
+        bt709: bool,
+        (extent, before): (Extent, Option<wgpu::CommandBuffer>),
+    ) -> (wgpu::Texture, wgpu::SubmissionIndex) {
+        let (src, (w, h)) = (extent.texture, extent.picture);
         let out = self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {
@@ -171,6 +200,30 @@ impl YuvPass {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
+        let (left, top) = extent.offset;
+        let crop = [
+            w as f32 / src.0 as f32,
+            h as f32 / src.1 as f32,
+            left as f32 / src.0 as f32,
+            top as f32 / src.1 as f32,
+        ];
+        let crop_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: true,
+        });
+        crop_buf
+            .slice(..)
+            .get_mapped_range_mut()
+            .unwrap()
+            .copy_from_slice(
+                &crop
+                    .iter()
+                    .flat_map(|f| f.to_ne_bytes())
+                    .collect::<Vec<_>>(),
+            );
+        crop_buf.unmap();
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.layout,
@@ -192,6 +245,10 @@ impl YuvPass {
                     resource: self.uniforms
                         [full as usize * 4 + ten_bit as usize * 2 + bt709 as usize]
                         .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: crop_buf.as_entire_binding(),
                 },
             ],
         });
@@ -218,7 +275,8 @@ impl YuvPass {
             pass.set_bind_group(0, &bind, &[]);
             pass.draw(0..3, 0..1);
         }
-        let submitted = self.queue.submit([enc.finish()]);
+        let commands = before.into_iter().chain([enc.finish()]);
+        let submitted = self.queue.submit(commands);
         (out, submitted)
     }
 }

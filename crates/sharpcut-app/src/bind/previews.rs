@@ -11,7 +11,7 @@ use sharpcut_engine::cache;
 use sharpcut_engine::jobs::JobState;
 use sharpcut_engine::player::{ClipSpan, Event};
 use sharpcut_engine::previews::{PreviewConfig, PreviewService};
-use sharpcut_engine::session::{SessionEvent, UiCommand};
+use sharpcut_engine::session::{RecoveryAnswer, SessionEvent, UiCommand};
 use sharpcut_engine::settings::Settings;
 use sharpcut_engine::tools::ToolEvent;
 use sharpcut_media::Timestamp;
@@ -177,6 +177,7 @@ fn opens(cmd: &UiCommand) -> bool {
         UiCommand::OpenMedia(_)
             | UiCommand::OpenProject(_)
             | UiCommand::OpenFolder { add: false, .. }
+            | UiCommand::Recover(RecoveryAnswer::Restore)
     )
 }
 

@@ -322,20 +322,33 @@ fn cancel_from_progress_dialog_leaves_no_part_files() {
     for i in 1..150 {
         rig.edit(i * 10_000, UiCommand::SplitCut);
     }
-    rig.open_dialog();
-    rig.start();
-    // Straight from the channel: settling the UI takes longer than the rest of the export.
-    while !matches!(
-        rig.events
-            .recv_timeout(Duration::from_secs(30))
-            .expect("event"),
-        SessionEvent::ExportProgress(..)
-    ) {}
-    // What the Cancel button calls.
-    rig.state().invoke_export_cancel();
-    assert!(rig.state().get_export_cancelling());
-    let report = rig.done();
-    assert!(report.cancelled, "{report:?}");
+    let mut attempts = 0;
+    let report = loop {
+        rig.open_dialog();
+        rig.start();
+        // Straight from the channel: settling the UI takes longer than the rest of the export.
+        while !matches!(
+            rig.events
+                .recv_timeout(Duration::from_secs(30))
+                .expect("event"),
+            SessionEvent::ExportProgress(..)
+        ) {}
+        // What the Cancel button calls.
+        rig.state().invoke_export_cancel();
+        assert!(rig.state().get_export_cancelling());
+        let report = rig.done();
+        if report.cancelled {
+            break report;
+        }
+        // Done before the cancel arrived: again.
+        attempts += 1;
+        assert!(attempts < 20, "never cancelled in time");
+        assert_eq!(rig.part_files(), 0);
+        for output in &report.outputs {
+            fs::remove_file(&output.path).unwrap();
+        }
+        rig.press(Key::Escape);
+    };
     assert!(rig.state().get_export_done());
     assert!(report.outputs.iter().any(|o| {
         o.parts

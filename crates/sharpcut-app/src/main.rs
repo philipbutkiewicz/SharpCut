@@ -19,10 +19,11 @@ use sharpcut_engine::audio::{AudioBackend, CpalBackend, NullBackend};
 use sharpcut_engine::session::UiCommand;
 use sharpcut_engine::settings::{Appearance, Settings, config_dir, settings_path};
 use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::window::Window as WinitWindow;
 use slint::{ComponentHandle, LogicalSize};
 
 const DEFAULT_SIZE: (f32, f32) = (1440.0, 900.0);
-const MIN_SIZE: (f32, f32) = (960.0, 600.0);
+const MIN_SIZE: (f32, f32) = (960.0, 460.0);
 
 /// The last thing before the process ends: window size, autosave and view.
 fn finish(window: &MainWindow, app: &AppHandle, stored: Option<(u32, u32)>) {
@@ -33,9 +34,7 @@ fn finish(window: &MainWindow, app: &AppHandle, stored: Option<(u32, u32)>) {
         (size.height as f32 / scale).round() as u32,
     );
     if size.width > 0 && !window.window().is_fullscreen() && Some((w, h)) != stored {
-        let mut next = Settings::load(&settings_path(&config_dir()));
-        next.window = Some((w, h));
-        app.send(UiCommand::UpdateSettings(next));
+        app.send(UiCommand::SetWindowSize(w, h));
     }
     bind::tools::shutdown();
     bind::previews::stop();
@@ -43,11 +42,127 @@ fn finish(window: &MainWindow, app: &AppHandle, stored: Option<(u32, u32)>) {
     app.shutdown();
 }
 
+/// The loop ends in an error when the compositor or the GPU goes away; the last edits are saved then too.
+fn run_then_finish<E>(run: impl FnOnce() -> Result<(), E>, finish: impl FnOnce()) -> Result<(), E> {
+    let ended = run();
+    finish();
+    ended
+}
+
+/// The window's minimum height on a screen: `full`, or what a lower screen has.
+fn floor_height(screen: f32, full: f32) -> f32 {
+    full.min(screen - 80.0).max(MIN_SIZE.1)
+}
+
 /// Stored size if any, else the default, shrunk to fit the monitor but never below the window minimum.
-fn initial_size(stored: Option<(u32, u32)>, monitor: Option<(f32, f32)>) -> (f32, f32) {
+fn initial_size(stored: Option<(u32, u32)>, monitor: Option<(f32, f32)>, full: f32) -> (f32, f32) {
     let (w, h) = stored.map_or(DEFAULT_SIZE, |(w, h)| (w as f32, h as f32));
     let (mw, mh) = monitor.map_or((f32::MAX, f32::MAX), |(mw, mh)| (mw, mh - 80.0));
-    (w.min(mw).max(MIN_SIZE.0), h.min(mh).max(MIN_SIZE.1))
+    let floor = monitor.map_or(MIN_SIZE.1, |(_, mh)| floor_height(mh, full));
+    (w.min(mw).max(MIN_SIZE.0), h.min(mh).max(floor))
+}
+
+/// The size on one of these monitors, when it is not known which: a stored size is cut only if it
+/// fits none of them, the default so that it fits them all.
+fn size_on_any(stored: Option<(u32, u32)>, monitors: &[(f32, f32)], full: f32) -> (f32, f32) {
+    let sizes = monitors
+        .iter()
+        .map(|m| initial_size(stored, Some(*m), full));
+    let by_area = |a: &(f32, f32), b: &(f32, f32)| (a.0 * a.1).total_cmp(&(b.0 * b.1));
+    let size = match stored {
+        Some(_) => sizes.max_by(by_area),
+        None => sizes.min_by(by_area),
+    };
+    size.unwrap_or_else(|| initial_size(stored, None, full))
+}
+
+/// Wayland rounds a monitor's fractional scale up. The window knows the real one of its own
+/// monitor; for the others this assumes the lowest, so that no stored size is cut by mistake.
+fn monitor_size((w, h): (u32, u32), scale: f64, window_scale: f64) -> (f32, f32) {
+    let scale = if scale == window_scale || scale == window_scale.ceil() {
+        window_scale
+    } else if scale.fract() == 0.0 {
+        (scale - 1.0).max(1.0)
+    } else {
+        scale
+    };
+    ((f64::from(w) / scale) as f32, (f64::from(h) / scale) as f32)
+}
+
+/// The screen the window is on, and whether the window has confirmed its scale. Until then the
+/// reported, rounded up one counts: a minimum height too large for the screen does not fit.
+fn window_screen((w, h): (u32, u32), scale: f64, window_scale: f64) -> ((f32, f32), bool) {
+    let confirmed = scale == window_scale || scale == window_scale.ceil();
+    let scale = if confirmed { window_scale } else { scale };
+    let size = ((f64::from(w) / scale) as f32, (f64::from(h) / scale) as f32);
+    (size, confirmed)
+}
+
+/// Sets the minimum height and the start size. True once the screen is known and its scale
+/// confirmed; a `late` call before that leaves the size alone.
+fn fit(window: &MainWindow, created: &WinitWindow, stored: Option<(u32, u32)>, late: bool) -> bool {
+    let scale = created.scale_factor();
+    let full = window.get_full_height();
+    let here = created
+        .current_monitor()
+        .map(|m| window_screen(m.size().into(), m.scale_factor(), scale));
+    let screen = here.and_then(|(size, confirmed)| confirmed.then_some(size));
+    let floor = match here {
+        Some((size, _)) => floor_height(size.1, full),
+        // Wayland: the lowest screen it may be on.
+        None => created
+            .available_monitors()
+            .map(|m| {
+                let size = window_screen(m.size().into(), m.scale_factor(), 0.0).0;
+                floor_height(size.1, full)
+            })
+            .reduce(f32::min)
+            .unwrap_or(MIN_SIZE.1),
+    };
+    window.set_floor_height(floor);
+    if late && screen.is_none() {
+        return false;
+    }
+    if !created.is_maximized() && created.fullscreen().is_none() {
+        let (w, h) = match screen {
+            Some(screen) => initial_size(stored, Some(screen), full),
+            // Generous, so that no stored size is cut before the screen is certain.
+            None => {
+                let monitors: Vec<_> = created
+                    .available_monitors()
+                    .map(|m| monitor_size(m.size().into(), m.scale_factor(), scale))
+                    .collect();
+                size_on_any(stored, &monitors, full)
+            }
+        };
+        window.window().set_size(LogicalSize::new(w, h));
+    }
+    screen.is_some()
+}
+
+/// Slint creates the window once the event loop runs, so there is no monitor to ask before. On
+/// Wayland the new window is on none yet either, and its scale may still change. Followed only
+/// until both are known: the window is never resized after that.
+fn follow_screen(window: &MainWindow, stored: Option<(u32, u32)>) {
+    let weak = window.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(window) = weak.upgrade() else { return };
+        let Ok(created) = window.window().winit_window().await else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        sharpcut_app::linux::window_is_up();
+        appearance::sync(&window);
+        if !fit(&window, &created, stored, false) {
+            bind::add_window_hook(move |w| {
+                let settled = w.with_winit_window(|created| {
+                    weak.upgrade()
+                        .is_none_or(|window| fit(&window, created, stored, true))
+                });
+                settled != Some(true)
+            });
+        }
+    });
 }
 
 struct Args {
@@ -156,6 +271,9 @@ fn export(project: PathBuf, folder: Option<PathBuf>, mut options: cli::Options) 
     }
     let code = match run_export(AppDirs::from_environment(), &project, &options) {
         Ok(e) => {
+            for warning in e.losses.iter().chain(&e.damaged) {
+                eprintln!("{warning}");
+            }
             if e.result.success() {
                 for path in &e.outputs {
                     println!("{}", path.display());
@@ -214,6 +332,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &sharpcut_engine::settings::settings_path(&AppDirs::from_environment().config),
     );
     let importer = gpu::select_backend(stored.renderer)?;
+    // Needs the backend, and has no effect once a window exists.
+    #[cfg(target_os = "linux")]
+    slint::set_xdg_app_id(sharpcut_app::LINUX_APP_ID)?;
     let window = MainWindow::new()?;
     sharpcut_app::message_text::select_ui_language();
 
@@ -260,6 +381,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // Timed runs are automated: no recovery copies.
+    if args.quit_after.is_none() {
+        app.send(UiCommand::CheckRecovery);
+    }
     if let Some(path) = args.media {
         // Like a dropped file, so projects and folders open too.
         bind::drop_files(vec![path]);
@@ -281,14 +406,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     appearance::start(&window, forced);
     window.show()?;
     appearance::sync(&window);
-    let monitor = window.window().with_winit_window(|w| {
-        w.current_monitor().map(|m| {
-            let size = m.size().to_logical::<f32>(m.scale_factor());
-            (size.width, size.height)
-        })
-    });
-    let (w, h) = initial_size(stored.window, monitor.flatten());
+    let (w, h) = initial_size(stored.window, None, MIN_SIZE.1);
     window.window().set_size(LogicalSize::new(w, h));
+    follow_screen(&window, stored.window);
 
     // Timed runs are automated; they stay offline.
     if args.quit_after.is_none() {
@@ -307,22 +427,193 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         );
     }
-    window.run()?;
-    let started = std::time::Instant::now();
-    finish(&window, &app, stored.window);
-    eprintln!("{:?}, shutdown took {:?}", stats.stats(), started.elapsed());
+    // No question: who asks this way does not wait for an answer.
+    #[cfg(target_os = "linux")]
+    if let Err(e) = sharpcut_app::signals::on_quit_signal(|| {
+        // From inside the loop: Slint drops a quit asked before it runs.
+        let _ = slint::invoke_from_event_loop(|| {
+            let _ = slint::quit_event_loop();
+        });
+    }) {
+        eprintln!("signals: {e}");
+    }
+    run_then_finish(
+        || window.run(),
+        || {
+            let started = std::time::Instant::now();
+            finish(&window, &app, stored.window);
+            eprintln!("{:?}, shutdown took {:?}", stats.stats(), started.elapsed());
+        },
+    )?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::initial_size;
+    use super::*;
+    use std::sync::Mutex;
+    use std::time::Instant;
+
+    use sharpcut_engine::player::{PresentedFrame, VideoSink};
+    use sharpcut_engine::project::Project;
+    use sharpcut_engine::session::SessionEvent;
+    use sharpcut_testmedia::ffmpeg_bin;
+
+    struct NoVideo;
+
+    impl VideoSink for NoVideo {
+        fn present(&self, _: PresentedFrame) {}
+    }
+
+    /// Quits with an unsaved segment after another copy of the app has turned autosave on: the
+    /// segments in the project file, and the settings file.
+    fn quit_beside_another(discard: bool) -> (usize, Settings) {
+        let window = MainWindow::new().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("cfg");
+        std::fs::create_dir_all(&config).unwrap();
+        let file = settings_path(&config);
+        let own = Settings {
+            autosave_project: false,
+            ..Settings::default()
+        };
+        own.save(&file).unwrap();
+        let media = tmp.path().join("a.mp4");
+        let made = std::process::Command::new(ffmpeg_bin())
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .args(["testsrc2=size=160x90:rate=25:duration=2", "-c:v", "libx264"])
+            .args(["-pix_fmt", "yuv420p"])
+            .arg(&media)
+            .status();
+        assert!(made.unwrap().success());
+
+        let log: Arc<Mutex<Vec<SessionEvent>>> = Arc::default();
+        let seen = log.clone();
+        let app = AppHandle::start(
+            AppDirs {
+                config,
+                data: tmp.path().join("data"),
+            },
+            Arc::new(NoVideo),
+            Box::new(NullBackend::new()),
+            Box::new(move |e| seen.lock().unwrap().push(e)),
+        );
+        let wait = |what: &dyn Fn(&SessionEvent) -> bool| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while !log.lock().unwrap().iter().any(what) {
+                assert!(Instant::now() < end, "an event never came");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let project = tmp.path().join("p.sharpcut");
+        app.send(UiCommand::OpenMedia(vec![media]));
+        wait(&|e| matches!(e, SessionEvent::SegmentsChanged(..)));
+        app.send(UiCommand::SaveAs(project.clone()));
+        app.send(UiCommand::InsertCut);
+        wait(&|e| matches!(e, SessionEvent::Unsaved(true)));
+
+        let other = Settings {
+            autosave_project: true,
+            wheel_reverse: true,
+            ..own
+        };
+        other.save(&file).unwrap();
+        if discard {
+            app.send(UiCommand::DiscardChanges);
+        }
+        finish(&window, &app, None);
+        let segments = Project::read(&project).unwrap().segments.len();
+        (segments, Settings::load(&file))
+    }
+
+    #[test]
+    fn quitting_keeps_the_autosave_this_window_has() {
+        i_slint_backend_testing::init_no_event_loop();
+        for discard in [true, false] {
+            let (segments, stored) = quit_beside_another(discard);
+            assert_eq!(segments, 0, "discard: {discard}");
+            assert!(stored.window.is_some());
+            assert!(stored.autosave_project && stored.wheel_reverse);
+        }
+    }
+
+    #[test]
+    fn an_event_loop_error_still_finishes_and_is_returned() {
+        let steps = std::cell::RefCell::new(Vec::new());
+        let ended = run_then_finish(
+            || {
+                steps.borrow_mut().push("run");
+                Err("connection lost")
+            },
+            || steps.borrow_mut().push("finish"),
+        );
+        assert_eq!(ended, Err("connection lost"));
+        assert_eq!(*steps.borrow(), ["run", "finish"]);
+    }
 
     #[test]
     fn size_defaults_restores_and_clamps() {
-        assert_eq!(initial_size(None, None), (1440.0, 900.0));
-        assert_eq!(initial_size(Some((1000, 700)), None), (1000.0, 700.0));
-        assert_eq!(initial_size(None, Some((1280.0, 800.0))), (1280.0, 720.0));
-        assert_eq!(initial_size(None, Some((800.0, 500.0))), (960.0, 600.0));
+        let size = |stored, monitor| initial_size(stored, monitor, 562.0);
+        assert_eq!(size(None, None), (1440.0, 900.0));
+        assert_eq!(size(Some((1000, 700)), None), (1000.0, 700.0));
+        assert_eq!(size(None, Some((1280.0, 800.0))), (1280.0, 720.0));
+        assert_eq!(size(None, Some((800.0, 500.0))), (960.0, 460.0));
+        // 1080p at 200 percent: the top bar and the title bar fit too.
+        let small = Some((960.0, 540.0));
+        assert_eq!(size(None, small), (960.0, 460.0));
+        assert_eq!(size(Some((1440, 900)), small), (960.0, 460.0));
+        assert_eq!(
+            size(Some((1000, 500)), Some((1280.0, 800.0))),
+            (1000.0, 562.0)
+        );
+    }
+
+    #[test]
+    fn the_minimum_height_goes_down_only_on_a_low_screen() {
+        assert_eq!(floor_height(1080.0, 562.0), 562.0);
+        assert_eq!(floor_height(642.0, 562.0), 562.0);
+        assert_eq!(floor_height(600.0, 562.0), 520.0);
+        assert_eq!(floor_height(540.0, 562.0), 460.0);
+        assert_eq!(floor_height(480.0, 562.0), 460.0);
+    }
+
+    #[test]
+    fn a_stored_size_is_cut_only_if_no_monitor_has_room() {
+        let (panel, big) = ((1920.0, 1080.0), (3840.0, 2160.0));
+        let stored = Some((2400, 1300));
+        let size = |stored, monitors: &[(f32, f32)]| size_on_any(stored, monitors, 562.0);
+        assert_eq!(size(stored, &[panel, big]), (2400.0, 1300.0));
+        assert_eq!(size(stored, &[big, panel]), (2400.0, 1300.0));
+        assert_eq!(size(stored, &[panel]), (1920.0, 1000.0));
+        assert_eq!(size(stored, &[]), (2400.0, 1300.0));
+        assert_eq!(size(None, &[big, (1280.0, 800.0)]), (1280.0, 720.0));
+        assert_eq!(size(None, &[]), (1440.0, 900.0));
+    }
+
+    #[test]
+    fn a_minimum_never_counts_on_an_unconfirmed_scale() {
+        let panel = (1920, 1080);
+        // 200 percent before the window knows it.
+        assert_eq!(window_screen(panel, 2.0, 1.0), ((960.0, 540.0), false));
+        assert_eq!(window_screen(panel, 2.0, 2.0), ((960.0, 540.0), true));
+        // 150 percent: Wayland reports 2 for the monitor.
+        assert_eq!(window_screen(panel, 2.0, 1.5), ((1280.0, 720.0), true));
+        assert_eq!(window_screen(panel, 1.5, 1.5), ((1280.0, 720.0), true));
+        assert_eq!(window_screen(panel, 1.0, 1.0), ((1920.0, 1080.0), true));
+    }
+
+    #[test]
+    fn a_monitor_has_its_own_scale() {
+        let (panel, big) = ((1920, 1080), (3840, 2160));
+        assert_eq!(monitor_size(big, 1.0, 1.0), (3840.0, 2160.0));
+        // The window's monitor: 150 percent, reported as 2.
+        assert_eq!(monitor_size(panel, 2.0, 1.5), (1280.0, 720.0));
+        assert_eq!(monitor_size(panel, 2.0, 2.0), (960.0, 540.0));
+        assert_eq!(monitor_size(panel, 1.0, 1.5), (1920.0, 1080.0));
+        // Another one, anywhere above 1.
+        assert_eq!(monitor_size(big, 2.0, 1.0), (3840.0, 2160.0));
+        // X11 reports it as it is.
+        assert_eq!(monitor_size(panel, 1.5, 1.5), (1280.0, 720.0));
+        assert_eq!(monitor_size(panel, 1.25, 1.5), (1536.0, 864.0));
     }
 }

@@ -15,8 +15,10 @@ use sharpcut_engine::messages::MessageKey;
 use sharpcut_engine::tools::TranscodeOptions;
 use sharpcut_media::export::streams::probe_streams;
 use sharpcut_media::export::{Container, CutMode, StreamType, VideoMethod};
-use sharpcut_media::transcode::AudioTarget;
-use sharpcut_testmedia::{Cont, Kind, StreamKind, ffmpeg_bin, generate};
+use sharpcut_media::transcode::{AudioTarget, VideoCodec};
+use sharpcut_testmedia::{
+    Cont, Cut, EVEN_CUT, Kind, StreamKind, cropped_clip, ffmpeg_bin, generate,
+};
 
 fn reencoded(mode: ExportMode, container: Container) -> ExportRequest {
     let mut req = request(mode, CutMode::Keyframe, container);
@@ -92,6 +94,39 @@ fn reencode_removes_the_incompatible_merge_block() {
     assert!(all_reencoded(&plan));
     assert!(
         plan.warnings
+            .iter()
+            .any(|w| matches!(w, MessageKey::ExportJoinMatched { .. })),
+        "{:?}",
+        plan.warnings
+    );
+}
+
+/// Both show the same picture; only a copy cannot join them.
+#[test]
+fn a_reencoded_join_does_not_convert_a_clip_for_its_crop() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = Cut {
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+    };
+    let codec = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25"];
+    let paths = [("plain.mp4", none), ("cropped.mp4", EVEN_CUT)]
+        .map(|(name, cut)| cropped_clip(&dir.path().join(name), (320, 240), cut, &codec));
+    let mut rig = Rig::open(dir, paths.to_vec());
+    rig.mark(0, 0, 25);
+    rig.mark(1, 0, 25);
+    let copy = request(ExportMode::Merge, CutMode::Keyframe, Container::Mp4);
+    assert!(has(&rig.plan(&copy), BlockerKind::MergeIncompatible));
+
+    let mut join = reencoded(ExportMode::Merge, Container::Mp4);
+    join.request_id = 2;
+    let plan = rig.plan(&join);
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    assert!(
+        !plan
+            .warnings
             .iter()
             .any(|w| matches!(w, MessageKey::ExportJoinMatched { .. })),
         "{:?}",
@@ -363,4 +398,49 @@ fn a_preset_size_follows_each_separate_files_shape() {
         let want = sharpcut_engine::tools::options::preset_size(240, (w, h));
         assert_eq!(size(&output.path), want, "{:?}", plan.outputs[n].file_name);
     }
+}
+
+#[test]
+fn a_lost_second_view_or_transparency_is_said_where_all_is_reencoded() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = |name: &str, format: &str| {
+        let args = format!("-c:v ffv1 -g 1 -pix_fmt {format}");
+        sharpcut_testmedia::alpha_clip(&dir.path().join(name), 0.5, &args)
+    };
+    let paths = vec![
+        clip("plain.mkv", "yuv420p"),
+        clip("clear.mkv", "yuva420p"),
+        sharpcut_testmedia::spatial_clip(dir.path()),
+    ];
+    let mut rig = Rig::open(dir, paths);
+    for i in 0..3 {
+        rig.mark(i, 0, 10);
+    }
+    let mut id = 0;
+    let mut lost = |mode, codec: Option<VideoCodec>| {
+        id += 1;
+        let mut req = request(mode, CutMode::Keyframe, Container::Mkv);
+        req.request_id = id;
+        req.reencode = codec.map(|codec| TranscodeOptions {
+            container: Container::Mkv,
+            codec,
+            ..Default::default()
+        });
+        let plan = rig.plan(&req);
+        (plan.warnings.into_iter())
+            .filter_map(|w| match w {
+                MessageKey::ToolSecondViewLost { name } => Some(name),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    use ExportMode::{Merge, Separate};
+    let both = ["clear.mkv", "spatial.mov"];
+    assert_eq!(lost(Separate, Some(VideoCodec::Mpeg4)), both);
+    // Each file by itself keeps its pixel format, but a join takes the first one's.
+    assert_eq!(lost(Separate, Some(VideoCodec::Ffv1)), ["spatial.mov"]);
+    let mut joined = lost(Merge, Some(VideoCodec::Ffv1));
+    joined.sort();
+    assert_eq!(joined, both);
+    assert!(lost(Separate, None).is_empty());
 }

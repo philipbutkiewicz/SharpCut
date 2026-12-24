@@ -9,7 +9,7 @@ use sharpcut_engine::folder::{FolderListing, MediaFilter, list_videos, media_fil
 use sharpcut_engine::import::ImportNotice;
 use sharpcut_engine::player::Event;
 use sharpcut_engine::project::MediaRef;
-use sharpcut_engine::session::{ProjectInfo, SessionEvent, UiCommand};
+use sharpcut_engine::session::{ProjectInfo, RecoveryAnswer, SessionEvent, UiCommand};
 use sharpcut_engine::settings::{AfterSettings, ExportSettings};
 use sharpcut_engine::store::{RecentEntry, Staleness};
 use sharpcut_media::remote;
@@ -303,6 +303,10 @@ struct Flow {
     relink_asked: Option<(ClipId, PathBuf)>,
     asking_to_quit: bool,
     quit_after_save: bool,
+    /// Discard was answered; told to the session once nothing else can stop the quit.
+    discard_on_quit: bool,
+    /// Counts the Restore answers.
+    restores: u64,
     #[cfg(test)]
     quits: usize,
 }
@@ -319,7 +323,10 @@ thread_local! {
 /// Open commands replace the project, so its stale banners go; AddMedia keeps them.
 fn clears_stale(cmd: &UiCommand) -> bool {
     match cmd {
-        UiCommand::OpenMedia(_) | UiCommand::OpenProject(_) | UiCommand::Close => true,
+        UiCommand::OpenMedia(_)
+        | UiCommand::OpenProject(_)
+        | UiCommand::Recover(RecoveryAnswer::Restore)
+        | UiCommand::Close => true,
         UiCommand::OpenFolder { files, add, .. } => !add && !files.is_empty(),
         _ => false,
     }
@@ -340,14 +347,16 @@ fn send(cmd: UiCommand) {
             | UiCommand::AddMedia(_)
             | UiCommand::OpenFolder { .. }
             | UiCommand::OpenProject(_)
+            | UiCommand::Recover(RecoveryAnswer::Restore)
     ) {
         set_waiting(true);
     }
     match &cmd {
         UiCommand::OpenFolder { add: false, .. } => opening::set_folder_opening(true),
-        UiCommand::OpenMedia(_) | UiCommand::OpenProject(_) | UiCommand::AddMedia(_) => {
-            opening::set_folder_opening(false)
-        }
+        UiCommand::OpenMedia(_)
+        | UiCommand::OpenProject(_)
+        | UiCommand::AddMedia(_)
+        | UiCommand::Recover(RecoveryAnswer::Restore) => opening::set_folder_opening(false),
         _ => {}
     }
     FLOW.with_borrow_mut(|f| {
@@ -370,6 +379,8 @@ fn forget_project(f: &mut Flow) {
 
 /// False while unsaved changes are being asked about.
 pub fn may_quit(win: &MainWindow) -> bool {
+    // A new attempt to quit: an earlier Discard was for one that did not happen.
+    FLOW.with_borrow_mut(|f| f.discard_on_quit = false);
     let Some(app) = app().filter(AppHandle::unsaved) else {
         return true;
     };
@@ -396,7 +407,10 @@ fn answer_save(answer: i32) {
                 FLOW.with_borrow_mut(|f| f.quit_after_save = true);
                 app.send(UiCommand::Save);
             }
-            2 => quit(),
+            2 => {
+                FLOW.with_borrow_mut(|f| f.discard_on_quit = true);
+                quit();
+            }
             _ => {}
         }
         return;
@@ -417,7 +431,11 @@ fn answer_save(answer: i32) {
     }
     #[cfg(test)]
     FLOW.with_borrow_mut(|f| f.sent.push(cmd.clone()));
-    app.deliver(cmd, answer == 1);
+    if answer == 2 {
+        app.deliver_discarding(cmd);
+    } else {
+        app.deliver(cmd, answer == 1);
+    }
 }
 
 /// Unsaved changes are settled; running jobs still have their say.
@@ -426,8 +444,42 @@ fn quit() {
     if win.is_none_or(|w| super::tools::jobs_may_quit(&w) && super::training::may_quit(&w)) {
         #[cfg(test)]
         FLOW.with_borrow_mut(|f| f.quits += 1);
-        slint::quit_event_loop().unwrap_or(());
+        leave();
     }
+}
+
+/// Every question about quitting has been answered.
+pub(crate) fn leave() {
+    if FLOW.with_borrow_mut(|f| std::mem::take(&mut f.discard_on_quit))
+        && let Some(app) = app()
+    {
+        app.send(UiCommand::DiscardChanges);
+    }
+    slint::quit_event_loop().unwrap_or(());
+}
+
+/// `answer` as in `AppState.recovery-answer`.
+fn answer_recovery(answer: i32) {
+    with_state(|s| s.set_recovery_question(false));
+    // The restored project is not replaced by a file that waited for this answer.
+    if answer == 1 {
+        DEFERRED.with_borrow_mut(VecDeque::clear);
+        FLOW.with_borrow_mut(|f| f.restores += 1);
+    }
+    send(UiCommand::Recover(match answer {
+        1 => RecoveryAnswer::Restore,
+        2 => RecoveryAnswer::Discard,
+        _ => RecoveryAnswer::Keep,
+    }));
+}
+
+fn local_time(unix_ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(unix_ms)
+        .map(|t| {
+            let local = t.with_timezone(&chrono::Local);
+            local.format("%Y-%m-%d %H:%M").to_string()
+        })
+        .unwrap_or_default()
 }
 
 fn answer_relink(anyway: bool) {
@@ -508,8 +560,7 @@ fn push_modal(m: Modal) {
 
 fn set_note(kind: i32) {
     if let Some(win) = FLOW.with_borrow(|f| f.win.as_ref().and_then(|w| w.upgrade())) {
-        let note = state(&win).invoke_drop_note(kind);
-        super::status::toast(&win, note, false);
+        super::status::toast(&win, move |win| state(win).invoke_drop_note(kind), false);
     }
 }
 
@@ -622,22 +673,27 @@ pub fn drop_files(files: Vec<PathBuf>) {
         return;
     }
     // Finder can hand over more while the last ones are still being looked at.
-    if opening_waits() {
+    // Files the system hands over at start arrive while the recovery question is up.
+    if opening_waits() || recovery_asked() {
         return defer(files);
     }
     if modal_blocks() {
         return;
     }
     set_waiting(true);
+    let restores = FLOW.with_borrow(|f| f.restores);
     off_ui_thread(
         move || {
             let plan = plan_drop(files.clone(), |p| p.is_dir());
             let listing = plan.folder.as_deref().map(list_videos);
             (files, plan, listing)
         },
-        |(files, plan, listing)| {
+        move |(files, plan, listing)| {
             set_waiting(false);
-            drop_checked(files, plan, listing);
+            // Restore was chosen while the disk was answering: the file stays shut.
+            if FLOW.with_borrow(|f| f.restores) == restores {
+                drop_checked(files, plan, listing);
+            }
         },
     );
 }
@@ -669,6 +725,15 @@ fn opening_waits() -> bool {
             .as_ref()
             .and_then(|w| w.upgrade())
             .is_some_and(|w| state(&w).get_opening_waiting())
+    })
+}
+
+fn recovery_asked() -> bool {
+    FLOW.with_borrow(|f| {
+        f.win
+            .as_ref()
+            .and_then(|w| w.upgrade())
+            .is_some_and(|w| state(&w).get_recovery_question())
     })
 }
 
@@ -831,7 +896,9 @@ pub(super) fn media_dialog(title: &str, video: &str, all: &str) -> rfd::AsyncFil
     let mut dialog = rfd::AsyncFileDialog::new().set_title(title);
     for filter in media_filters(cfg!(target_os = "macos")) {
         dialog = match filter {
-            MediaFilter::Video(extensions) => dialog.add_filter(video, extensions),
+            MediaFilter::Video(extensions) => {
+                dialog.add_filter(video, &super::filter_extensions(extensions))
+            }
             MediaFilter::All => dialog.add_filter(all, &["*"]),
         };
     }
@@ -888,7 +955,7 @@ fn open_project() {
         let t = dialog_texts();
         let picked = rfd::AsyncFileDialog::new()
             .set_title(&t.open_project)
-            .add_filter(&t.projects, PROJECT_EXTENSIONS)
+            .add_filter(&t.projects, &super::filter_extensions(PROJECT_EXTENSIONS))
             .pick_file()
             .await;
         if let Some(f) = picked {
@@ -1118,6 +1185,17 @@ fn wire(win: &MainWindow) {
     s.on_notices_close(close_notices);
     s.on_save_answer(answer_save);
     s.on_relink_answer(answer_relink);
+    s.on_recovery_answer(answer_recovery);
+}
+
+type WindowHook = Box<dyn FnMut(&slint::Window) -> bool>;
+
+thread_local!(static WINDOW_HOOKS: RefCell<Vec<WindowHook>> = RefCell::default());
+
+/// Slint keeps one winit event callback, the one in `bind_project`: others add theirs here.
+/// A hook runs on every window event until it returns false.
+pub fn add_window_hook(hook: impl FnMut(&slint::Window) -> bool + 'static) {
+    WINDOW_HOOKS.with_borrow_mut(|h| h.push(Box::new(hook)));
 }
 
 pub fn bind_project(win: &MainWindow, app: &AppHandle) {
@@ -1133,9 +1211,20 @@ pub fn bind_project(win: &MainWindow, app: &AppHandle) {
         }
     });
     wire(win);
-    win.window().on_winit_window_event(|_, event| {
+    win.window().on_winit_window_event(|window, event| {
+        #[cfg(target_os = "linux")]
+        if matches!(event, winit::event::WindowEvent::RedrawRequested) {
+            crate::appearance::title_bar_redrawn(window);
+        }
         winit_drop(event);
         super::timeline::winit_wheel(event);
+        // Taken out: a hook may add one.
+        let mut hooks = WINDOW_HOOKS.take();
+        hooks.retain_mut(|hook| hook(window));
+        WINDOW_HOOKS.with_borrow_mut(|added| {
+            hooks.append(added);
+            *added = hooks;
+        });
         EventResult::Propagate
     });
 }
@@ -1162,6 +1251,13 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
                 }
             });
             refresh_banners();
+        }
+        SessionEvent::Recovery(offer) => {
+            if let Some(offer) = offer {
+                s.set_recovery_name(offer.name.as_str().into());
+                s.set_recovery_time(local_time(offer.saved_unix_ms).into());
+            }
+            s.set_recovery_question(offer.is_some());
         }
         SessionEvent::RelinkConfirm {
             clip,
@@ -1879,7 +1975,13 @@ mod tests {
             assert_eq!(FLOW.with_borrow(|f| f.stale.len()), 1);
             s.invoke_save_answer(answer);
             assert!(!s.get_save_question());
-            assert_eq!(tapped.lock().unwrap().len(), usize::from(answer != 0));
+            let tapped = tapped.lock().unwrap().clone();
+            match answer {
+                0 => assert!(tapped.is_empty()),
+                // The engine is told, so that the recovery copy goes with the project.
+                2 => assert!(matches!(tapped.as_slice(), [UiCommand::DiscardThen { .. }])),
+                _ => assert!(matches!(tapped.as_slice(), [UiCommand::OpenMedia(_)])),
+            }
             assert_eq!(
                 FLOW.with_borrow(|f| f.stale.len()),
                 usize::from(answer == 0)
@@ -1976,11 +2078,118 @@ mod tests {
         s.invoke_save_answer(1);
         assert!(matches!(
             tapped.lock().unwrap().as_slice(),
-            [UiCommand::Save]
+            [UiCommand::DiscardChanges, UiCommand::Save]
         ));
         assert_eq!(FLOW.with_borrow(|f| f.quits), 1, "not before it is saved");
         on_event(&win, &SessionEvent::Unsaved(false));
         assert_eq!(FLOW.with_borrow(|f| f.quits), 2);
+        app.shutdown();
+    }
+
+    fn offer(name: &str) -> SessionEvent {
+        SessionEvent::Recovery(Some(sharpcut_engine::session::RecoveryOffer {
+            name: name.into(),
+            saved_unix_ms: 1_700_000_000_000,
+        }))
+    }
+
+    #[test]
+    fn a_recovery_copy_is_offered_and_each_answer_is_sent() {
+        let (win, app, tapped) = bound();
+        let s = state(&win);
+        for (answer, want) in [
+            (1, RecoveryAnswer::Restore),
+            (2, RecoveryAnswer::Discard),
+            (0, RecoveryAnswer::Keep),
+        ] {
+            tapped.lock().unwrap().clear();
+            on_event(&win, &offer("trip"));
+            assert!(s.get_recovery_question() && s.get_modal_open());
+            assert_eq!(s.get_recovery_name(), "trip");
+            // Local time, to the minute.
+            assert_eq!(s.get_recovery_time().len(), "2023-11-14 22:13".len());
+            s.invoke_recovery_answer(answer);
+            assert!(!s.get_recovery_question());
+            assert!(matches!(
+                tapped.lock().unwrap().as_slice(),
+                [UiCommand::Recover(a)] if *a == want
+            ));
+        }
+        on_event(&win, &offer("trip"));
+        on_event(&win, &SessionEvent::Recovery(None));
+        assert!(!s.get_recovery_question());
+        app.shutdown();
+    }
+
+    #[test]
+    fn restoring_over_unsaved_changes_asks_about_them_first() {
+        let (win, app, tapped) = bound();
+        let s = state(&win);
+        on_event(&win, &SessionEvent::Unsaved(true));
+        on_event(&win, &offer("trip"));
+        s.invoke_recovery_answer(1);
+        assert!(s.get_save_question() && tapped.lock().unwrap().is_empty());
+        s.invoke_save_answer(1);
+        assert!(matches!(
+            tapped.lock().unwrap().as_slice(),
+            [UiCommand::Recover(RecoveryAnswer::Restore)]
+        ));
+        app.shutdown();
+    }
+
+    #[test]
+    fn a_discard_waits_for_the_question_about_running_jobs() {
+        let (win, app, tapped) = bound();
+        let s = state(&win);
+        let jobs = win.global::<crate::JobsState>();
+        crate::bind::tools::bind_all_tools(&win, &app);
+        jobs.set_active(1);
+        on_event(&win, &SessionEvent::Unsaved(true));
+        let discards = || {
+            let tapped = tapped.lock().unwrap();
+            tapped
+                .iter()
+                .filter(|c| matches!(c, UiCommand::DiscardChanges))
+                .count()
+        };
+        assert!(!crate::bind::tools::may_quit(&win));
+        s.invoke_save_answer(2);
+        assert!(jobs.get_quit_confirm());
+        jobs.invoke_quit_dismissed();
+        assert_eq!(discards(), 0, "the app stays");
+
+        assert!(!crate::bind::tools::may_quit(&win));
+        s.invoke_save_answer(2);
+        jobs.invoke_quit_confirmed();
+        assert_eq!(discards(), 1);
+        app.shutdown();
+    }
+
+    #[test]
+    fn a_file_from_outside_waits_for_the_recovery_question() {
+        let (win, app, tapped) = bound();
+        let s = state(&win);
+        let later = || i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(250));
+        // With a project open the file would be asked about instead.
+        FLOW.with_borrow_mut(|f| f.has_project = false);
+        for (answer, opens) in [(0, true), (2, true), (1, false)] {
+            tapped.lock().unwrap().clear();
+            on_event(&win, &offer("trip"));
+            drop_files(files(1));
+            later();
+            assert!(tapped.lock().unwrap().is_empty(), "{answer}");
+            s.invoke_recovery_answer(answer);
+            later();
+            let opened = tapped
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| matches!(c, UiCommand::OpenMedia(_)));
+            assert_eq!(opened, opens, "{answer}");
+            // What a restore leaves pending must not reach the next round.
+            opening::set_waiting(&win, false);
+            later();
+        }
         app.shutdown();
     }
 

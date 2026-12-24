@@ -18,6 +18,7 @@ use super::{HdrMode, RateControl, Scaler, TranscodeError, VideoTarget, detect_en
 use crate::CodecParameters;
 use crate::error::MediaError;
 use crate::export::{CancelCheck, Container};
+use crate::probe::has_alpha;
 use crate::time::Rational;
 
 const HDR_SIDE_DATA: [(ffi::AVFrameSideDataType, ffi::AVPacketSideDataType); 2] = [
@@ -55,7 +56,7 @@ pub(super) fn is_hdr_transfer(t: Transfer) -> bool {
 }
 
 pub(super) fn is_hardware(encoder: &str) -> bool {
-    ["_videotoolbox", "_mf", "_amf", "_nvenc", "_qsv"]
+    ["_videotoolbox", "_mf", "_amf", "_nvenc", "_qsv", "_vaapi"]
         .iter()
         .any(|s| encoder.ends_with(s))
 }
@@ -95,6 +96,10 @@ struct Graph {
 struct Encoder {
     ctx: ff::codec::encoder::video::Video,
     tb: Rational,
+    #[cfg(target_os = "linux")]
+    upload: Option<super::vaapi::Upload>,
+    #[cfg(target_os = "linux")]
+    coded_size: Option<(i32, i32)>,
     _stats_in: Option<CString>,
 }
 
@@ -130,6 +135,15 @@ pub(super) struct VideoChain<'a> {
     sent: u64,
     received: u64,
     end: i64,
+}
+
+/// More than these and the encoder does not open.
+fn most_threads(encoder: &str) -> usize {
+    match encoder {
+        // Pictures encoded at once; its pool still has every thread.
+        "libx265" => 16,
+        _ => 64,
+    }
 }
 
 impl<'a> VideoChain<'a> {
@@ -312,7 +326,18 @@ impl<'a> VideoChain<'a> {
             }
         }
         if self.encoder.is_none() {
-            self.encoder = Some(self.open(&frame, tb)?);
+            #[cfg(target_os = "linux")]
+            let headers = self.vaapi_headers(&frame, tb)?;
+            #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+            let mut encoder = self.open(&frame, tb)?;
+            #[cfg(target_os = "linux")]
+            if let Some(headers) = headers {
+                if !headers.apply(&mut encoder.ctx) {
+                    return Err(encoder_error(&self.target.encoder));
+                }
+                encoder.coded_size = headers.size;
+            }
+            self.encoder = Some(encoder);
         }
         let own = self.time_base();
         let rescale = |v| crate::time::Timestamp::new(v, tb).rescale(own).pts;
@@ -334,6 +359,10 @@ impl<'a> VideoChain<'a> {
         frame.set_pts(Some(pts));
         let name = &self.target.encoder;
         let encoder = self.encoder.as_mut().expect("opened above");
+        #[cfg(target_os = "linux")]
+        if let Some(upload) = &encoder.upload {
+            frame = upload.copy(&frame).map_err(|_| encoder_error(name))?;
+        }
         encoder
             .ctx
             .send_frame(&frame)
@@ -406,12 +435,15 @@ impl<'a> VideoChain<'a> {
         let f = unsafe { &*frame.as_ptr() };
         let interlaced = f.flags & ffi::AV_FRAME_FLAG_INTERLACED != 0;
         let top_first = f.flags & ffi::AV_FRAME_FLAG_TOP_FIELD_FIRST != 0;
+        let matrix = self.source.matrix.or_else(|| frame_matrix(frame));
+        let (turns, swaps) = matrix.map_or((Vec::new(), false), |m| autorotate(&m));
         // A DVD raster kept as it is stays interlaced; turned fields would not.
         let keeps_fields = self.container == Container::MpegPs
             && self.target.size == Some((shape.width as u32, shape.height as u32))
+            && !swaps
             && !self.target.filters.quarter_turn();
         let auto = self.target.auto_deinterlace && !keeps_fields;
-        let plan = Plan::new(
+        let mut plan = Plan::new(
             self.target,
             interlaced,
             top_first,
@@ -428,9 +460,11 @@ impl<'a> VideoChain<'a> {
 
         let mut chain: Vec<String> = Vec::new();
         plan.prepare(&mut chain);
-        let matrix = self.source.matrix.or_else(|| frame_matrix(frame));
-        let (turns, swaps) = matrix.map_or((Vec::new(), false), |m| autorotate(&m));
+        let flipped = turns.iter().any(|t| t == "vflip");
         chain.extend(turns);
+        if flipped {
+            plan.flipped(&mut chain);
+        }
         let (mut w, mut h) = (shape.width as u32, shape.height as u32);
         let mut sar = shape.sar;
         if swaps {
@@ -492,7 +526,11 @@ impl<'a> VideoChain<'a> {
             Scaler::Bicubic => "bicubic",
             Scaler::Lanczos => "lanczos",
         };
-        let (sw, sh) = fit((w, h), sar, (out.width, out.height), out.sar);
+        let (sw, sh) = if self.target.stretch {
+            (out.width, out.height)
+        } else {
+            fit((w, h), sar, (out.width, out.height), out.sar)
+        };
         // A later input in another matrix or range is converted to the first's.
         let mut recolor = String::new();
         if !tone_map && convert.is_none() {
@@ -643,24 +681,19 @@ impl<'a> VideoChain<'a> {
                 ffi::av_pix_fmt_desc_get(std::mem::transmute::<i32, ffi::AVPixelFormat>(f.format));
             d.as_ref().map_or(8, |d| d.comp[0].depth)
         };
-        let profile = match self.target.rate {
-            RateControl::Profile(p) => p,
-            _ => 0,
-        };
         let hdr = self.hdr_out.is_some() || is_hdr_transfer(f.color_trc);
         let keeps_hdr = self.target.hdr == HdrMode::Keep && hdr;
         let fixed = match name {
-            "prores_ks" if profile >= 4 => Some(Pixel::YUV444P10LE),
-            "prores_ks" => Some(Pixel::YUV422P10LE),
-            "dnxhd" if profile == 5 => Some(Pixel::YUV444P10LE),
-            "dnxhd" if profile == 4 => Some(Pixel::YUV422P10LE),
-            "dnxhd" if keeps_hdr => return Err(encoder_error(name)),
-            "dnxhd" => Some(Pixel::YUV422P),
+            "dnxhd" if keeps_hdr && !matches!(self.target.rate, RateControl::Profile(4 | 5)) => {
+                return Err(encoder_error(name));
+            }
             "mjpeg" => Some(Pixel::YUVJ420P),
             "gif" if keeps_hdr => return Err(encoder_error(name)),
             "gif" => Some(Pixel::PAL8),
-            "ffv1" => source_format(f, name),
-            _ => None,
+            // SAFETY: a decoded frame's format is a pixel format.
+            _ => own_format(name, &self.target.rate, unsafe {
+                Pixel::from(std::mem::transmute::<i32, ffi::AVPixelFormat>(f.format))
+            }),
         };
         if let Some(format) = fixed {
             return Ok(format);
@@ -698,6 +731,18 @@ impl<'a> VideoChain<'a> {
         video.set_width(frame.width());
         video.set_height(frame.height());
         video.set_format(frame.format());
+        #[cfg(target_os = "linux")]
+        let upload = if super::vaapi::is_vaapi(name) {
+            let ten_bit = frame.format() == Pixel::P010LE;
+            let node = super::vaapi::node_for(name, ten_bit).ok_or_else(fail)?;
+            let (format, width, height) = (frame.format(), frame.width(), frame.height());
+            let upload =
+                super::vaapi::Upload::new(&node, format, width, height).map_err(|_| fail())?;
+            upload.attach(&mut video);
+            Some(upload)
+        } else {
+            None
+        };
         video.set_time_base((tb.num, tb.den));
         let rate = self.rate;
         let rate = if rate.num > 0 && rate.den > 0 {
@@ -771,7 +816,7 @@ impl<'a> VideoChain<'a> {
                 };
             }
             if software {
-                c.thread_count = self.threads as i32;
+                c.thread_count = self.threads.min(most_threads(name)) as i32;
             } else {
                 // The generic default of 12 frames wastes most of the bitrate.
                 c.gop_size = (i64::from(rate.num) * 5 / i64::from(rate.den)).max(1) as i32;
@@ -812,12 +857,43 @@ impl<'a> VideoChain<'a> {
         let encoder = Encoder {
             ctx: ff::codec::encoder::video::Video(video.0),
             tb,
+            #[cfg(target_os = "linux")]
+            upload,
+            #[cfg(target_os = "linux")]
+            coded_size: None,
             _stats_in: stats_in,
         };
         if opened < 0 || unused != 0 {
             return Err(fail());
         }
         Ok(encoder)
+    }
+
+    /// The headers are needed before the first packet is out, so another
+    /// encoder makes them from the same picture. It is closed again before the
+    /// real one opens: a driver may allow only one. FFmpeg's own headers can
+    /// be wrong without anyone noticing, so none from the driver is a failure.
+    #[cfg(target_os = "linux")]
+    fn vaapi_headers(
+        &self,
+        frame: &ff::frame::Video,
+        tb: Rational,
+    ) -> Result<Option<super::vaapi::Headers>, TranscodeError> {
+        let name = &self.target.encoder;
+        if !super::vaapi::is_vaapi(name) || !super::global_header(self.container) {
+            return Ok(None);
+        }
+        let fail = |_| encoder_error(name);
+        let mut trial = self.open(frame, tb)?;
+        let upload = trial.upload.as_ref().expect("a VAAPI encoder");
+        let picture = upload.copy(frame).map_err(fail)?;
+        trial.ctx.send_frame(&picture).map_err(fail)?;
+        trial.ctx.send_eof().map_err(fail)?;
+        let mut packet = ff::Packet::empty();
+        trial.ctx.receive_packet(&mut packet).map_err(fail)?;
+        super::vaapi::Headers::read(&trial.ctx, &packet)
+            .map(Some)
+            .ok_or_else(|| encoder_error(name))
     }
 
     /// The frame's own HDR metadata, else the stream's; none for SDR output.
@@ -846,6 +922,24 @@ impl<'a> VideoChain<'a> {
                 return Err(MediaError::Mux);
             }
             let p = &mut *params.as_mut_ptr();
+            #[cfg(target_os = "linux")]
+            if let Some((w, h)) = encoder.coded_size
+                && (w, h) != (p.width, p.height)
+            {
+                // Top, bottom, left, right.
+                let crop = [0, h - p.height, 0, w - p.width].map(i32::to_le_bytes);
+                let to = ffi::av_packet_side_data_new(
+                    &mut p.coded_side_data,
+                    &mut p.nb_coded_side_data,
+                    ffi::AVPacketSideDataType::AV_PKT_DATA_FRAME_CROPPING,
+                    16,
+                    0,
+                );
+                if !to.is_null() {
+                    std::ptr::copy_nonoverlapping(crop.as_ptr().cast(), (*to).data, 16);
+                    (p.width, p.height) = (w, h);
+                }
+            }
             for i in 0..c.nb_decoded_side_data.max(0) as usize {
                 let from = &**c.decoded_side_data.add(i);
                 let Some(&(_, kind)) = HDR_SIDE_DATA.iter().find(|(k, _)| *k == from.type_) else {
@@ -867,10 +961,48 @@ impl<'a> VideoChain<'a> {
     }
 }
 
+/// The format of the editing codecs, which `rate` or the source sets.
+fn own_format(encoder: &str, rate: &RateControl, source: Pixel) -> Option<Pixel> {
+    let profile = match *rate {
+        RateControl::Profile(p) => p,
+        _ => 0,
+    };
+    match encoder {
+        "prores_ks" if profile >= 4 => Some(Pixel::YUV444P10LE),
+        "prores_ks" => Some(Pixel::YUV422P10LE),
+        "dnxhd" if profile == 5 => Some(Pixel::YUV444P10LE),
+        "dnxhd" if profile == 4 => Some(Pixel::YUV422P10LE),
+        "dnxhd" => Some(Pixel::YUV422P),
+        "ffv1" => source_format(source, encoder),
+        _ => None,
+    }
+}
+
+/// The name of the pixel format ProRes, DNxHR or FFV1 makes of `source`. None: another encoder,
+/// or 4:2:0 for want of a better one.
+pub fn editing_format(encoder: &str, rate: &RateControl, source: &str) -> Option<&'static str> {
+    crate::probe::init();
+    let format = own_format(encoder, rate, source.parse().ok()?)?;
+    format.descriptor().map(|d| d.name())
+}
+
+/// Whether a re-encode to `target` keeps the alpha of pictures decoded as `format`.
+pub fn keeps_alpha(target: &VideoTarget, format: &str) -> bool {
+    let f = &target.filters;
+    // These have no pixel formats with alpha.
+    let drops = f.detelecine.is_some()
+        || f.denoise.is_some()
+        || f.deinterlace.is_some_and(|d| d.combed_only);
+    let kept = || {
+        editing_format(&target.encoder, &target.rate, format)?
+            .parse()
+            .ok()
+    };
+    !drops && (target.encoder == "gif" || kept().is_some_and(has_alpha))
+}
+
 /// The source's own format, if the encoder takes it: lossless stays lossless.
-fn source_format(f: &ffi::AVFrame, encoder: &str) -> Option<Pixel> {
-    // SAFETY: a decoded frame's format is a pixel format.
-    let own = Pixel::from(unsafe { std::mem::transmute::<i32, ffi::AVPixelFormat>(f.format) });
+fn source_format(own: Pixel, encoder: &str) -> Option<Pixel> {
     let own = match own {
         Pixel::YUVJ420P => Pixel::YUV420P,
         Pixel::YUVJ422P => Pixel::YUV422P,

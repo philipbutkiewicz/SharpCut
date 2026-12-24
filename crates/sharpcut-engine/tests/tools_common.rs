@@ -366,10 +366,18 @@ fn inspect_reads_headers_only() {
             .unwrap()
             .set_len(1 << 30)
             .unwrap();
+        // Reading it all takes longer than this, whatever the speed of the computer.
         let started = Instant::now();
+        io::copy(&mut fs::File::open(&path).unwrap(), &mut io::sink()).unwrap();
+        let whole = started.elapsed();
+        let runs = (0..3).map(|_| {
+            let started = Instant::now();
+            inspect(3, &path, None).unwrap();
+            started.elapsed()
+        });
+        let took = runs.min().unwrap();
+        assert!(took < whole / 2, "{cont:?}: {took:?} of {whole:?}");
         let info = inspect(3, &path, None).unwrap();
-        let took = started.elapsed();
-        assert!(took < Duration::from_secs(1), "{cont:?}: {took:?}");
         assert_eq!((info.id, info.size), (3, 1 << 30));
         assert!(info.media.video.is_some());
         assert!(info.params.video.is_some());

@@ -292,8 +292,15 @@ fn nothing_is_listening_means_offline() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
+    // Windows answers a refused connection only after about two seconds of its own retries, so the
+    // connect limit must be longer than that or the refusal is reported as a timeout.
+    let limits = Limits {
+        stall: Duration::from_secs(15),
+        ..quick(2)
+    };
+    let started = std::time::Instant::now();
     let r = download_with(
-        &quick(2),
+        &limits,
         &format!("http://127.0.0.1:{port}/f"),
         &dir.path().join("f"),
         &"0".repeat(64),
@@ -301,6 +308,10 @@ fn nothing_is_listening_means_offline() {
         &mut |_| {},
     );
     assert!(matches!(r, Err(SetupError::Offline)), "{r:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "refusal took too long"
+    );
 }
 
 #[test]

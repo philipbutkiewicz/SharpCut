@@ -10,13 +10,13 @@ use sharpcut_engine::tools::{ToolCommand, ToolEvent};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::app::AppHandle;
-use crate::bind::export_progress::reveal_command;
+use crate::bind::export_progress::reveal;
 use crate::bind::tools::options::size_text;
 use crate::bind::{state, status};
 use crate::message_text::message_text;
 use crate::{
     BatchState, ChaptersState, JobRow, JobsState, MainWindow, MergeState, ModelsState,
-    ObjectsState, PrecacheState, RemuxState, TranscodeState, WorkingFolderState,
+    ObjectsState, PrecacheState, RemuxState, TranscodeState, TransformState, WorkingFolderState,
 };
 
 #[derive(Default)]
@@ -68,10 +68,8 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
     });
 
     s.on_reveal(|id| {
-        if let Some(path) = VIEW.with_borrow(|v| v.outputs.get(&id).cloned())
-            && let Ok(mut child) = reveal_command(&path).spawn()
-        {
-            std::thread::spawn(move || child.wait());
+        if let Some(path) = VIEW.with_borrow(|v| v.outputs.get(&id).cloned()) {
+            reveal(&path);
         }
     });
 
@@ -88,7 +86,7 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
             .upgrade()
             .is_none_or(|w| crate::bind::training::may_quit(&w))
         {
-            slint::quit_event_loop().unwrap_or(());
+            crate::bind::project::leave();
         }
     });
 
@@ -107,6 +105,7 @@ fn close_question(win: &MainWindow) {
         || win.global::<RemuxState>().get_shown()
         || win.global::<MergeState>().get_shown()
         || win.global::<TranscodeState>().get_shown()
+        || win.global::<TransformState>().get_shown()
         || win.global::<crate::DetectState>().get_shown()
         || win.global::<ObjectsState>().get_shown()
         || win.global::<ModelsState>().get_shown()
@@ -182,7 +181,11 @@ pub fn on_event(win: &MainWindow, event: &ToolEvent) {
     // A run that was only cancelled is no news to the one who cancelled it.
     if ended().any(|j| j.state != JobState::Cancelled) {
         let failed = failed_in(ended());
-        status::toast(win, s.invoke_finished_text(failed), failed > 0);
+        status::toast(
+            win,
+            move |win| win.global::<JobsState>().invoke_finished_text(failed),
+            failed > 0,
+        );
     }
 }
 

@@ -63,7 +63,7 @@ fn quality_70_is_crf_23_for_x264_and_28_for_x265() {
 
 #[test]
 fn native_quality_follows_each_scale() {
-    for e in ["h264_nvenc", "hevc_amf", "av1_qsv"] {
+    for e in ["h264_nvenc", "h264_amf", "av1_qsv"] {
         assert_eq!(native_quality(e, 70), 23, "{e}");
     }
     assert_eq!(native_quality("libsvtav1", 70), 35);

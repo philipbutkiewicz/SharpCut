@@ -29,7 +29,8 @@ SharpCut now runs on Linux, and has three new tools for changing the picture: Ro
 - Windows: video keeps playing while a menu is open or the window is moved
 - PCM sound in MKV and AVI files is no longer silent
 - Waveforms and sound of MP3, Opus and AC-3 are in the right place
-- H.264 recordings with open GOPs no longer show damaged pictures after a jump (macOS and Linux)
+- H.264 recordings with open GOPs no longer show damaged pictures after a jump. On Windows a picture can still repeat once
+- Temporary files a two-pass export left behind are removed at the next start
 - Interlaced video that is marked as turned no longer comes out damaged when re-encoded
 - Full-range video has the right colours on the graphics card
 - A login prompt for an address stays when the hardware decoding setting changes
@@ -40,6 +41,7 @@ SharpCut now runs on Linux, and has three new tools for changing the picture: Ro
 - A crop stored in a MOV, MP4 or MKV file is now respected. An export preset that cut the same edges by hand now cuts into the picture
 - Edges hidden by a crop without re-encoding stay in the file and can be recovered. Re-encode to remove them
 - Interlaced video that is marked as turned needs Deinterlace to be re-encoded
+- Windows: H.264 recordings with intra refresh can still show damaged pictures after a jump. Turning off hardware decoding in the settings avoids it
 - On x64 computers, SharpCut needs a processor with AVX2
 - NVIDIA encoding on Linux and the ARM packages have not been tested on real hardware
 

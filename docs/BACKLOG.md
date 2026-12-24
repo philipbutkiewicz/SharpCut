@@ -13,7 +13,7 @@ Open items and unverified behaviour.
 
 - Output latency: only what cpal reports is compensated, not a Bluetooth device's own delay.
 - Back steps: the cache holds about 15 frames at 4K and about 3 at 8K (512 MB bound), so a cold decode still comes about every 64 back steps at 1080p and every 15 at 4K. The depth is sized from the clip header, not the decoded picture size.
-- Windows: H.264 with open groups (broadcast recordings) may show damaged pictures in hardware after a seek, as macOS and Linux did (`OpenGroups` in `hw.rs`). To measure.
+- Windows: after a seek into an open group the hardware decoder sometimes repeats the keyframe in place of the picture after it, and H.264 with intra refresh is damaged (measured on a Radeon 780M; D3D11VA reports neither). Other GPUs and scrubbing in field-coded MPEG-TS with open groups not measured.
 - macOS: scrubbing decodes past the keyframe; stopping there, as on Linux, took a third of the time in a test (`delays_pictures`).
 - Scrubbing shows only keyframes that decode within about 16 ms: a new seek drops the one before. 4K H.264 at 720 Mbit/s took about 35 ms on a Radeon 780M.
 - Back steps on Windows hardware (pooled surfaces) keep 16 cached frames and miss every 16 steps; raising it needs a larger EXTRA_HW_FRAMES.
@@ -82,6 +82,7 @@ Parked:
 Later:
 
 - Single-stream re-encode, hardware boundary encoders.
+- Windows: a program started during the first pass of a two-pass export keeps the encoder's files open, and they stay in `%TEMP%\sharpcut-pass-*` until the next start.
 
 ## Tools
 

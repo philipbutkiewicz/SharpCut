@@ -153,17 +153,21 @@ fn download_matches_software_pts_and_pixels() {
     assert_same(&soft, &hard, 6.0);
 }
 
+fn mean_diff(a: &DecodedVideo, b: &DecodedVideo) -> f64 {
+    let (x, y) = (rgba(&a.picture), rgba(&b.picture));
+    assert_eq!(x.len(), y.len());
+    let sum: u64 = x.iter().zip(y).map(|(p, q)| p.abs_diff(*q) as u64).sum();
+    sum as f64 / x.len() as f64
+}
+
 /// Same times and sizes, and pixels at most `limit` apart on average in every frame.
 fn assert_same(soft: &[DecodedVideo], hard: &[DecodedVideo], limit: f64) {
     assert_eq!(soft.len(), hard.len());
     let mut worst = 0.0f64;
     for (a, b) in soft.iter().zip(hard) {
         assert_eq!(a.pts, b.pts);
-        let (x, y) = (rgba(&a.picture), rgba(&b.picture));
         assert_eq!(size(&a.picture), size(&b.picture));
-        assert_eq!(x.len(), y.len());
-        let sum: u64 = x.iter().zip(y).map(|(p, q)| p.abs_diff(*q) as u64).sum();
-        worst = worst.max(sum as f64 / x.len() as f64);
+        worst = worst.max(mean_diff(a, b));
     }
     eprintln!("worst mean abs diff {worst}");
     assert!(worst < limit, "mean abs diff {worst}");
@@ -441,7 +445,6 @@ fn seeks_do_not_cost_the_hardware_decoder() {
 }
 
 /// Keyframes that are no IDR pictures: open groups, and intra refresh, which has no whole one.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn h264_without_idr_pictures_plays_undamaged_after_a_seek() {
     if skip("h264_without_idr_pictures_plays_undamaged_after_a_seek") {
@@ -461,6 +464,10 @@ fn h264_without_idr_pictures_plays_undamaged_after_a_seek() {
         ("refresh.ts", refresh),
         ("refresh.mp4", refresh),
     ] {
+        // Damaged there, and D3D11VA does not say so.
+        if cfg!(windows) && name.starts_with("refresh") {
+            continue;
+        }
         let args = [
             "-c:v",
             "libx264",
@@ -491,9 +498,13 @@ fn h264_without_idr_pictures_plays_undamaged_after_a_seek() {
                 }
                 let pictures = pictures.unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert!(!pictures.is_empty(), "{what}");
-                for p in &pictures {
+                for (k, p) in pictures.iter().enumerate() {
                     let i = soft.iter().position(|s| s.pts == p.pts).unwrap();
                     let limit = if refresh { 6.0 } else { 1.5 };
+                    // Some GPUs repeat the keyframe in place of the picture after it.
+                    if cfg!(windows) && !scrub && k == 1 && mean_diff(&soft[i - 1], p) < limit {
+                        continue;
+                    }
                     eprint!("{what}: ");
                     assert_same(&soft[i..=i], std::slice::from_ref(p), limit);
                 }
@@ -514,9 +525,6 @@ fn a_file_that_starts_between_keyframes_stays_in_hardware() {
         ("closed.ts", "keyint=50:min-keyint=50:scenecut=0"),
         ("open.ts", "keyint=50:min-keyint=50:scenecut=0:open-gop=1"),
     ] {
-        if name == "open.ts" && cfg!(windows) {
-            continue;
-        }
         let args = [
             "-c:v",
             "libx264",

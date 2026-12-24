@@ -570,8 +570,8 @@ fn seeks_in_streams_with_awkward_keyframes_land() {
         ("closed.ts", closed, true),
         ("closed.mts", closed, true),
         ("cut.ts", closed, true),
-        ("open.ts", open_gop, cfg!(not(windows))),
-        ("open.mp4", open_gop, cfg!(not(windows))),
+        ("open.ts", open_gop, true),
+        ("open.mp4", open_gop, true),
         ("refresh.ts", refresh, false),
         ("refresh.mp4", refresh, false),
     ] {

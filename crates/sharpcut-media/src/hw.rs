@@ -22,6 +22,8 @@ pub enum OpenGroups {
     Unknown,
     /// Without the leading pictures the references of later ones shift.
     KeepLeading,
+    /// The same, but an intra refresh comes out worse from a new decoder and keeps the old one.
+    KeepLeadingOfWhole,
     /// Decoding the leading pictures fails for good.
     DropLeading,
 }
@@ -391,6 +393,9 @@ mod platform {
         }
         fn frame_format(&self) -> ff::format::Pixel {
             ff::format::Pixel::D3D11
+        }
+        fn open_groups(&self) -> OpenGroups {
+            OpenGroups::KeepLeadingOfWhole
         }
     }
 }

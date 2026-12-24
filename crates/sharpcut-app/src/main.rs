@@ -384,6 +384,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Timed runs are automated: no recovery copies.
     if args.quit_after.is_none() {
         app.send(UiCommand::CheckRecovery);
+        std::thread::spawn(sharpcut_engine::leftovers::remove);
     }
     if let Some(path) = args.media {
         // Like a dropped file, so projects and folders open too.

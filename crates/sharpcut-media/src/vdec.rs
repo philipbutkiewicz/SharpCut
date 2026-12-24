@@ -493,10 +493,11 @@ impl VideoDecoder {
         let mut inner = packet.into_ffmpeg();
         inner.set_pts(pts);
         inner.set_dts(dts);
-        let open_group = first
+        let open_groups = hw::backend().open_groups();
+        let mut open_group = first
             && self.hw_active
             && self.params.id() == ff::codec::Id::H264
-            && hw::backend().open_groups() != OpenGroups::Unknown
+            && open_groups != OpenGroups::Unknown
             && !is_idr(&self.params, &inner);
         // Then the keyframe is all that is decoded, and any decoder will do.
         let mut stop = first
@@ -504,8 +505,12 @@ impl VideoDecoder {
             && self.low_latency
             && (hw::backend().delays_pictures() || open_group);
         let mut field = false;
-        if stop {
-            (stop, field) = whole_and_field(&self.params, &inner);
+        let whole_only = open_group && open_groups == OpenGroups::KeepLeadingOfWhole;
+        if stop || whole_only {
+            let (whole, one_field) = whole_and_field(&self.params, &inner);
+            field = one_field;
+            stop &= whole;
+            open_group &= whole || !whole_only;
         }
         if open_group && !stop {
             self.enter_open_group(pts)?;

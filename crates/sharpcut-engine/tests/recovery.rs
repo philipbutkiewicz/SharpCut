@@ -226,7 +226,9 @@ fn a_copy_is_written_while_changes_are_unsaved_and_the_project_is_left_alone() {
     assert_eq!(segments_on_disk(&d), 0);
     let text = fs::read_to_string(copy).unwrap();
     let media = fs::canonicalize(&d.media).unwrap();
-    assert!(text.contains(media.to_str().unwrap()), "{text}");
+    // A Windows path is escaped twice: the project is text inside the copy.
+    let media = media.to_str().unwrap().replace('\\', r"\\\\");
+    assert!(text.contains(&media), "{text}");
 }
 
 #[test]

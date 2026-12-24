@@ -79,6 +79,9 @@ enum Plan {
     Joined(Box<Joined>),
 }
 
+/// Then the process and a number.
+pub const STATS_PREFIX: &str = "sharpcut-pass-";
+
 /// Removed with whatever the encoder left in it, however the job ends.
 struct StatsDir(PathBuf);
 
@@ -87,7 +90,7 @@ impl StatsDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
             let dir = std::env::temp_dir().join(format!(
-                "sharpcut-pass-{}-{}",
+                "{STATS_PREFIX}{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));

@@ -18,7 +18,7 @@ pub use filters::{
     Crop, Deinterlace, DeinterlaceMethod, Denoise, DenoiseMethod, Detelecine, FieldOrder, Filters,
     Rotate, Sharpen, SharpenMethod, Strength, interlaced_coding,
 };
-pub use run::transcode;
+pub use run::{STATS_PREFIX, transcode};
 pub use video::{editing_format, keeps_alpha};
 
 use crate::error::MediaError;

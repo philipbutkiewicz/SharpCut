@@ -1,5 +1,3 @@
-//! PCM and ADPCM in Matroska and AVI state how many channels there are, not which.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,7 +11,6 @@ use sharpcut_media::transcode::{
 use sharpcut_media::{Demuxer, StreamKind};
 use sharpcut_testmedia::ffmpeg_bin;
 
-/// Two seconds of a tone at half of full scale in every channel.
 fn clip(dir: &Path, codec: &str, container: &str, channels: usize) -> PathBuf {
     let path = dir.join(format!("{codec}-{channels}.{container}"));
     let sound = vec!["0.5*sin(2*PI*440*t)"; channels].join("|");
@@ -38,7 +35,6 @@ fn clip(dir: &Path, codec: &str, container: &str, channels: usize) -> PathBuf {
     path
 }
 
-/// Frames and peak of the sound decoded to `channels`.
 fn decoded(path: &Path, channels: u16) -> (usize, f32) {
     let mut d = Demuxer::open(path, None).unwrap();
     let format = AudioFormat {
@@ -59,7 +55,6 @@ fn decoded(path: &Path, channels: u16) -> (usize, f32) {
     (all.len() / usize::from(channels), peak)
 }
 
-/// What the decoder says it cannot play when asked for `channels`.
 fn unplayable(path: &Path, channels: u16) -> Option<u16> {
     let mut d = Demuxer::open(path, None).unwrap();
     let format = AudioFormat {
@@ -139,7 +134,6 @@ fn encoded(
     Ok(decoded(&output, 2))
 }
 
-/// Every channel count with a usual layout, and codecs and containers that state none.
 fn clips(dir: &Path) -> Vec<(PathBuf, usize)> {
     [
         ("pcm_s16le", "mkv", 1),
@@ -194,7 +188,6 @@ fn it_is_measured_transcoded_and_merged() {
     }
 }
 
-/// Nine channels have no usual layout, so nothing says how to mix them.
 #[test]
 fn a_count_without_a_usual_layout_is_decoded_as_it_is_and_never_mixed_silently() {
     let dir = tempfile::tempdir().unwrap();

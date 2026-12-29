@@ -67,7 +67,6 @@ fn fixture(kind: Kind, cont: Cont) -> Src {
     load(f.path.clone(), (Some(f), None))
 }
 
-/// Counter frames encoded by the ffmpeg CLI with the given output arguments.
 fn encoded(name: &str, frames: u32, rate: &str, args: &[&str]) -> Src {
     let d = dir();
     let path = d.path().join(name);
@@ -167,7 +166,6 @@ fn muxer_with(
     Muxer::create(out, cont, &[spec], &[]).unwrap()
 }
 
-/// Stands in for `copy_part`: the video packets of `cut`, on the same timeline.
 fn copy_tail(src: &Src, cut: &VideoCut, out: &mut Muxer) {
     let tb = src.v.time_base;
     let shift = -(src.origin.rescale(tb).pts + cut.actual_start.rescale(tb).pts);
@@ -223,8 +221,7 @@ fn splice(src: &Src, start: u32, end: u32, cont: Container) -> Out {
     Out { path, cut, _dir: d }
 }
 
-/// Exactly the frames of `[start, end)`, evenly spaced. A copied tail may end in
-/// reference frames at or past `end`, which `copy_part` squeezes into the last ms.
+/// A copied tail may end in reference frames at or past `end`, squeezed into the last ms.
 fn assert_frames(path: &Path, start: u32, end: u32) {
     let f = inspect(path);
     assert_eq!(f.decode_errors, 0, "decode errors");
@@ -252,7 +249,7 @@ fn assert_frames(path: &Path, start: u32, end: u32) {
 
 type Raw = (Option<i64>, Option<i64>, bool, Vec<u8>);
 
-/// (pts, dts, key, bytes) of the video packets, in decode order.
+/// (pts, dts, key, bytes), in decode order.
 fn packets(path: &Path) -> Vec<Raw> {
     let mut input = ff::format::input(path).unwrap();
     let video = input
@@ -322,7 +319,6 @@ fn boundary_frames_matches_the_cut_plan() {
     );
 }
 
-/// Field values printed by `trace_headers` for every SPS in the file.
 fn sps_fields(path: &Path) -> Vec<std::collections::BTreeMap<String, i64>> {
     let out = Command::new(ffmpeg_bin())
         .args(["-hide_banner", "-loglevel", "verbose", "-i"])
@@ -430,7 +426,6 @@ fn a_splice_onto_an_open_gop_keyframe_is_refused() {
     let src = open_gop("open.mp4");
     let cut = plan(&src, 40, 130);
     assert!(open_gop_join(&src.v, src.origin, &cut));
-    // Ending before the next keyframe copies nothing after our frames.
     assert!(!open_gop_join(&src.v, src.origin, &plan(&src, 40, 55)));
     let d = dir();
     let mut out = muxer(&src, &d.path().join("o.mp4"), Container::Mp4);
@@ -531,7 +526,6 @@ fn splice_interlaced_keeps_field_order() {
     assert!(sps.iter().all(|s| s["frame_mbs_only_flag"] == 0));
 }
 
-/// The encoded and the copied frames are both whole, so one crop fits them.
 #[test]
 fn a_splice_of_a_cropped_source_is_cropped_alike_on_both_sides() {
     let crop = sharpcut_testmedia::Cut {
@@ -556,7 +550,6 @@ fn a_splice_of_a_cropped_source_is_cropped_alike_on_both_sides() {
     }
 }
 
-/// Cropping on the left makes a decoder choose between whole columns and aligned rows.
 #[test]
 fn a_splice_of_a_source_cropped_on_the_left_in_its_stream() {
     if !x265_or_skip() {
@@ -593,7 +586,6 @@ fn a_splice_of_a_source_cropped_on_the_left_in_its_stream() {
     }
 }
 
-/// The picture does not move at the join: `out` shows what `src` does `from` that frame on.
 fn assert_shown_alike(src: &Path, out: &Path, from: usize, size: (u32, u32)) {
     let shown = |path: &Path| {
         let mut demux = Demuxer::open(path, None).unwrap();
@@ -765,7 +757,6 @@ fn cancel_during_encode_cleans_up_encoder() {
     }
 }
 
-/// Counters as the app's player decodes them, from `from_key` if given.
 fn player_counters(path: &Path, hw: HwPreference, seek_to: Option<Timestamp>) -> Vec<Option<u32>> {
     let mut demux = Demuxer::open(path, None).unwrap();
     let tb = demux.info().video.as_ref().unwrap().time_base;
@@ -792,7 +783,6 @@ fn player_counters(path: &Path, hw: HwPreference, seek_to: Option<Timestamp>) ->
         }
     };
     if let Some(t) = seek_to {
-        // Decode a little of the start first, as a player that then seeks would.
         for _ in 0..8 {
             let p = demux.read().unwrap().unwrap();
             dec.send(p).unwrap();
@@ -831,7 +821,6 @@ fn mkv_and_mp4_output_both_play_in_libav_and_in_player_decode_path() {
                     .filter(|c| c.is_none_or(|c| c < 130))
                     .collect();
                 assert_eq!(got, want, "{cont:?} {hw:?}");
-                // A player that has seen our parameter sets seeks to a copied keyframe.
                 let t = frame_time(&src, 50);
                 let got = player_counters(&out.path, hw, Some(t));
                 let got: Vec<_> = got
@@ -875,7 +864,6 @@ fn frames_keep_their_output_times_after_a_position_offset() {
     assert_eq!(us.len(), 15);
 }
 
-/// Every plane of every frame the software decoder returns, in output order.
 fn planes(path: &Path) -> Vec<Vec<u8>> {
     let mut input = ff::format::input(path).unwrap();
     let stream = input.streams().best(ff::media::Type::Video).unwrap();
@@ -929,7 +917,6 @@ fn psnr(a: &[u8], b: &[u8], deep: bool) -> f64 {
     10.0 * (max * max / mse.max(1e-9)).log10()
 }
 
-/// Output frame index of the first copied frame.
 fn join_frame(src: &Src, out: &Out, start: u32, end: u32) -> usize {
     let encoded = boundary_frames(
         &src.v,
@@ -944,7 +931,6 @@ fn join_frame(src: &Src, out: &Out, start: u32, end: u32) -> usize {
     encoded
 }
 
-/// Every frame of `[start, end)` against the source's: copied ones bit for bit.
 fn assert_exact(src: &Src, source: &[Vec<u8>], out: &Out, start: u32, end: u32, deep: bool) {
     let what = format!("{start}..{end} {:?} {:?}", src.path, out.path);
     assert_frames(&out.path, start, end);
@@ -978,7 +964,6 @@ const X265_SHAPES: [(&str, &str); 4] = [
     ("radl", "open-gop=0:bframes=4:b-adapt=0:radl=2"),
 ];
 
-/// NAL types of the video packets.
 fn nal_types(path: &Path) -> BTreeSet<u8> {
     let out = Command::new(ffmpeg_bin())
         .args(["-hide_banner", "-loglevel", "verbose", "-i"])
@@ -1033,8 +1018,7 @@ fn hevc_matrix(pix: &str, deep: bool) {
             let src = hevc_source(&format!("{name}.{ext}"), 120, pix, shape, &[]);
             let source = planes(&src.path);
             assert_eq!(source.len(), 120);
-            // Just after a keyframe, mid GOP, and just before the next one. Starts
-            // that Matroska's milliseconds round up.
+            // Starts that Matroska's milliseconds round up are included.
             for (start, end) in [(32, 100), (47, 100), (59, 95), (41, 56)] {
                 for cont in [Container::Mp4, Container::Mkv, Container::MpegTs] {
                     let out = splice(&src, start, end, cont);
@@ -1125,7 +1109,6 @@ fn hevc_videotoolbox_sources_splice_exactly() {
     }
 }
 
-/// Field values printed by `trace_headers` for every unit titled `unit`.
 fn unit_fields(path: &Path, unit: &str) -> Vec<std::collections::BTreeMap<String, i64>> {
     let out = Command::new(ffmpeg_bin())
         .args(["-hide_banner", "-loglevel", "verbose", "-i"])
@@ -1204,7 +1187,7 @@ fn hevc_boundary_keeps_profile_level_vui_and_hdr_messages() {
     }
 }
 
-/// (tag, parameter set NAL types and ids) of the output's `hvcC`.
+/// (tag, parameter set NAL types and ids)
 fn hvcc(path: &Path) -> (String, Vec<u8>) {
     let p = params(path);
     // SAFETY: extradata holds extradata_size bytes while `p` lives.
@@ -1293,8 +1276,7 @@ fn hevc_splices_play_in_the_player_decode_path() {
     }
 }
 
-/// HDR10+ payload of frame `n`: T.35, USA, Samsung, provider oriented code 1,
-/// application 4. The zeros need emulation prevention.
+/// The zeros need emulation prevention.
 fn plus_body(n: u32) -> Vec<u8> {
     let mut b = vec![0xb5, 0x00, 0x3c, 0x00, 0x01, 0x04, 0x01, 0, 0, 1];
     b.extend([0x40 | (n >> 6) as u8, 0x40 | (n & 63) as u8]);
@@ -1329,7 +1311,6 @@ fn without_prevention(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A Dolby Vision RPU NAL: a profile 8 header, then the frame number.
 fn rpu(n: u32, use_prev: bool) -> Vec<u8> {
     let mut bits: Vec<u8> = Vec::new();
     let mut put = |v: u32, len: u32| {
@@ -1381,9 +1362,8 @@ fn sei_nal(messages: &[(u8, Vec<u8>)]) -> Vec<u8> {
     nal
 }
 
-/// Sets the Dolby Vision configuration record of `p`.
 fn dovi_config(p: &mut sharpcut_media::CodecParameters, profile: u8, el: u8, compression: u8) {
-    // version 1.0, level 6, RPU and base layer present, HLG compatible.
+    // Version 1.0, level 6, RPU and base layer present, HLG compatible.
     let record = [1u8, 0, profile, 6, 1, el, 1, 4, compression];
     // SAFETY: the side data is allocated by libav with room for the record.
     unsafe {
@@ -1412,7 +1392,6 @@ fn dovi_record(path: &Path) -> Option<Vec<u8>> {
     }
 }
 
-/// NAL units of a packet; MPEG-TS is Annex B, the others are length prefixed.
 fn split_nals(data: &[u8], annexb: bool) -> Vec<Vec<u8>> {
     let mut out: Vec<Vec<u8>> = Vec::new();
     if !annexb {
@@ -1441,12 +1420,10 @@ fn nal_kind(nal: &[u8]) -> u8 {
     (nal[0] >> 1) & 0x3f
 }
 
-/// What frame `n` of a source carries.
 #[derive(Clone, Copy)]
 struct Dynamic {
     rpu: bool,
     plus: bool,
-    /// The frame whose RPU asks for the previous one.
     use_prev: Option<u32>,
     enhancement_layer: bool,
     config: bool,
@@ -1460,7 +1437,6 @@ const BOTH: Dynamic = Dynamic {
     config: true,
 };
 
-/// `src` rewritten with per-frame metadata, in the same container.
 fn with_dynamic(src: &Src, ext: &str, d: Dynamic) -> Src {
     let dir = dir();
     let path = dir.path().join(format!("d.{ext}"));
@@ -1517,7 +1493,6 @@ fn with_dynamic(src: &Src, ext: &str, d: Dynamic) -> Src {
     made
 }
 
-/// HDR10+ payloads of a packet's SEI NALs.
 fn plus_messages(nals: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for nal in nals.iter().filter(|n| nal_kind(n) == 39) {
@@ -1545,7 +1520,6 @@ fn plus_messages(nals: &[Vec<u8>]) -> Vec<Vec<u8>> {
     out
 }
 
-/// Every output picture carries the metadata of the source frame it shows.
 fn assert_metadata(path: &Path, d: Dynamic, what: &str) {
     let annexb = path.extension().unwrap() == "ts";
     let mut all = packets(path);
@@ -1562,7 +1536,6 @@ fn assert_metadata(path: &Path, d: Dynamic, what: &str) {
         assert_eq!(rpus, want.iter().collect::<Vec<_>>(), "{what}: RPU");
         let want: Vec<Vec<u8>> = d.plus.then(|| plus_body(n)).into_iter().collect();
         assert_eq!(plus_messages(&nals), want, "{what}: HDR10+");
-        // SEI ahead of the slices, the RPU after them, end of sequence last.
         let slice = |n: &Vec<u8>| nal_kind(n) < 32;
         let first = nals.iter().position(slice).unwrap();
         let last = nals.iter().rposition(slice).unwrap();
@@ -1570,8 +1543,6 @@ fn assert_metadata(path: &Path, d: Dynamic, what: &str) {
             match nal_kind(nal) {
                 39 => assert!(i < first, "{what}: SEI after a slice"),
                 62 => assert!(i > last, "{what}: RPU before a slice"),
-                // Only the RPU follows it; the MPEG-TS parser hands it to the
-                // next access unit.
                 36 => assert!(
                     i > last && nals[i + 1..].iter().all(|n| nal_kind(n) == 62)
                         || annexb && i < first,
@@ -1580,8 +1551,7 @@ fn assert_metadata(path: &Path, d: Dynamic, what: &str) {
                 _ => {}
             }
         }
-        // libav only takes an RPU that ends the access unit. The exception: the
-        // last picture of a TS with no next one to take the end of sequence.
+        // libav only takes an RPU that ends the access unit, except for the last picture of a TS.
         let end = nal_kind(&nals[nals.len() - 1]);
         if d.rpu && !(annexb && at == frames - 1 && end == 36) {
             assert_eq!(end, 62, "{what}: RPU not last");
@@ -1616,7 +1586,6 @@ fn dynamic_matrix(d: Dynamic) {
                         assert!(dovi_record(&src.path).is_some(), "{what}");
                         assert_eq!(dovi_record(&out.path), dovi_record(&src.path), "{what}");
                     }
-                    // Copied packets are the source's, byte for byte.
                     let same = cont.ext() == ext && ext != "ts";
                     if same {
                         let join = join_frame(&src, &out, start, end);
@@ -1715,7 +1684,6 @@ fn hevc_dolby_vision_that_cannot_be_carried_is_refused() {
     }
 }
 
-/// Seen only while decoding, so the export fails rather than guess.
 #[test]
 fn hevc_dolby_vision_rpu_needing_the_previous_one_mid_gop_fails() {
     if !x265_or_skip() {
@@ -1743,7 +1711,6 @@ fn hevc_dolby_vision_rpu_needing_the_previous_one_mid_gop_fails() {
     assert_eq!(result, Err(MediaError::Unsupported));
 }
 
-/// The same output through `copy_part`, as an export writes it.
 #[test]
 fn hevc_exact_cut_with_the_real_copier_keeps_dynamic_metadata() {
     if !x265_or_skip() {
@@ -1804,6 +1771,5 @@ fn hevc_exact_cut_with_the_real_copier_keeps_dynamic_metadata() {
             boxes.push(data[at - 4..at + 28].to_vec());
         }
     }
-    // Ours in the MOV is what libav writes in the MP4.
     assert_eq!(boxes[0], boxes[1]);
 }

@@ -37,7 +37,6 @@ struct Ui {
 
 impl Drop for Ui {
     fn drop(&mut self) {
-        // Its last write must not come after the folder is gone.
         self._app.shutdown();
     }
 }
@@ -181,7 +180,6 @@ impl Ui {
     }
 
     fn export_enabled(&self) -> bool {
-        // The toolbar button comes first in the tree, the dialog's last.
         self.visible("Export")
             .last()
             .is_some_and(|e| e.accessible_enabled() == Some(true))
@@ -672,7 +670,6 @@ fn a_reencode_plan_shows_the_estimate() {
     assert_eq!(ui.visible("Estimated size: ~5.0 MB").len(), 1);
 }
 
-/// What the options panel holds, read back through Save preset.
 fn panel(ui: &Ui) -> String {
     let o = ui.win.global::<OptionsState>();
     o.set_preset_name("probe".into());

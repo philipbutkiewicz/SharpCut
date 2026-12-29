@@ -1,5 +1,4 @@
-//! Renders a showcase window to PNG with the software renderer, no display needed.
-//! SNAPSHOT_SMALL=1 drops the low 3 bits per channel for smaller committed files.
+//! SNAPSHOT_SMALL=1 drops the low 3 bits per channel.
 //! Usage: cargo run -p sharpcut-app --example snapshot -- [gallery|mock] [dark|light] [1|2] [out.png]
 mod support;
 
@@ -22,7 +21,7 @@ fn write_png(path: &PathBuf, w: u32, h: u32, rgb: &[u8]) {
     enc.write_header().unwrap().write_image_data(rgb).unwrap();
 }
 
-/// SNAPSHOT_POINTER="move x y;click x y;..." acts on the window before the picture is taken.
+/// SNAPSHOT_POINTER="move x y;click x y;..."
 fn pointer(window: &std::rc::Rc<MinimalSoftwareWindow>, scale: f32, size: (u32, u32)) {
     let Some(script) = std::env::var("SNAPSHOT_POINTER")
         .ok()
@@ -46,7 +45,7 @@ fn pointer(window: &std::rc::Rc<MinimalSoftwareWindow>, scale: f32, size: (u32, 
     }
 }
 
-/// SNAPSHOT_KEYS="Tab Tab Escape" presses keys (Tab, Backtab, Return, Escape, Space or a character) before the picture is taken.
+/// SNAPSHOT_KEYS="Tab Tab Escape": Tab, Backtab, Return, Escape, Space or a character.
 fn keys(window: &std::rc::Rc<MinimalSoftwareWindow>, scale: f32, size: (u32, u32)) {
     use slint::platform::Key;
     let Some(script) = std::env::var("SNAPSHOT_KEYS")
@@ -70,8 +69,8 @@ fn keys(window: &std::rc::Rc<MinimalSoftwareWindow>, scale: f32, size: (u32, u32
     }
 }
 
-/// `real <scenario> <dark|light> <1|2> <WxH> <lang> <out.png>`; scenarios: main, empty, long, many, or a dialog
-/// name (rename, typed, shortcuts, about, prompt, notices, recovery, settings).
+/// `real <scenario> <dark|light> <1|2> <WxH> <lang> <out.png>`; scenarios: main, empty, long, many,
+/// or a dialog name (rename, typed, shortcuts, about, prompt, notices, recovery, settings).
 fn real(args: &[String]) {
     use sharpcut_app::{MainWindow, Theme};
     let get = |i: usize, d: &str| args.get(i).cloned().unwrap_or_else(|| d.to_string());
@@ -122,7 +121,6 @@ fn real(args: &[String]) {
     println!("{}", out.display());
 }
 
-/// SNAPSHOT_SCHEME=blue_green selects the second colour scheme.
 fn scheme_from_env() -> i32 {
     (std::env::var("SNAPSHOT_SCHEME").as_deref() == Ok("blue_green")) as i32
 }

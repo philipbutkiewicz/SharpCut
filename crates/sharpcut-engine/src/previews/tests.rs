@@ -184,8 +184,8 @@ fn a_temporary_file_is_one_the_cache_can_evict() {
     });
 }
 
-/// With `noise`, AAC leaves some bands for the decoder to fill at random, and what it fills in
-/// depends on where it began: only a file without them has one right set of peaks.
+/// With `noise`, AAC fills bands at random depending on where decoding began, so no one right
+/// set of peaks exists.
 fn varying_clip(dir: &Path, seconds: u32, container: &str, noise: bool) -> PathBuf {
     let sound = format!("aevalsrc=0.9*sin(2*PI*(200+t*7)*t)*abs(sin(t/3.7)):s=44100:d={seconds}");
     clip_with_sound(dir, seconds, container, &sound, noise)
@@ -218,7 +218,6 @@ fn peaks_of(ctx: &Ctx) -> Vec<Option<(i8, i8)>> {
         .collect()
 }
 
-/// The peaks of one sequential read through the file, as the first versions made them.
 fn sequential_peaks(path: &Path, cache: &Path) -> Vec<Option<(i8, i8)>> {
     let ctx = ctx(path, cache);
     let opened = open_file(&ctx, &ctx.files[0]).unwrap();
@@ -251,8 +250,7 @@ fn block_peaks_from(
     peaks_of(&ctx)
 }
 
-/// Matroska times are whole milliseconds, so a block that restarts the decoder may place its
-/// samples up to a millisecond off and move a crest across a bin edge.
+/// Matroska's millisecond times can move a restarted block's samples across a bin edge.
 fn assert_same(a: &[Option<(i8, i8)>], b: &[Option<(i8, i8)>], exact: bool) {
     assert_eq!(a.len(), b.len());
     let off: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
@@ -280,9 +278,7 @@ fn assert_same(a: &[Option<(i8, i8)>], b: &[Option<(i8, i8)>], exact: bool) {
     }
 }
 
-/// Bins that differ by more than coding and rounding explain.
 fn far_off(a: &[Option<(i8, i8)>], b: &[Option<(i8, i8)>]) -> usize {
-    // The length of a clip differs a little between codecs.
     assert!(a.len().abs_diff(b.len()) <= 3);
     a.iter()
         .zip(b)
@@ -314,7 +310,6 @@ fn blocks_make_the_peaks_of_one_sequential_read() {
     }
 }
 
-/// One worker takes the blocks from the playhead on, then wraps: each start is another order.
 #[test]
 fn peaks_do_not_depend_on_the_order_of_the_blocks() {
     for noise in [false, true] {
@@ -352,7 +347,6 @@ fn a_loud_start_is_not_silent() {
         let path = clip_with_sound(dir.path(), 12, container, sound, false);
         let reference = sequential_peaks(&path, &dir.path().join("c1"));
         assert!(reference[0].unwrap().1 > 60, "{:?}", reference[0]);
-        // From 11 s on, the start is read last.
         for (workers, playhead) in [(1, 0), (1, 11 * S), (4, 0)] {
             let cache = dir.path().join(format!("w{workers}-{playhead}"));
             let peaks = block_peaks_from(&path, &cache, workers, playhead);
@@ -365,10 +359,9 @@ fn a_loud_start_is_not_silent() {
     }
 }
 
-/// Such files were decoded to nothing once, and their peaks saved as silence.
 #[test]
 fn silence_saved_for_sound_without_a_channel_layout_is_not_reused() {
-    // The index of the short ones does not reach their end: they are read through in one pass.
+    // The index of the short ones does not reach their end: read through in one pass.
     for (seconds, codec, by_blocks) in [
         (30, "pcm_s16le", true),
         (5, "pcm_s16le", false),
@@ -393,10 +386,10 @@ fn silence_saved_for_sound_without_a_channel_layout_is_not_reused() {
     }
 }
 
-/// Against the same sound uncompressed: a time error of a decoder is in the sequential peaks too.
+/// A decoder's time error is in the sequential peaks too, so compare with uncompressed.
 #[test]
 fn peaks_are_where_the_sound_is_in_every_codec() {
-    // On and off in the middle of a bin, so that Matroska's rounding to a millisecond is no error.
+    // On and off mid bin, so Matroska's millisecond rounding is no error.
     let sound = "aevalsrc=0.8*sin(2*PI*440*t)*lt(mod(t+0.005\\,0.5)\\,0.25):s=48000:d=35";
     let dir = tempfile::tempdir().unwrap();
     let wav = dir.path().join("sound.wav");
@@ -455,7 +448,6 @@ fn peaks_are_where_the_sound_is_in_every_codec() {
     assert!(wrong.iter().all(|w| w.3 == 0), "{wrong:?}");
 }
 
-/// The start is read last here. The pass keeps to the file it opened, whatever its path holds.
 #[cfg(unix)]
 #[test]
 fn a_file_replaced_during_the_pass_is_read_to_the_end() {
@@ -468,7 +460,6 @@ fn a_file_replaced_during_the_pass_is_read_to_the_end() {
         let other = clip_with_sound(other.path(), 45, container, silence, false);
         let ctx = ctx(&path, &dir.path().join("c2"));
         ctx.shared.max_workers.store(1, Ordering::Relaxed);
-        // Slow until the file is gone.
         ctx.shared.playing.store(true, Ordering::Relaxed);
         lock(&ctx.shared.focus).playhead = (0, 20 * S);
         std::thread::scope(|scope| {
@@ -511,14 +502,11 @@ fn the_start_is_not_opened_twice() {
         let dir = tempfile::tempdir().unwrap();
         let path = varying_clip(dir.path(), 25, container, false);
         OPENS.set(0);
-        // One worker reads on this thread.
         block_peaks(&path, &dir.path().join("c"), 1);
         assert_eq!(OPENS.get(), 1, "{container}");
     }
 }
 
-/// Runs `make` and holds up its save; `meanwhile` runs once the peaks are complete.
-/// Returns whether they are finished in the end, and the files saved.
 fn with_the_save_held(
     make: impl FnOnce(&Ctx, &Path, &mut wave::Pass) + Send,
     meanwhile: impl FnOnce(&Ctx),
@@ -574,7 +562,6 @@ fn peaks_are_finished_only_once_saved() {
     assert_eq!(with_the_save_held(in_one_pass, unfinished), (true, 1));
 }
 
-/// To another track and back during the save: the peaks are a new job's by then.
 #[test]
 fn a_cancelled_pass_does_not_finish_the_peaks_of_the_next() {
     let switch = |ctx: &Ctx| {
@@ -588,7 +575,6 @@ fn a_cancelled_pass_does_not_finish_the_peaks_of_the_next() {
     assert_eq!((blocks, one_pass), (false, false));
 }
 
-/// A recording in progress, or a copy: its size and time change under the pass.
 #[test]
 fn a_file_still_being_written_gets_its_peaks() {
     use std::io::Write;
@@ -599,7 +585,6 @@ fn a_file_still_being_written_gets_its_peaks() {
         let dir = tempfile::tempdir().unwrap();
         let path = varying_clip(dir.path(), 45, container, false);
         let reference = sequential_peaks(&path, &dir.path().join("c"));
-        // From 20 s on, the start is read last.
         for (workers, playhead) in [(1, 0), (1, 20 * S), (4, 20 * S)] {
             let case = (container, workers, playhead);
             let ctx = ctx(&path, &dir.path().join(format!("{workers}-{playhead}")));
@@ -705,7 +690,6 @@ fn a_full_cache_keeps_what_is_still_in_use() {
     assert!(held.iter().all(|f| f.exists()));
 }
 
-/// The project's service evicts while a pre-cache job lets go of its file and trims.
 #[test]
 fn a_file_let_go_during_another_eviction_does_not_stay() {
     let dir = tempfile::tempdir().unwrap();
@@ -733,7 +717,6 @@ fn a_file_let_go_during_another_eviction_does_not_stay() {
     assert_eq!(left, 0, "of 300");
 }
 
-/// Thumbnails and waveform of a file evict as each is done, often together.
 #[test]
 fn two_evictions_at_once_remove_no_more_than_one() {
     let mut short = 0;

@@ -1,6 +1,6 @@
 # SharpCut v2
 
-Lossless video trimmer. Mark segments, cut without re-encoding. A Rust and Slint rewrite of [SharpCut](https://github.com/philipbutkiewicz/SharpCut) for macOS 13.4 or later (Apple Silicon) and Windows x64. Training a model needs macOS 14. Linux and Windows x64 need a processor with AVX2.
+Lossless video trimmer. Mark segments, cut without re-encoding. A Rust and Slint rewrite of [SharpCut](https://github.com/philipbutkiewicz/SharpCut) for macOS 13.4 or later (Apple Silicon), Windows (10 22H2 or later on x64, 11 on ARM64) and Linux with glibc 2.39 or later (x64, arm64). On x64, Windows and Linux need a processor with AVX2. Training a model needs macOS 14, or Windows or Linux on x64.
 
 ![](docs/ui/main-dark@1x.png)
 ![](docs/ui/main-light@1x.png)
@@ -12,8 +12,8 @@ Prerequisites:
 - Rust (version pinned in `rust-toolchain.toml`)
 - FFmpeg 8 shared libraries and `pkg-config`
 - macOS: Xcode Command Line Tools and `brew install ffmpeg pkg-config` (no `zscale`: HDR to SDR tone mapping needs the own build, see [OPERATIONS](docs/OPERATIONS.md))
-- Windows: MSVC build tools, `FFMPEG_DIR` pointing at an FFmpeg 8 shared development build, `LIBCLANG_PATH` pointing at libclang; `scripts\win-build.bat <command>` sets up the shell
-- Linux x64 and arm64: in development, runs from source; see [DEVELOPMENT](docs/DEVELOPMENT.md#linux)
+- Windows: MSVC build tools, `FFMPEG_DIR` pointing at an FFmpeg 8 shared development build, `LIBCLANG_PATH` pointing at libclang; `scripts\win-build.bat <command>` sets up the shell. ARM64 also needs LLVM's `clang` on `PATH`
+- Linux: a container with everything, or the packages it lists and FFmpeg from `scripts/build-ffmpeg-linux.sh`; see [DEVELOPMENT](docs/DEVELOPMENT.md#linux)
 - Tests: the `ffmpeg` and `ffprobe` programs
 
 Environment variables: [OPERATIONS](docs/OPERATIONS.md#environment-variables).
@@ -21,18 +21,18 @@ Environment variables: [OPERATIONS](docs/OPERATIONS.md#environment-variables).
 The first build downloads ONNX Runtime.
 
 ```
-cargo build --release -p sharpcut-app                                        # macOS
+cargo build --release -p sharpcut-app                                        # macOS, Linux
 scripts\win-build.bat cargo build --release -p sharpcut-app                  # Windows
 cargo run -p sharpcut-app -- [--no-audio] [--quit-after SECONDS] [FILE]
 cargo test --workspace
 ```
 
-Packages ([details](docs/OPERATIONS.md#packaging)) are not signed by a developer certificate or notarized: macOS and Windows warn before opening them.
+Packages ([details](docs/OPERATIONS.md#packaging)): `.dmg` for macOS, installer and `.zip` for Windows, AppImage and `.deb` (Ubuntu 24.04 and 26.04) for Linux, each with FFmpeg. They are not signed by a developer certificate or notarized: macOS and Windows warn before opening them.
 
 ```
 scripts/package-macos.sh <output folder>                                     # macOS
 scripts\win-package.bat <test video>                                         # Windows
-scripts/package-linux.sh <output folder>                                     # Ubuntu; no Linux release yet
+scripts/package-linux.sh <output folder>                                     # Ubuntu
 ```
 
 More in [docs/](docs/): [DEVELOPMENT](docs/DEVELOPMENT.md), [OPERATIONS](docs/OPERATIONS.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [BACKLOG](docs/BACKLOG.md).
@@ -49,7 +49,11 @@ Detect Objects (Tools > Machine Learning): an ONNX model (YOLOX, YOLOv8 and othe
 
 Train Model (Tools > Machine Learning): label frames, set up the training environment (downloaded on request) and train a YOLOX model.
 
-Not yet: Windows ARM, a Linux release.
+Limits:
+
+- Windows ARM64 and Linux arm64: no model training. Linux arm64 detects objects on the CPU only.
+- Windows ARM64 was tried in a virtual machine only, without hardware video. Hardware video on Linux was not tried on a real NVIDIA card.
+- Where hardware video fails, decoding falls back to software, and a failed export offers to retry in software. Settings > Video turns hardware decoding off.
 
 ## FAQ
 

@@ -6,7 +6,6 @@ import { MarkersState } from "detect.slint";
 
 export component Timeline inherits Rectangle {
     callback restore-focus();
-    // A low window: the lanes give way, so that the panels above keep their header and footer.
     in property <bool> short;
     property <length> film-h: AppState.media-open && AppState.thumbnails-on ? 40px : 0px;
     property <length> wave-h: AppState.media-open && AppState.waveform-on ? (root.short ? 20px : 30px) : 0px;
@@ -19,7 +18,7 @@ export component Timeline inherits Rectangle {
     visible: !root.collapsed;
     background: Theme.bg-1;
     clip: true;
-    // A hidden panel gets no release, so whatever is being dragged ends here.
+    // A hidden panel gets no release, so a drag ends here.
     changed collapsed => {
         if (self.collapsed) {
             AppState.segment-drag-cancel();
@@ -30,7 +29,7 @@ export component Timeline inherits Rectangle {
     property <float> pinch-scale: 1;
     property <int> hovered-segment: -1;
 
-    // The seek strip, keyframe ticks and lane rows are positions the UI tests rely on.
+    // UI tests rely on the positions of the seek strip, keyframe ticks and lane rows.
     property <length> strip-y: 16px;
     property <length> ticks-y: 36px;
     property <length> lane-y: 44px;
@@ -39,14 +38,13 @@ export component Timeline inherits Rectangle {
     property <length> wave-y: root.film-y + root.film-h;
     property <length> marks-y: root.wave-y + root.wave-h;
     property <length> lanes-end: root.marks-y + root.marks-h;
-    // The lane area keeps its height however many rows the overlapping segments need, so
-    // the layout does not jump: rows share it equally and get shorter as lanes are added.
+    // Rows share a fixed lane area, so that the layout does not jump as lanes are added.
     property <length> row-h: root.lane-h / max(1, AppState.timeline-lanes);
 
     init => {
         AppState.timeline-resized(self.width);
     }
-    // Width is 0 until the first layout pass, so the initial publish also happens here.
+    // Width is 0 until the first layout pass, so the initial publish happens here too.
     changed width => {
         AppState.timeline-resized(self.width);
     }
@@ -60,10 +58,9 @@ export component Timeline inherits Rectangle {
             root.pinch-scale = self.scale;
         }
 
-        // Parent of everything else, so wheel events no child takes end up here.
+        // Parent of everything else, so that wheel events no child takes end up here.
         TouchArea {
-            // Has the pointer even when a child takes the events.
-            // The preview belongs to the ruler, where the playhead is dragged.
+            // `has-hover` stays true while a child takes the events.
             function hover() {
                 AppState.timeline-hover(self.mouse-x / self.width, self.has-hover && self.mouse-y < root.lane-y);
             }
@@ -203,7 +200,6 @@ export component Timeline inherits Rectangle {
                         AppState.scrub(self.mouse-x / self.width);
                     }
                 }
-                // The ruler only moves the playhead.
                 clicked => {
                     if (self.mouse-y + self.y >= root.lane-y) {
                         AppState.select-at(self.mouse-x / self.width);
@@ -217,7 +213,7 @@ export component Timeline inherits Rectangle {
                 background: Theme.lane-segments;
                 clip: true;
 
-                // The selected block is drawn in a second pass so it sits in front of overlapping ones.
+                // Second pass, so that the selected block is in front of overlapping ones.
                 for seg in AppState.segment-rects: SegmentBlock {
                     seg: seg;
                     shown: !seg.selected;
@@ -240,8 +236,7 @@ export component Timeline inherits Rectangle {
                     }
                 }
 
-                // Pointer input, apart from the drawing: an element that is hidden
-                // by a change of selection would lose a drag.
+                // Apart from the drawing: an element hidden by a selection change would lose a drag.
                 for seg in AppState.segment-rects: SegmentGrip {
                     pressed => {
                         root.restore-focus();
@@ -340,7 +335,6 @@ export component Timeline inherits Rectangle {
             }
 
             for mark[i] in AppState.clip-marks: ClipLabel {
-                // The clip ends where the next one starts; a mark left of the view is pinned.
                 property <float> end: i + 1 < AppState.clip-marks.length ? AppState.clip-marks[i + 1].x : 1;
                 x: max(0, mark.x) * root.width;
                 y: root.lanes-end + 2px;
@@ -388,7 +382,6 @@ export component Timeline inherits Rectangle {
                 }
             }
 
-            // Overview: the visible part of the zoomed timeline.
             overview := Rectangle {
                 y: root.height - 7px;
                 height: 6px;

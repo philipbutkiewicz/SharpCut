@@ -1,0 +1,6 @@
+alsa
+fbdev
+oss
+pulse
+video4linux2,v4l2
+xv

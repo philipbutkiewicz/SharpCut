@@ -1,4 +1,4 @@
-//! Pausing real work. One test per process at a time: it reads the CPU clock.
+//! One test per process at a time: it reads the CPU clock.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -152,7 +152,6 @@ fn cpu_time() -> Duration {
     of(used.ru_utime) + of(used.ru_stime)
 }
 
-/// CPU seconds used per second of a settled pause.
 #[cfg(unix)]
 fn load(rig: &mut Rig) -> f64 {
     rig.quiet(Duration::from_millis(1500));
@@ -161,7 +160,6 @@ fn load(rig: &mut Rig) -> f64 {
     (cpu_time() - before).as_secs_f64() / 2.0
 }
 
-/// One line per decoded frame and audio block.
 fn frames(path: &Path) -> String {
     let out = Command::new(ffmpeg_bin())
         .args(["-v", "error", "-i"])
@@ -256,7 +254,7 @@ fn a_url_input_survives_a_pause_longer_than_the_stall_timeout() {
     }
     let dir = tempfile::tempdir().unwrap();
     remote::set_cache(dir.path().join("cache"), 1 << 30);
-    remote::set_stall_timeout(Duration::from_secs(1));
+    remote::set_stall_timeout(Duration::from_secs(3));
     let server = Server::http();
     let data = std::fs::read(source(dir.path(), 20)).unwrap();
     server.put("/in.mkv", data);
@@ -278,7 +276,6 @@ fn a_url_input_survives_a_pause_longer_than_the_stall_timeout() {
     assert_eq!(report.outputs.len(), 1);
 }
 
-/// Hardware encoders must take up again after a long rest.
 #[cfg(target_os = "macos")]
 #[test]
 fn videotoolbox_resumes_after_a_long_pause() {

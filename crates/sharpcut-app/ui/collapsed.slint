@@ -5,7 +5,6 @@ import { IconButton } from "controls/icon-button.slint";
 import { Divider } from "controls/divider.slint";
 import { AppState } from "state.slint";
 
-// What is left of a collapsed panel: a click anywhere on it brings the panel back.
 export component SegmentsHandle inherits Rectangle {
     callback restore-focus();
     width: 28px;
@@ -71,7 +70,6 @@ export component MarkersHandle inherits Rectangle {
         }
     }
 
-    // Tells it apart from the segments strip beside it.
     Icon {
         source: Icons.flag;
         size: 14px;

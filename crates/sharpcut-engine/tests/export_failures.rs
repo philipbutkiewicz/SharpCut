@@ -1,5 +1,3 @@
-//! Export failure modes: nothing partial is left behind and nothing is lost.
-
 mod export_rig;
 mod support;
 
@@ -26,7 +24,6 @@ fn keyframe(mode: ExportMode) -> ExportRequest {
     request(mode, CutMode::Keyframe, Container::Mp4)
 }
 
-/// Files in `dir` other than the source and the session's own folders.
 fn outputs_in(dir: &Path, source: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
@@ -40,7 +37,6 @@ fn outputs_in(dir: &Path, source: &Path) -> Vec<String> {
     names
 }
 
-/// Runs a plan on this thread; `at` sees every progress report before the job goes on.
 fn execute(
     plan: &ExportPlan,
     at: impl Fn(&ExportProgress) + Send + Sync + 'static,
@@ -52,7 +48,6 @@ fn execute(
     MediaExecutor.run(plan, &ctx)
 }
 
-/// Calls `f` at the first report about output `output`.
 fn once_at(
     output: usize,
     f: impl Fn() + Send + Sync + 'static,
@@ -65,7 +60,6 @@ fn once_at(
     }
 }
 
-/// Twenty outputs of up to half an hour each.
 fn long_rig() -> Rig {
     let mut rig = Rig::new(Kind::LongSparse, Cont::Mp4);
     let len = rig.sources[0].len();
@@ -167,7 +161,6 @@ fn destination_exists_autonumber_never_overwrites() {
     assert_ne!(plan.outputs[0].path.file_name(), taken.file_name());
     clean(&report.outputs[0].path);
 
-    // A file that appears between planning and writing.
     let plan = rig.plan(&ExportRequest {
         request_id: 2,
         ..req
@@ -262,7 +255,6 @@ fn source_modified_after_plan_fails_cleanly() {
     failed_as_changed(&report);
     assert!(outputs_in(rig.dir.path(), &source).is_empty());
 
-    // Through the session the new plan refuses before anything is written.
     let report = rig.export(&req);
     assert!(
         report.error.is_some() && report.outputs.is_empty(),
@@ -380,7 +372,6 @@ mod volumes {
 
     use super::*;
 
-    /// A private disk image mounted inside a temp dir.
     struct Volume {
         mount: PathBuf,
         _dir: tempfile::TempDir,
@@ -425,7 +416,6 @@ mod volumes {
         }
     }
 
-    /// Fills the volume, then gives `spare` bytes back.
     fn fill(path: &Path, spare: u64) {
         let mut f = fs::File::create(path).unwrap();
         for size in [1 << 20, 1 << 16, 1 << 12] {
@@ -453,7 +443,6 @@ mod volumes {
             req.working_folder = Some(volume.mount.clone());
             let plan = rig.plan(&req);
             assert!(plan.can_start(), "{:?}", plan.blockers);
-            // The second file is an overwrite that must not happen.
             let old = plan.outputs[1].path.clone();
             fs::write(&old, b"old").unwrap();
             let mut plan = plan;
@@ -481,7 +470,6 @@ mod volumes {
         }
     }
 
-    /// The source lives on the volume that fills up. Whatever the export wrote is gone and the source is byte for byte what it was.
     #[test]
     fn disk_full_on_the_sources_own_volume_leaves_no_output_and_the_source_intact() {
         if !x264_or_skip() {

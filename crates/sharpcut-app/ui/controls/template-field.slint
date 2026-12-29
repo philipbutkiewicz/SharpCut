@@ -10,8 +10,7 @@ export component TemplateField inherits VerticalLayout {
     in property <[TemplateIssueRow]> issues;
     in property <string> preview-first;
     in property <string> preview-last;
-    // Parallel to `issues`: 1-based character columns (`message_text::template_column`).
-    // `issues[].start` is a byte offset, so the fallback is only right for ASCII.
+    // 1-based character columns; the `issues[].start` fallback is a byte offset, right only for ASCII.
     in property <[int]> issue-columns;
     callback edited(string);
     callback revert();
@@ -47,7 +46,6 @@ export component TemplateField inherits VerticalLayout {
         if root.revert-visible: VerticalLayout {
             horizontal-stretch: 0;
             alignment: start;
-            // Align with the input below the field label.
             padding-top: root.label != "" ? 20px : 0px;
             Button {
                 text: @tr("Revert");

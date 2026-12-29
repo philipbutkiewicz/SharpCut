@@ -14,7 +14,6 @@ use slint::wgpu_30::wgpu;
 use super::yuv::{Extent, YuvPass};
 use super::{Gpu, Importer};
 
-/// A reference-counted hardware frame, kept alive while the GPU may still read its IOSurface.
 struct HeldFrame(NonNull<ffi::AVFrame>);
 
 // SAFETY: the frame is only read, and its buffers are atomically reference counted.
@@ -73,7 +72,7 @@ const FMT_P010_FULL: u32 = u32::from_be_bytes(*b"xf20");
 
 type PlaneFormat = (MTLPixelFormat, wgpu::TextureFormat);
 
-/// Luma and chroma formats, whether the samples are 10-bit, and whether they are full range.
+/// (luma format, chroma format, is 10-bit, is full range)
 fn plane_formats(pix: u32) -> Result<(PlaneFormat, PlaneFormat, bool, bool), String> {
     let (ten_bit, full) = match pix {
         FMT_NV12_VIDEO => (false, false),
@@ -96,7 +95,7 @@ fn plane_formats(pix: u32) -> Result<(PlaneFormat, PlaneFormat, bool, bool), Str
     Ok((y, c, ten_bit, full))
 }
 
-/// 4:2:0 chroma plane size; odd luma sizes round up.
+/// 4:2:0; odd luma sizes round up.
 fn chroma_size((w, h): (u32, u32)) -> (u32, u32) {
     (w.div_ceil(2), h.div_ceil(2))
 }
@@ -127,15 +126,11 @@ pub fn open_gpu_on(backends: wgpu::Backends) -> Result<Gpu, String> {
     })
 }
 
-pub fn create_importer(gpu: &Gpu) -> Result<Box<dyn Importer>, String> {
-    Ok(Box::new(MetalImporter::new(
-        gpu.device.clone(),
-        gpu.queue.clone(),
-    )))
+pub fn create_importer(gpu: &Gpu) -> Box<dyn Importer> {
+    Box::new(MetalImporter::new(gpu.device.clone(), gpu.queue.clone()))
 }
 
-/// The imported plane textures alias the decoder's IOSurface: the frame must not be released
-/// until wgpu drops them, or the GPU reads recycled memory.
+/// The textures alias the decoder's IOSurface: releasing the frame early reads recycled memory.
 struct MetalImporter {
     device: wgpu::Device,
     pass: YuvPass,
@@ -167,8 +162,7 @@ impl MetalImporter {
         let raw: Retained<ProtocolObject<dyn MTLTexture>> =
             mtl.newTextureWithDescriptor_iosurface_plane(&desc, surface, plane)?;
         let keep = held.clone();
-        // SAFETY: raw is a 2D single-mip texture of this format and size on wgpu's Metal device;
-        // the drop callback keeps the decoded frame (and its IOSurface) alive until wgpu drops it.
+        // SAFETY: raw matches the format and size; the drop callback keeps the frame alive for wgpu.
         unsafe {
             let hal = wgpu::hal::metal::Device::texture_from_raw(
                 raw,
@@ -228,7 +222,7 @@ impl Importer for MetalImporter {
         let (y, c, ten_bit, full) = plane_formats(pix)?;
         let (w, h) = held.size();
         let (offset, picture) = sharpcut_media::shown_area(frame);
-        // SAFETY: the surface pointer was just checked and lives as long as the held frame.
+        // SAFETY: the pointer was just checked and lives as long as the held frame.
         let surface = unsafe { &*surface };
         // SAFETY: the wgpu device is the Metal backend, whose hal device outlives this call.
         let hal =

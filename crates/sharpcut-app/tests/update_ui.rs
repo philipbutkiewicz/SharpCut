@@ -4,7 +4,8 @@ use std::rc::Rc;
 
 use i_slint_backend_testing::ElementHandle;
 use sharpcut_app::bind::update::{
-    bind_update, components, licences_dir, open_command, set_opener, show_result,
+    bind_update, components, licence, licences_dir, open_command, set_licences_dir, set_opener,
+    show_result,
 };
 use sharpcut_app::{AppState, MainWindow};
 use sharpcut_engine::update::{CheckFailed, Release};
@@ -157,15 +158,13 @@ fn the_licenses_window_opens_on_sharpcut() {
     assert_eq!(names(&win)[0], "SharpCut");
     assert_eq!(state(&win).get_license_index(), 0);
     assert!(page(&win).contains("GNU GENERAL PUBLIC LICENSE"));
-    // A test binary has no packaged licences folder beside it.
     assert!(!shown(&win, "Open licenses folder"));
 }
 
 #[test]
 fn choosing_a_component_shows_its_own_licence() {
     let (win, _) = window();
-    // Rows that are scrolled away are not found.
-    win.window().set_size(PhysicalSize::new(1000, 1000));
+    win.window().set_size(PhysicalSize::new(1000, 1600));
     state(&win).invoke_show_licenses();
     for (name, needle) in [
         ("ONNX Runtime", "Copyright (c) Microsoft Corporation"),
@@ -181,47 +180,135 @@ fn choosing_a_component_shows_its_own_licence() {
 }
 
 #[test]
-fn every_component_has_a_real_text() {
-    let parts = components(None);
-    for wanted in ["SharpCut", "FFmpeg", "ONNX Runtime", "Slint"] {
-        assert!(parts.iter().any(|(n, _)| *n == wanted), "{wanted}");
+fn a_build_without_a_package_lists_what_is_part_of_it() {
+    let names = components(None);
+    let mut expected = vec!["SharpCut", "FFmpeg", "ONNX Runtime"];
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        expected.extend(["Dawn", "Abseil", "SPIRV-Headers", "Vulkan-Headers"]);
     }
-    #[cfg(target_os = "macos")]
-    for wanted in [
-        "x264",
-        "x265",
-        "SVT-AV1",
-        "libvpx",
-        "dav1d",
-        "zimg",
-        "LAME",
-        "Opus",
-        "libvorbis",
-        "libogg",
-    ] {
-        assert!(parts.iter().any(|(n, _)| *n == wanted), "{wanted}");
-    }
-    let ships_dawn = cfg!(all(target_os = "linux", target_arch = "x86_64"));
-    for wanted in ["Dawn", "Abseil", "SPIRV-Headers", "Vulkan-Headers"] {
-        let listed = parts.iter().any(|(n, _)| *n == wanted);
-        assert_eq!(listed, ships_dawn, "{wanted}");
-    }
-    for (name, text) in &parts {
+    expected.extend(["Slint", "Lucide icons"]);
+    assert_eq!(names, expected);
+    for name in &names {
+        let text = licence(None, name);
         assert!(text.len() > 300, "{name}");
         assert!(!text.contains('\r'), "{name}");
     }
 }
 
-#[test]
-fn a_package_adds_the_rust_crates_and_the_source_offer() {
-    assert!(components(None).iter().all(|(n, _)| *n != "Rust crates"));
+fn package(files: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("RUST-CRATES.txt"), "serde 1\r\n\r\nMIT").unwrap();
-    std::fs::write(dir.path().join("SOURCE.txt"), "Written offer").unwrap();
-    let parts = components(Some(dir.path()));
-    let text = |name| &parts.iter().find(|(n, _)| *n == name).unwrap().1;
+    let common = [
+        ("THIRD_PARTY.md", "Third party"),
+        ("LIBRARY-SOURCES.txt", "x264 r1\n  source: here"),
+        ("RUST-CRATES.txt", "serde 1\r\n\r\nMIT"),
+        ("SOURCE.txt", "Written offer"),
+        ("ffmpeg/LICENSE.md", "FFmpeg of the package"),
+        ("x264/COPYING", "x264 text"),
+    ];
+    for (name, text) in common.iter().chain(files) {
+        let file = dir.path().join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn the_window_lists_what_each_package_has() {
+    let macos = package(&[
+        ("libomp/LICENSE.TXT", "libomp text"),
+        ("moltenvk/LICENSE", "MoltenVK text"),
+    ]);
+    let windows_x64 = package(&[
+        ("libvpl/LICENSE", "libvpl text"),
+        ("gcc-runtime/copyright", "GCC text"),
+    ]);
+    let windows_arm64 = package(&[
+        ("llvm-runtime/openmp/LICENSE.TXT", "openmp text"),
+        ("llvm-runtime/libcxx/LICENSE.TXT", "libcxx text"),
+    ]);
+    let linux_x64 = package(&[
+        ("copyright", "All texts again"),
+        ("libgomp1/copyright", "libgomp text"),
+        ("libvpl/LICENSE", "libvpl text"),
+        ("dawn/dawn.txt", "Dawn text"),
+    ]);
+    let linux_arm64 = package(&[("libgomp1/copyright", "libgomp text")]);
+    for (package, libraries) in [
+        (macos, vec!["libomp", "moltenvk", "x264"]),
+        (windows_x64, vec!["gcc-runtime", "libvpl", "x264"]),
+        (windows_arm64, vec!["llvm-runtime", "x264"]),
+        (linux_x64, vec!["libgomp1", "libvpl", "x264", "dawn"]),
+        (linux_arm64, vec!["libgomp1", "x264"]),
+    ] {
+        let (win, opened) = window();
+        win.window().set_size(PhysicalSize::new(1000, 1600));
+        set_licences_dir(package.path());
+        bind_update(&win);
+        state(&win).invoke_show_licenses();
+        let (dawn, ffmpeg): (Vec<_>, Vec<_>) = libraries.iter().partition(|l| **l == "dawn");
+        let expected = [
+            vec!["SharpCut", "FFmpeg"],
+            ffmpeg,
+            vec!["ONNX Runtime"],
+            dawn,
+            vec!["Slint", "Rust crates", "Lucide icons"],
+        ];
+        assert_eq!(names(&win), expected.concat());
+        for library in libraries {
+            click(&win, library);
+            let index = state(&win).get_license_index() as usize;
+            assert_eq!(names(&win)[index], library);
+            assert!(page(&win).contains("text"), "{library}: {}", page(&win));
+        }
+        click(&win, "Open licenses folder");
+        assert_eq!(*opened.borrow(), [package.path().to_str().unwrap()]);
+    }
+}
+
+#[test]
+fn a_package_adds_its_sources_and_the_rust_crates() {
+    let dir = package(&[]);
+    let text = |name| licence(Some(dir.path()), name);
+    assert!(text("SharpCut").contains("GNU GENERAL PUBLIC LICENSE"));
+    assert!(text("SharpCut").ends_with("Written offer"));
+    assert_eq!(
+        text("FFmpeg"),
+        "FFmpeg of the package\n\nx264 r1\n  source: here"
+    );
     assert_eq!(text("Rust crates"), "serde 1\n\nMIT");
-    assert!(text("SharpCut").contains("Written offer"));
+}
+
+#[test]
+fn a_component_shows_all_its_texts_once() {
+    let dir = package(&[
+        ("rsvg/crates/a-1/LICENSE", "MIT"),
+        ("rsvg/crates/b-2/LICENSE", "MIT"),
+        ("rsvg/COPYING", "LGPL"),
+        ("one/COPYING", ""),
+    ]);
+    std::fs::write(dir.path().join("one/COPYING"), b"\xa9 \x93Alone\x94").unwrap();
+    assert_eq!(
+        licence(Some(dir.path()), "one"),
+        "\u{a9} \u{201c}Alone\u{201d}"
+    );
+    assert_eq!(
+        licence(Some(dir.path()), "rsvg"),
+        "COPYING:\n\nLGPL\n\ncrates/a-1/LICENSE, crates/b-2/LICENSE:\n\nMIT"
+    );
+}
+
+#[test]
+fn headers_and_web_pages_show_as_plain_text() {
+    let dir = package(&[
+        ("nv/api.h", "/* MIT */\n\n#ifndef API\nint x;"),
+        (
+            "rust/page.html",
+            "<h1 id=\"a\">Rust</h1>\n<pre>&#60;me@x&#62; &amp;lt;</pre>",
+        ),
+    ]);
+    assert_eq!(licence(Some(dir.path()), "nv"), "/* MIT */\n");
+    assert_eq!(licence(Some(dir.path()), "rust"), "Rust\n<me@x> &lt;");
 }
 
 #[test]
@@ -233,21 +320,88 @@ fn help_offers_the_licenses() {
     assert!(item[..200].contains("root.choose(DialogId.licenses)"));
 }
 
-#[test]
-fn the_licences_folder_is_found_in_both_package_layouts() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let mac = root.join("SharpCut.app/Contents/MacOS/SharpCut");
-    let windows = root.join("win/SharpCut.exe");
-    assert_eq!(licences_dir(&mac), None);
-    for folder in ["SharpCut.app/Contents/Resources/licenses", "win/licenses"] {
-        std::fs::create_dir_all(root.join(folder)).unwrap();
-        std::fs::write(root.join(folder).join("LICENSE.txt"), "").unwrap();
+fn script(name: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
+    std::fs::read_to_string(root.join(name)).unwrap()
+}
+
+fn installed(root: &Path, program: &str, licences: &str, files: &[&str]) -> std::path::PathBuf {
+    let program = root.join(program);
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join(licences)).unwrap();
+    for file in files {
+        std::fs::write(root.join(licences).join(file), "").unwrap();
     }
-    std::fs::create_dir_all(mac.parent().unwrap()).unwrap();
-    let found = licences_dir(&mac).unwrap();
+    program
+}
+
+#[test]
+fn the_licences_folder_of_the_windows_package_is_found() {
+    let text = script("win-package.ps1");
+    assert!(text.contains(r#"Test-Path "$ffmpeg\licenses\LIBRARY-SOURCES.txt""#));
+    assert!(text.contains(r#"Copy-Item $app "$stage\SharpCut.exe""#));
+    let mut files = Vec::new();
+    for line in text.lines().filter(|l| l.ends_with(r#""$stage\licenses""#)) {
+        let sources = line.split('"').filter(|part| part.contains('\\'));
+        let names = sources.map(|path| path.rsplit('\\').next().unwrap());
+        files.extend(names.filter(|name| name.contains('.')));
+        if line.contains(r"$ffmpeg\licenses\*") {
+            files.push("LIBRARY-SOURCES.txt");
+        }
+    }
+    assert!(files.contains(&"RUST-CRATES.txt"), "{files:?}");
+    let dir = tempfile::tempdir().unwrap();
+    let program = installed(dir.path(), "SharpCut.exe", "licenses", &files);
+    assert_eq!(licences_dir(&program), Some(dir.path().join("licenses")));
+}
+
+#[test]
+fn the_licences_folder_of_the_macos_package_is_found() {
+    let text = script("package-macos.sh");
+    assert!(text.contains("RES=$APP/Contents/Resources\n"));
+    assert!(text.contains(r#"bundle-dylibs.py" "$APP" "$RES/licenses""#));
+    let bundle = script("bundle-dylibs.py");
+    assert!(bundle.contains(r#"copytree(prefix / "licenses", licences"#));
+    assert!(bundle.contains(r#"(licences / "LIBRARY-SOURCES.txt").write_text"#));
+    let dir = tempfile::tempdir().unwrap();
+    let program = installed(
+        dir.path(),
+        "Contents/MacOS/SharpCut",
+        "Contents/Resources/licenses",
+        &["LIBRARY-SOURCES.txt"],
+    );
+    let found = licences_dir(&program).unwrap();
     assert!(found.ends_with("Resources/licenses"), "{found:?}");
-    assert_eq!(licences_dir(&windows), Some(root.join("win/licenses")));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_licences_folder_of_the_linux_packages_is_found() {
+    let text = script("package-linux.sh");
+    let link = "../../share/doc/sharpcut";
+    assert!(text.contains("APP=$TREE/usr/lib/sharpcut\n"));
+    assert!(text.contains("DOC=$TREE/usr/share/doc/sharpcut\n"));
+    assert!(text.contains(&format!(r#"ln -s {link} "$APP/licenses""#)));
+    let bundle = script("bundle-libs-linux.py");
+    assert!(bundle.contains(r#"copytree(prefix / "licenses", licences"#));
+    assert!(bundle.contains(r#"open(licences / "LIBRARY-SOURCES.txt", "a")"#));
+    let dir = tempfile::tempdir().unwrap();
+    let program = installed(
+        dir.path(),
+        "usr/lib/sharpcut/sharpcut",
+        "usr/share/doc/sharpcut",
+        &["LIBRARY-SOURCES.txt"],
+    );
+    let folder = dir.path().join("usr/lib/sharpcut/licenses");
+    std::os::unix::fs::symlink(link, &folder).unwrap();
+    assert_eq!(licences_dir(&program), Some(folder));
+}
+
+#[test]
+fn a_program_outside_a_package_has_no_licences_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = installed(dir.path(), "SharpCut", "licenses", &[]);
+    assert_eq!(licences_dir(&program), None);
 }
 
 #[test]

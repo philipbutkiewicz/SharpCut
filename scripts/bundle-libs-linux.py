@@ -3,16 +3,17 @@
 folder, and their licences into another. Mirrors bundle-dylibs.py:
 - libraries from the FFmpeg prefix: the prefix's `licenses` folder is copied whole;
 - the base system (SYSTEM) is left to the user's machine;
-- libraries FFmpeg links from Debian packages (DISTRO): the package's copyright file, the licence
+- libraries from Debian packages (DISTRO): the package's copyright file, the licence
   texts it refers to in /usr/share/common-licenses, and a source line in LIBRARY-SOURCES.txt;
 - anything else stops the script: add its handling here.
 A missing licence file stops the script. Also writes a `copyright` file (DEP-5) that carries the
 licences of the bundled libraries on its own: minimal Ubuntu images install no other file of
 /usr/share/doc.
-With --fallback, copies system libraries of the program into one folder each (<folder>/<name>/),
-for a launcher to add where the user's system lacks one, with the same licence handling.
+With --fallback, copies libraries of this system that FFmpeg opens at run time where the user's system
+lacks them (scripts/ffmpeg-patches/implib.c), with the same licence handling.
 Usage: bundle-libs-linux.py <program> <library folder> <licence folder> <FFmpeg prefix>
-       bundle-libs-linux.py --fallback <program> <folder> <licence folder> <soname>..."""
+       bundle-libs-linux.py --fallback <folder> <licence folder> <soname>..."""
+import html
 import os
 import pathlib
 import re
@@ -26,11 +27,8 @@ SYSTEM = re.compile(
     r"|libGL|libEGL|libGLX|libGLdispatch|libvulkan|libdrm|libwayland|libxcb|libX11|libXau|libXdmcp"
     r"|libxkbcommon|libasound|libpulse|libpipewire|libudev|libva|libfontconfig|libfreetype)[.-]"
 )
-# The Dockerfile installs these from Ubuntu packages; they are bundled with the package's copyright file.
-DISTRO = re.compile(
-    r"^(libx264|libx265|libSvtAv1Enc|libvpx|libdav1d|libopus|libvorbis|libvorbisenc|libogg|libmp3lame"
-    r"|libmpg123|libzimg|libz|libzstd|libbz2|libssl|libcrypto|libnuma)[.-]"
-)
+# From Ubuntu packages; bundled with the package's copyright file.
+DISTRO = re.compile(r"^(libgomp)[.-]")
 
 
 def needed(path, prefix):
@@ -86,7 +84,8 @@ def ship_licence(name, path, licences):
     notice = pathlib.Path("/usr/share/doc") / (package or "-") / "copyright"
     if not notice.is_file():
         sys.exit(f"no licence file for {name} (package {package})")
-    shutil.copyfile(notice, licences / f"{package}.txt")
+    (licences / package).mkdir(exist_ok=True)
+    shutil.copyfile(notice, licences / package / "copyright")
     common_licences(notice, licences)
     return package
 
@@ -95,7 +94,19 @@ def indented(text):
     return "".join(f" {line.rstrip()}\n" if line.strip() else " .\n" for line in text.strip("\n").splitlines())
 
 
-def copyright_file(ffmpeg_files, packages, licences):
+def compiled_in(folder):
+    """The licence texts of the FFmpeg prefix, each once."""
+    names = {}
+    for file in sorted(path for path in folder.rglob("*") if path.is_file() and path.name != "LIBRARY-SOURCES.txt"):
+        name = str(file.parent.relative_to(folder)).replace("/crates/", "/")
+        text = file.read_text(errors="replace")
+        if file.suffix == ".html":
+            text = re.sub(r"\n\s*\n+", "\n\n", html.unescape(re.sub(r"<style.*?</style>|<[^>]+>", "", text, flags=re.S)))
+        names.setdefault(text, {})[name] = None
+    return "\n".join(f"{', '.join(owners)}:\n\n{text}" for text, owners in names.items())
+
+
+def copyright_file(ffmpeg_files, packages, licences, prefix):
     common = "/usr/share/common-licenses"
     comment = (
         "Contains Rust crates (texts in RUST-CRATES.txt and under Help > Licenses), ONNX Runtime 1.31\n"
@@ -109,12 +120,11 @@ def copyright_file(ffmpeg_files, packages, licences):
         f"License: GPL-3\nComment:\n{indented(comment)}",
     ]
     names = "\n ".join(f"usr/lib/sharpcut/lib/{name}" for name in sorted(ffmpeg_files))
-    ffmpeg = f"Files: {names}\nCopyright: 2000-2026 the FFmpeg developers\nLicense: GPL-3+\n"
-    nvenc = licences / "ffmpeg" / "nv-codec-headers.txt"
-    if nvenc.is_file():
-        text = "Compiled into these, from nv-codec-headers:\n\n" + nvenc.read_text(errors="replace")
-        ffmpeg += f"Comment:\n{indented(text)}"
-    stanzas.append(ffmpeg)
+    text = "FFmpeg and the libraries linked into these files:\n\n" + compiled_in(prefix / "licenses")
+    stanzas.append(
+        f"Files: {names}\nCopyright: 2000-2026 the FFmpeg developers and the holders named below\n"
+        f"License: GPL-3+\nComment:\n{indented(text)}"
+    )
     for package, files in sorted(packages.items()):
         stanzas.append(files_stanza(package, [f"lib/{name}" for name in files]))
     stanzas.append(f"License: GPL-3\n The full text is in {common}/GPL-3.\n")
@@ -129,7 +139,7 @@ def files_stanza(package, files):
 
 
 def licence_stanza(package, licences):
-    return f"License: {package}\n{indented((licences / f'{package}.txt').read_text(errors='replace'))}"
+    return f"License: {package}\n{indented((licences / package / 'copyright').read_text(errors='replace'))}"
 
 
 def dawn(libs, licences):
@@ -145,21 +155,20 @@ def dawn(libs, licences):
         copyright.write("\n" + files_stanza("Dawn", ["lib/libwebgpu_dawn.so"]) + "\nLicense: Dawn\n" + indented(text))
 
 
-def fallback(program, folder, licences, *names):
+def fallback(folder, licences, *names):
     folder, licences = pathlib.Path(folder), pathlib.Path(licences)
-    out = subprocess.run(["ldd", program], capture_output=True, text=True, check=True).stdout
-    found = dict(re.findall(r"^\s*(\S+) => (/\S+) ", out, re.M))
+    folder.mkdir()
+    out = subprocess.run(["/sbin/ldconfig", "-p"], capture_output=True, text=True, check=True).stdout
+    found = dict(re.findall(r"^\s*(\S+) \(.*\) => (/\S+)$", out, re.M))
     packages, files = {}, {}
     for name in names:
         if name not in found:
-            sys.exit(f"{program} does not load {name} from this system")
+            sys.exit(f"{name} is not installed")
         path = pathlib.Path(found[name])
         package = ship_licence(name, path, licences)
-        stem = name.split(".so")[0]
-        (folder / stem).mkdir(parents=True)
-        shutil.copyfile(path, folder / stem / name)
+        shutil.copyfile(path, folder / name)
         packages.setdefault(package, []).append(name)
-        files.setdefault(package, []).append(f"{folder.name}/{stem}/{name}")
+        files.setdefault(package, []).append(f"{folder.name}/{name}")
     with open(licences / "LIBRARY-SOURCES.txt", "a") as sources:
         sources.write(source_lines(packages))
     with open(licences / "copyright", "a") as copyright:
@@ -190,12 +199,12 @@ def main(program, libs, licences, prefix):
             queue.append(path)
     with open(licences / "LIBRARY-SOURCES.txt", "a") as sources:
         sources.write(source_lines(packages))
-    copyright_file(ffmpeg_files, packages, licences)
+    copyright_file(ffmpeg_files, packages, licences, prefix)
     dawn(libs, licences)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 5 and sys.argv[1] == "--fallback":
+    if len(sys.argv) > 4 and sys.argv[1] == "--fallback":
         fallback(*sys.argv[2:])
     elif len(sys.argv) == 5:
         main(*sys.argv[1:])

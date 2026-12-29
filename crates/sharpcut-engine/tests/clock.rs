@@ -14,8 +14,7 @@ fn millis(t: Timestamp) -> f64 {
     t.to_seconds() * 1000.0
 }
 
-// Scheduling stalls only ever make real elapsed time larger than the sleep, so
-// the tolerance is measured against the real elapsed time, not a fixed bound.
+// Stalls only lengthen the real time, so the tolerance is measured against it.
 fn assert_near(actual: Timestamp, expected_ms: f64, tol_ms: f64) {
     let got = millis(actual);
     assert!(

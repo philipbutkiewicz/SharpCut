@@ -1,8 +1,5 @@
-//! Audio-clocked player: a control thread owns the state and spawns, per opened
-//! file, a demux thread, a video thread and an audio thread joined by bounded
-//! queues. A seek bumps a generation in the shared `Gate`; every stage drops
-//! work tagged with an older one. `Event`s are queued to a separate thread, so
-//! a slow callback never stalls decoding.
+//! One control thread and per file demux, video and audio threads. A seek bumps a generation in
+//! `Gate`; stages drop older work. Events go out on their own thread so callbacks never stall.
 
 mod audio;
 mod audio_ctl;
@@ -48,21 +45,18 @@ pub struct PresentedFrame {
     pub pts: Timestamp,
     pub picture: VideoPicture,
     pub generation: u64,
-    /// Clockwise degrees to turn the picture for display.
+    /// Clockwise degrees.
     pub rotation: u16,
 }
 
-/// The frame the sink was last given.
 #[derive(Clone, Copy, Debug)]
 pub struct OnScreen {
-    /// Timeline time.
     pub pts: Timestamp,
-    /// Playback ended, or the last seek aimed at the very end.
     pub at_end: bool,
 }
 
 const SETTLE_LIMIT: Duration = Duration::from_secs(2);
-/// A pause leaves the clock on the shown frame unless it is further off than this.
+/// A pause leaves the clock on the shown frame unless further off than this.
 const PAUSE_SNAP_US: i64 = 500_000;
 
 #[derive(Clone, Copy, Default)]
@@ -71,17 +65,14 @@ struct Screen {
     /// Seek generation and goal serial of the last frame presented.
     answered: (u64, u64),
     presenting: bool,
-    /// The frames either side of `pts`, when the video thread still holds them.
     prev: Option<Timestamp>,
     next: Option<Timestamp>,
 }
 
-/// `present` runs on the video thread and should return quickly.
 pub trait VideoSink: Send + Sync {
     fn present(&self, frame: PresentedFrame);
 
-    /// `present` for a sink that may be unable to take a frame just now: `Some` hands it back,
-    /// and a frame that has to be seen is offered again.
+    /// `Some` hands the frame back; one that has to be seen is offered again.
     fn try_present(&self, frame: PresentedFrame) -> Option<PresentedFrame> {
         self.present(frame);
         None
@@ -93,9 +84,8 @@ pub struct PlayerSettings {
     pub hardware_decode: bool,
     pub audio: AudioSettings,
     pub audio_track: Option<usize>,
-    /// Bounds the back-step history of large software pictures.
     pub history_bytes: usize,
-    /// Tests only: the frame scan waits while this is set, to step before the list is ready.
+    /// Tests only: the frame scan waits while set.
     #[doc(hidden)]
     pub hold_scan: Option<Arc<AtomicBool>>,
 }
@@ -112,21 +102,15 @@ impl Default for PlayerSettings {
     }
 }
 
-/// `SetAudioTrack`, `SetAudioSettings`, `Step` and `SetSpeed` take effect
-/// immediately. `SetHardwareDecode` is a one-shot override that applies to the
-/// next `Open` only.
+/// `SetHardwareDecode` is a one-shot override for the next `Open`; the others act at once.
 #[derive(Clone, Debug)]
 pub enum Command {
     Open {
         clips: Vec<PathBuf>,
         settings: PlayerSettings,
     },
-    /// Appends clips to, or removes clips from the end of, the loaded list
-    /// without interrupting playback; answered by `PlaylistChanged`. The new
-    /// list must be non-empty and start with the loaded clips, or be a prefix of
-    /// them. Anything else is rejected with `Error(PlayerBadPlaylist)` and the
-    /// player stays as it was. A list identical to the loaded one changes nothing but
-    /// is still answered by `PlaylistChanged`. Never emits `OpenStarted` or `Opened`.
+    /// The list must be non-empty and extend the loaded one or be a prefix of it, else
+    /// `Error(PlayerBadPlaylist)`. Answered by `PlaylistChanged`, never `OpenStarted` or `Opened`.
     SetPlaylist {
         clips: Vec<PathBuf>,
     },
@@ -145,7 +129,7 @@ pub enum Command {
     SetMuted(bool),
     SetAudioTrack(usize),
     SetAudioSettings(AudioSettings),
-    /// Gives the output device up until `ResumeAudio`, for another stream to use it.
+    /// Until `ResumeAudio`.
     SuspendAudio,
     ResumeAudio,
     SetHardwareDecode(bool),
@@ -155,22 +139,18 @@ pub enum Command {
 pub struct ClipSpan {
     pub index: usize,
     pub info: MediaInfo,
-    /// Timeline base of the clip, in 1/1_000_000.
+    /// In 1/1_000_000.
     pub offset: Timestamp,
     pub duration: Timestamp,
 }
 
-/// Keyframe and frame times in `KeyframesReady` and `FrameIndexReady` are
-/// clip-local: container time minus the clip's start.
+/// Times in `KeyframesReady` and `FrameIndexReady` are clip-local.
 #[derive(Clone, Debug)]
 pub enum Event {
-    /// Sent once per `Open` command, after the previous open is torn down and before any event of the new one.
+    /// After the previous open is torn down and before any event of the new one.
     OpenStarted,
     Opened(Vec<ClipSpan>),
-    /// The playlist grew or shrank through `SetPlaylist`: every clip's span,
-    /// offsets computed as for `Opened`. Sent after the change took effect and
-    /// after the index scans of removed clips were stopped, so no
-    /// `KeyframesReady` or `FrameIndexReady` of a removed clip can follow it.
+    /// Sent after removed clips' scans stopped, so none of their index events can follow.
     PlaylistChanged(Vec<ClipSpan>),
     KeyframesReady {
         clip: usize,
@@ -187,8 +167,7 @@ pub enum Event {
         clip: usize,
         frames: FrameIndex,
     },
-    /// Sent only for files that cannot seek until they have been read: whole
-    /// percent while reading, then `None` once seeking is instant.
+    /// Only for files that cannot seek until read: percent, then `None`.
     Indexing {
         /// The clips being read are those below this index.
         end: usize,
@@ -198,7 +177,7 @@ pub enum Event {
 
 type EventTx = Sender<Event>;
 
-/// Shared by everything that feeds the output, which is given up exactly once.
+/// The output is given up exactly once.
 struct AudioLink {
     enabled: AtomicBool,
     clock: PlaybackClock,
@@ -226,8 +205,6 @@ pub enum OpenKind {
     VideoDecoder,
 }
 
-/// One demuxer or video decoder opened by the pipeline, with the playback
-/// position at that moment.
 #[derive(Clone, Debug)]
 pub struct OpenRecord {
     pub kind: OpenKind,
@@ -235,15 +212,12 @@ pub struct OpenRecord {
     pub position: Timestamp,
 }
 
-/// What the pipeline opened and dropped since the last `Open`. The index scan reads its
-/// own demuxers and is not counted.
 #[derive(Clone, Debug, Default)]
 pub struct ClipStats {
-    /// Packets read by whole-file scans, which only files without a seek index get.
+    /// Only files without a seek index are scanned.
     pub scan_packets: u64,
     pub max_demuxers: usize,
     pub opens: Vec<OpenRecord>,
-    /// Frames playback passed over because their time was over already.
     pub late_frames: u64,
 }
 
@@ -337,18 +311,16 @@ impl ClipDecoders {
 struct ClipRt {
     path: PathBuf,
     info: MediaInfo,
-    /// Container start, in 1/1_000_000.
+    /// In 1/1_000_000.
     start: Timestamp,
     offset: Timestamp,
     duration: Timestamp,
     has_audio: bool,
     decoders: OnceLock<Arc<ClipDecoders>>,
-    /// Filled by the scan for a file that has no seek index of its own.
     seek_index: OnceLock<Vec<IndexEntry>>,
     needs_index: AtomicBool,
-    /// Hardware decoding failed on this clip: it is opened in software from then on.
     software: AtomicBool,
-    /// Timeline time of the last frame once read from the packets, and the reads tried.
+    /// The tries made at reading it.
     last_frame: Mutex<(Option<Timestamp>, u8)>,
 }
 
@@ -385,12 +357,10 @@ impl ClipRt {
         }
     }
 
-    /// Container time to clip-local time, exact in the packet's own time base.
     fn local(&self, t: Timestamp) -> Timestamp {
         Timestamp::new(t.pts - self.start.rescale(t.tb).pts, t.tb)
     }
 
-    /// Offset zero keeps the stream time base, so a single clip stays exact.
     fn timeline(&self, t: Timestamp) -> Timestamp {
         self.on_timeline(self.local(t))
     }
@@ -407,9 +377,7 @@ impl ClipRt {
         self.decoders.get().cloned()
     }
 
-    /// The last frame, from the packets read to the end of the file without decoding anything.
-    /// Only a verified time is kept; a failed read is tried again, a few times at most. A file
-    /// that has to be scanned first is not read here.
+    /// A failed read is retried a few times. A file that has to be scanned first is not read here.
     fn last_frame(&self) -> Option<Timestamp> {
         const TRIES: u8 = 2;
         let mut known = self.last_frame.lock().unwrap_or_else(|e| e.into_inner());
@@ -437,43 +405,38 @@ struct Pipeline {
     writer: Option<Arc<Mutex<AudioWriter>>>,
     clips: Mutex<Vec<Arc<ClipRt>>>,
     probe: Arc<Probe>,
-    /// One past the highest clip index any stage has opened.
+    /// One past the highest.
     touched: AtomicUsize,
     speed: AtomicU64,
     ended: AtomicBool,
-    /// The scan reports only after `Opened`.
     opened: AtomicBool,
-    /// Where the audio of a clip ends in one generation, once its decoder is drained.
+    /// (generation, clip, end)
     audio_end: Mutex<Option<(u64, usize, i64)>>,
     audio_ctl: audio_ctl::Shared,
     seek_lock: Mutex<()>,
     frames: Mutex<Vec<Option<Frames>>>,
-    /// Clips whose index events were sent.
     reported: Mutex<Vec<bool>>,
     screen: Mutex<Screen>,
-    /// Steps not issued yet, negative for back; they wait for the frame of the one before.
+    /// Negative for back.
     steps: Mutex<i64>,
     scan_hold: Option<Arc<AtomicBool>>,
 }
 
 #[derive(Clone)]
 enum Frames {
-    /// Timeline time of every frame, from a scan of the whole file.
     All(Arc<Vec<Timestamp>>),
     Lazy(FrameIndex),
 }
 
-/// A seek this far ahead of the playhead waits for a missing seek index.
+/// Such a seek ahead waits for a missing seek index.
 const LONG_SEEK_US: i64 = 5_000_000;
 
-/// `clip` is the index in the playlist the packet was read from; the packet
-/// times are that clip's container times.
+/// Packet times are that clip's container times.
 enum Item {
     Packet {
         generation: u64,
         clip: usize,
-        /// Counts the video packets of a generation. A gap means that a seek threw some away:
-        /// it clears the queue before the generation changes.
+        /// A gap means a seek threw packets away: it clears the queue before the generation moves.
         number: u64,
         packet: Packet,
     },
@@ -500,7 +463,7 @@ impl Pipeline {
         self.lock_clips().len()
     }
 
-    /// `rt` is still the clip at `index`, not one appended after an undo.
+    /// Not one appended after an undo.
     fn is_current(&self, index: usize, rt: &Arc<ClipRt>) -> bool {
         self.clip(index).is_some_and(|c| Arc::ptr_eq(&c, rt))
     }
@@ -519,7 +482,6 @@ impl Pipeline {
             .map_or(Timestamp::new(0, MICROS), |c| c.end())
     }
 
-    /// The clip a timeline time falls in: the last one starting at or before it.
     fn resolve(&self, t: Timestamp) -> (usize, Arc<ClipRt>) {
         let us = t.rescale(MICROS).pts;
         let clips = self.lock_clips();
@@ -586,7 +548,6 @@ impl Pipeline {
         }
     }
 
-    /// As `set_audio_generation`, for sound that goes on from what was played last.
     fn continue_audio_generation(&self, epoch: u64) {
         if let Some(w) = &self.writer {
             w.lock()
@@ -606,7 +567,6 @@ impl Pipeline {
         }
     }
 
-    /// Timeline times including the frames on either side of `at`.
     fn frames_near(&self, clip: usize, at: Timestamp) -> Option<Arc<Vec<Timestamp>>> {
         match self.frames_of(clip)? {
             Frames::All(list) => Some(list),
@@ -649,7 +609,6 @@ impl Pipeline {
         self.steps.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The frame of the current seek or step is up.
     fn settled(&self, snap: &GateState, screen: &Screen) -> bool {
         screen.answered.0 == snap.seek_gen
             && snap
@@ -658,7 +617,6 @@ impl Pipeline {
                 .is_none_or(|g| g.serial == screen.answered.1)
     }
 
-    /// Waits for seeks and steps in flight. While playing it is whatever is up now.
     fn frame_on_screen(&self) -> Option<OnScreen> {
         let deadline = Instant::now() + SETTLE_LIMIT;
         loop {
@@ -683,8 +641,6 @@ impl Pipeline {
         }
     }
 
-    /// Keeps playing if it was playing, once the first frame is up. Safe to
-    /// call from any thread.
     fn seek(&self, target: Timestamp, kind: GoalKind) {
         let _guard = self.lock_seek();
         *self.pending_steps() = 0;
@@ -695,9 +651,7 @@ impl Pipeline {
         self.seek_from(target, kind, 0, None);
     }
 
-    /// The decoder of `generation` was replaced: decoding starts over where that generation was
-    /// going, or at the playhead once it got there. `reached` is the goal whose picture is up. A
-    /// seek that came in meanwhile stands as it is.
+    /// A seek that came in meanwhile stands. `reached` is the goal whose picture is up.
     fn restart(&self, generation: u64, reached: Option<u64>) {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
@@ -716,8 +670,7 @@ impl Pipeline {
         }
     }
 
-    /// MPEG-TS can land after the target: tries again from further back.
-    /// False when the demuxer was already sent to the start of the clip.
+    /// MPEG-TS can land after the target. False when already at the clip start.
     fn seek_earlier(&self, generation: u64) -> bool {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
@@ -775,10 +728,7 @@ impl Pipeline {
         });
     }
 
-    /// The first frame of a generation is on screen. An exact goal moves the
-    /// clock onto that frame and lets it run again if playback was wanted; a
-    /// scrub keeps the clock held at the scrub position. `at` is absent when
-    /// the generation produced no frame at all.
+    /// A scrub keeps the clock held; `at` is absent when the generation produced no frame.
     fn settle(&self, generation: u64, kind: GoalKind, at: Option<Timestamp>) {
         let total = self.total();
         // Read outside the gate: a step queued behind this frame holds the clock back.
@@ -811,7 +761,6 @@ impl Pipeline {
         }
     }
 
-    /// A frame was lost: the decoder no longer follows the index.
     fn note_gap(&self, generation: u64) {
         self.gate.update(|g| {
             if g.seek_gen == generation {
@@ -820,7 +769,6 @@ impl Pipeline {
         });
     }
 
-    /// `note_gap` for a late frame about to be dropped. False when the goal has moved on.
     fn drop_frame(&self, generation: u64, serial: Option<u64>) -> bool {
         self.gate.update(|g| {
             let same = g.seek_gen == generation && g.goal.map(|goal| goal.serial) == serial;
@@ -849,7 +797,6 @@ impl Pipeline {
         self.issue_steps();
     }
 
-    /// With a frame list the steps that piled up are taken in one jump.
     fn issue_steps(&self) {
         let pending = *self.pending_steps();
         let snap = self.gate.snapshot();
@@ -939,7 +886,6 @@ impl Pipeline {
         }
     }
 
-    /// Whether the step from the frame at `at` is known to leave clip `index` without decoding.
     fn ends_step(&self, index: usize, at: Timestamp, forward: bool) -> bool {
         let Some(c) = self.clip(index) else {
             return false;
@@ -953,8 +899,7 @@ impl Pipeline {
         }
     }
 
-    /// A step found no frame in clip `index`: the decoder reached its end or its start. False
-    /// when there is nowhere to go and the step is over.
+    /// False when there is nowhere to go.
     fn step_over(&self, generation: u64, index: usize, forward: bool) -> bool {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
@@ -978,8 +923,6 @@ impl Pipeline {
         true
     }
 
-    /// The step left clip `index`: the first frame of the next clip, or the
-    /// last frame of the previous one.
     fn step_across(&self, index: usize, forward: bool) -> StepPlan {
         if forward {
             return match self.clip(index + 1) {
@@ -999,8 +942,7 @@ impl Pipeline {
         }
     }
 
-    /// Moves the goal of the running generation forward: the decoder is
-    /// already part-way there, so nothing is flushed. False when a frame was lost since.
+    /// The decoder is already part way there. False when a frame was lost since.
     fn retarget(&self, generation: u64, target: Timestamp, step: Option<bool>) -> bool {
         self.gate.update(|g| {
             if g.seek_gen == generation
@@ -1018,7 +960,6 @@ impl Pipeline {
         })
     }
 
-    /// Asks the video thread for a frame it still holds: nothing is decoded.
     fn replay(&self, generation: u64, target: Timestamp) {
         self.ended.store(false, Ordering::Release);
         self.gate.update(|g| {
@@ -1037,8 +978,6 @@ impl Pipeline {
         });
     }
 
-    /// The video thread no longer holds the frame it was asked to replay. Queued steps still
-    /// apply to that frame.
     fn seek_replayed(&self, generation: u64, goal: Goal) {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
@@ -1049,8 +988,7 @@ impl Pipeline {
 
     fn play(&self) {
         let _guard = self.lock_seek();
-        // A step still queued behind the seek's frame goes out when that frame is answered;
-        // playback starts from the stepped frame.
+        // A step queued behind the seek's frame goes out when it is answered.
         self.issue_steps();
         let queued = *self.pending_steps() != 0;
         let snap = self.gate.snapshot();
@@ -1081,10 +1019,7 @@ impl Pipeline {
         });
     }
 
-    /// The last queued step is out. A `play` that came before it was issued left the decoder and
-    /// the audio where the step found them: playing from the stepped frame is the seek `play`
-    /// does for a step that was already out. That seek shows the frame a second time when the
-    /// step was a replay, which the first seek's frame had already shown.
+    /// A `play` before the last step was issued left decoder and audio behind: seek from it.
     fn finish_steps(&self) {
         *self.pending_steps() = 0;
         let snap = self.gate.snapshot();
@@ -1097,9 +1032,7 @@ impl Pipeline {
         }
     }
 
-    /// The last step is out and no seek follows. `settle` held the clock back for it, and nothing
-    /// else starts it when the step leads to no frame: nothing is on screen, or the video ends
-    /// there. A step that is not answered yet, or a clock that was never held, is left alone.
+    /// `settle` held the clock for steps; nothing else releases it when a step leads to no frame.
     fn release_after_steps(&self) {
         let screen = *self.screen();
         self.gate.update(|g| {
@@ -1117,7 +1050,6 @@ impl Pipeline {
         self.pause_locked();
     }
 
-    /// The clock is left on the frame on screen.
     fn pause_locked(&self) {
         self.pause_clock();
         let snap = self.gate.snapshot();
@@ -1132,12 +1064,11 @@ impl Pipeline {
         }
     }
 
-    /// A frame refused during playback went up after the pause had settled on an older one.
     fn clock_to_picture(&self, generation: u64, pts: Timestamp) {
         let _guard = self.lock_seek();
         let snap = self.gate.snapshot();
         let screen = *self.screen();
-        // A step already on its way has set the clock to its own frame.
+        // A step on its way has set the clock to its own frame.
         if snap.playing
             || snap.seek_gen != generation
             || !self.settled(&snap, &screen)
@@ -1164,8 +1095,7 @@ impl Pipeline {
         self.set_audio_generation(epoch);
     }
 
-    /// Playback stopped by itself at the end of the video. A seek that got in
-    /// first wins: `generation` is the one the caller saw the end of.
+    /// A seek that got in first wins: `generation` is the one the caller saw the end of.
     fn finish(&self, generation: u64, clip: usize) {
         let _guard = self.lock_seek();
         if self.gate.snapshot().seek_gen != generation || self.has_clip_after(clip) {
@@ -1176,7 +1106,6 @@ impl Pipeline {
         let _ = self.events.send(Event::Ended);
     }
 
-    /// The clock moves past the last frame to the duration.
     fn hold_at_end(&self) {
         self.clock.reset(self.total(), self.gate.snapshot().epoch);
         self.ended.store(true, Ordering::Release);
@@ -1293,14 +1222,8 @@ impl Drop for CountGuard {
 enum Msg {
     Cmd(Command),
     OnScreen(Sender<Option<OnScreen>>),
-    /// The number of the output that is gone.
     OutputLost(u64),
-    /// The number of the output whose system default is another device now.
-    DefaultMoved {
-        output: u64,
-        unasked: bool,
-    },
-    /// The number of the output a followed default could not be opened on.
+    DefaultMoved { output: u64, unasked: bool },
     OutputFailed(u64),
     Quit,
 }
@@ -1317,8 +1240,7 @@ pub struct Player {
 }
 
 impl Player {
-    /// `on_event` runs on a dedicated thread and must not block for long.
-    /// `sink.present` runs on the video thread.
+    /// `on_event` must not block for long; `sink.present` runs on the video thread.
     pub fn new(
         sink: Arc<dyn VideoSink>,
         audio: Box<dyn AudioBackend>,
@@ -1329,8 +1251,7 @@ impl Player {
         let events = {
             let closing = closing.clone();
             thread::spawn(move || {
-                // Backends keep event senders alive through their feed, so
-                // disconnection alone cannot end this loop.
+                // Backends keep senders alive, so disconnection cannot end the loop.
                 loop {
                     match event_rx.recv_timeout(EVENT_POLL) {
                         Ok(e) => on_event(e),
@@ -1388,7 +1309,6 @@ impl Player {
         let _ = self.tx.send(Msg::Cmd(cmd));
     }
 
-    /// The frame on screen once every command sent before has taken effect.
     /// Blocks while a seek or step is decoding.
     pub fn frame_on_screen(&self) -> Option<OnScreen> {
         let (tx, rx) = mpsc::channel();
@@ -1455,7 +1375,7 @@ impl Scan {
     }
 }
 
-/// Offsets chain from `start` (or zero) by the same rounded sums as the editor.
+/// The same rounded sums as the editor.
 fn clip_runtimes(
     paths: &[PathBuf],
     infos: impl Iterator<Item = MediaInfo>,
@@ -1473,17 +1393,13 @@ fn clip_runtimes(
 
 struct Control {
     tx: Sender<Msg>,
-    /// Counts the outputs opened, to tell a late loss of an earlier one.
     output: u64,
-    /// The output that could not be opened or died unused, if that was the last one tried.
     /// It still tells when the default moves.
     failed_output: Option<u64>,
-    /// Its loss is still to be announced, unless an output opens first.
     unannounced: bool,
-    /// The user knows that there is no sound: no more notices until some was heard, or the file or
-    /// the settings change.
+    /// No more notices until sound was heard, or the file or settings change.
     announced: bool,
-    /// The current output was opened for a default that the one before may have moved itself.
+    /// For a default the one before may have moved itself.
     opened_unasked: bool,
     sink: Arc<dyn VideoSink>,
     backend: Box<dyn AudioBackend>,
@@ -1495,12 +1411,10 @@ struct Control {
     volume: f32,
     muted: bool,
     audio_settings: AudioSettings,
-    /// Between `SuspendAudio` and `ResumeAudio`.
     suspended: bool,
-    /// Set by `SetHardwareDecode`; wins over `PlayerSettings` on the next `Open` only.
+    /// Wins over `PlayerSettings` on the next `Open` only.
     hardware_override: Option<bool>,
     queue: VecDeque<Msg>,
-    /// A long seek waiting for the clip's seek index.
     held: Option<(Timestamp, bool)>,
 }
 
@@ -1583,7 +1497,6 @@ impl Control {
         }
     }
 
-    /// Muted by choice, or because a scrub is showing pictures only.
     fn sync_mute(&mut self) {
         let scrubbing = self.active.as_ref().is_some_and(|a| a.pipeline.scrubbing());
         self.backend.set_muted(self.muted || scrubbing);
@@ -1841,8 +1754,7 @@ impl Control {
         let _ = self.events.send(Event::PlaylistChanged(p.spans()));
     }
 
-    /// Scans that reach into the removed clips are stopped and joined before
-    /// anything changes; those of kept clips that had not reported yet restart.
+    /// Scans reaching removed clips are stopped first; unreported kept ones restart.
     fn shorten(&mut self, p: &Arc<Pipeline>, len: usize) {
         let Some(a) = self.active.as_mut() else {
             return;

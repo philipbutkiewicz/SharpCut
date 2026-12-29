@@ -1,5 +1,4 @@
-//! Reads the OS light/dark scheme and forces the native chrome to match the setting.
-//! Inert until `start`, so headless tests never touch the platform.
+//! Inert until `start`, so that headless tests never touch the platform.
 
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
@@ -15,7 +14,7 @@ thread_local! {
     static TIMER: RefCell<slint::Timer> = RefCell::new(slint::Timer::default());
 }
 
-/// Call on the UI thread. A poll, because a forced window gets no OS change events.
+/// UI thread. Polls, because a forced window gets no OS change events.
 pub fn start(win: &MainWindow, appearance: i32) {
     STARTED.set(true);
     win.global::<Theme>().set_appearance(appearance);
@@ -48,7 +47,6 @@ pub fn sync(win: &MainWindow) {
     force_chrome(win, theme.get_appearance());
 }
 
-/// The application appearance covers title bar, menus and file dialogs.
 #[cfg(target_os = "macos")]
 fn force_chrome(_win: &MainWindow, appearance: i32) {
     use objc2::MainThreadMarker;
@@ -84,7 +82,7 @@ fn os_dark() -> Option<bool> {
     Some(style.is_some_and(|s| s.to_string() == "Dark"))
 }
 
-/// Title bar only: Slint themes the menu bar from OS theme events, which this does not raise.
+/// Title bar only: this raises no OS theme event, which themes Slint's menu bar.
 #[cfg(windows)]
 fn force_chrome(win: &MainWindow, appearance: i32) {
     use slint::winit_030::WinitWindowAccessor;
@@ -139,7 +137,7 @@ thread_local! {
     static X11_WRITES: Cell<u8> = const { Cell::new(0) };
 }
 
-/// The title bar winit draws where the desktop leaves that to the app, as GNOME does.
+/// Sets the title bar winit draws where the desktop leaves it to the app (GNOME).
 #[cfg(target_os = "linux")]
 fn force_chrome(win: &MainWindow, appearance: i32) {
     let os = os_dark();
@@ -153,7 +151,7 @@ fn force_chrome(win: &MainWindow, appearance: i32) {
         },
     };
     if WANTED.replace(Some((theme, os))) != Some((theme, os)) {
-        // Slint may still set its own after this, and X11 does not tell: repeat on the next polls.
+        // Slint may still set its own after this and X11 does not tell, so repeat.
         X11_WRITES.set(3);
     }
     write_theme(win.window(), theme);

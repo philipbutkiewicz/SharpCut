@@ -1,5 +1,3 @@
-//! Which working folder is used, whether it is usable, and the session that carries it.
-
 mod support;
 
 use std::fs;

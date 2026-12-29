@@ -19,15 +19,12 @@ pub struct PacketMeta {
     pub duration: i64,
     pub size: u32,
     pub key: bool,
-    /// Pre-roll the decoder discards, e.g. before an edit list's start.
     pub discard: bool,
     /// H.264 keyframe that is not an IDR (open GOP).
     pub non_idr: bool,
-    /// Why an HEVC splice cannot use the GOP starting here.
     pub block: Option<UnsupportedReason>,
 }
 
-/// Packets in decode order.
 #[derive(Clone, Debug)]
 pub struct StreamIndex {
     pub stream: usize,
@@ -44,7 +41,6 @@ pub struct PacketIndex {
 }
 
 impl StreamIndex {
-    /// Positions after `key_pos`, up to the next keyframe, shown before the key.
     pub fn leading(&self, key_pos: usize) -> Vec<usize> {
         let Some(key) = self.packets.get(key_pos).and_then(PacketMeta::time) else {
             return Vec::new();
@@ -68,8 +64,7 @@ impl StreamIndex {
     }
 }
 
-/// Seek targets (ticks of `tb`) at and ever further before `ts`, then `None`
-/// for the start of the file. MPEG-TS seeks can land late.
+/// `None` is the start of the file. MPEG-TS seeks can land late.
 pub(crate) fn seek_targets(ts: i64, tb: Rational) -> impl Iterator<Item = Option<i64>> {
     let second = tb.den as i64 / (tb.num as i64).max(1);
     [0, 2, 10, 60, 300]
@@ -79,13 +74,12 @@ pub(crate) fn seek_targets(ts: i64, tb: Rational) -> impl Iterator<Item = Option
 }
 
 impl PacketMeta {
-    /// Display time, falling back to dts.
     pub fn time(&self) -> Option<i64> {
         self.pts.or(self.dts)
     }
 }
 
-/// NAL length prefix size of an H.264 stream; `Some(None)` is Annex B.
+/// `Some(None)` is Annex B.
 fn h264_framing(params: &ff::codec::Parameters) -> Option<Option<usize>> {
     if params.id() != ff::codec::Id::H264 {
         return None;
@@ -100,8 +94,7 @@ fn h264_framing(params: &ff::codec::Parameters) -> Option<Option<usize>> {
     Some(avcc.then(|| unsafe { (*p.extradata.add(4) & 3) as usize + 1 }))
 }
 
-/// NAL length prefix size of an HEVC stream (`None` is Annex B), and whether
-/// its Dolby Vision RPUs can be carried over.
+/// `None` is Annex B; the bool says whether Dolby Vision RPUs can be carried over.
 fn hevc_framing(params: &ff::codec::Parameters) -> Option<(Option<usize>, bool)> {
     if params.id() != ff::codec::Id::HEVC {
         return None;
@@ -211,7 +204,7 @@ impl Source {
         Ok(Some((packet.stream(), meta)))
     }
 
-    /// Backward to the keyframe at `target` (video ticks); `None` is the start.
+    /// `target` is in video ticks; `None` is the start.
     fn rewind(&mut self, video: usize, target: Option<i64>) -> Result<bool, MediaError> {
         let Some(ts) = target else {
             self.ctx = open(&self.path)?;
@@ -229,9 +222,7 @@ impl Source {
         Ok(r >= 0)
     }
 
-    /// Packets from a keyframe at or before `at` (seconds) up to the first
-    /// keyframe after it and its leading pictures, with the audio that spans
-    /// them. Also returns that keyframe's time, `None` at the end of the file.
+    /// `at` is in seconds. Also returns the next keyframe's time, `None` at the end of the file.
     fn window(
         &mut self,
         video: usize,
@@ -264,7 +255,6 @@ impl Source {
                 .collect();
             let mut first = vec![None::<f64>; out.streams.len()];
             let mut reached = vec![f64::MIN; out.streams.len()];
-            // The last keyframe at or before `at`, and the first one after it.
             let (mut before, mut after) = (None::<f64>, None::<f64>);
             let (mut keyed, mut closed, mut late) = (false, false, false);
             while let Some((i, p)) = self.next(cancel)? {
@@ -285,8 +275,7 @@ impl Source {
                     } else if p.key
                         && let Some(t) = time
                     {
-                        // MPEG-TS seeks by position and can land anywhere before
-                        // the next keyframe. Frames just before `at` are needed.
+                        // MPEG-TS seeks can land late, but frames just before `at` are needed.
                         if before.is_none() && target.is_some() && t > at - 0.5 {
                             late = true;
                             break;
@@ -339,7 +328,6 @@ pub fn scan_packets(path: &Path, cancel: CancelCheck) -> Result<PacketIndex, Med
     Ok(PacketIndex { streams })
 }
 
-/// The packets needed to plan and copy one segment, and what reading them cost.
 #[derive(Debug)]
 pub struct Window {
     pub index: PacketIndex,
@@ -347,7 +335,7 @@ pub struct Window {
     pub bytes_read: u64,
 }
 
-/// Indexes only the surroundings of `start` and `end`, both relative to `origin`.
+/// `start` and `end` are relative to `origin`.
 pub fn index_segment(
     path: &Path,
     origin: Timestamp,
@@ -387,12 +375,11 @@ fn same_packet(a: &PacketMeta, b: &PacketMeta) -> bool {
     a.time() == b.time() && a.size == b.size
 }
 
-/// Decode position. Missing only on the first packets of a file or a seek.
+/// Missing only on the first packets of a file or a seek.
 fn order(p: &PacketMeta) -> i64 {
     p.dts.or(p.pts).unwrap_or(i64::MIN)
 }
 
-/// Joins overlapping windows of one file.
 pub fn merge_indexes(parts: &[&PacketIndex]) -> PacketIndex {
     let Some(first) = parts.first() else {
         return PacketIndex::default();

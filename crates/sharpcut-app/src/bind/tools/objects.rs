@@ -1,5 +1,3 @@
-//! The Detect Objects dialog, its results and the boxes over the video.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,7 +21,7 @@ use crate::ui_bridge::format_time;
 use crate::{BoxRow, ClassRow, JobsState, MainWindow, ObjectsRow, ObjectsState, ViewsState};
 
 const EVERY_MS: [u32; 4] = [500, 1000, 2000, 5000];
-/// After the model's own.
+/// Listed after the model's own value.
 const CONFIDENCE: [f32; 4] = [0.25, 0.4, 0.6, 0.8];
 
 struct Found {
@@ -39,12 +37,10 @@ struct View {
     spans: Vec<(i64, i64)>,
     position: i64,
     results: HashMap<PathBuf, Rc<Found>>,
-    /// Which sample's boxes are on screen.
     drawn: Option<(PathBuf, usize)>,
     model: Option<Chosen>,
 }
 
-/// The model the dialog is set to.
 struct Chosen {
     id: String,
     confidence: f32,
@@ -54,7 +50,7 @@ struct Chosen {
 }
 
 impl View {
-    /// The clip under the playhead: its path and timeline offset.
+    /// Path and timeline offset in microseconds.
     fn clip(&self) -> Option<(PathBuf, i64)> {
         let index = self
             .spans
@@ -104,7 +100,7 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
     });
 }
 
-/// The clip under the playhead and the time into it, in milliseconds.
+/// Path and time into the clip in milliseconds.
 pub(super) fn current_frame() -> Option<(PathBuf, i64)> {
     VIEW.with_borrow(|v| {
         let (source, offset) = v.clip()?;
@@ -119,7 +115,6 @@ fn percent(v: f32) -> String {
     )
 }
 
-/// A new model brings its own thresholds; the classes left out are remembered.
 pub(super) fn set_model(win: &MainWindow, model: Option<(String, Manifest, Vec<String>)>) {
     let s = win.global::<ObjectsState>();
     let fresh = VIEW.with_borrow_mut(|v| {
@@ -147,7 +142,6 @@ pub(super) fn set_model(win: &MainWindow, model: Option<(String, Manifest, Vec<S
     show_classes(win);
 }
 
-/// The rows matching the search, and whether there is anything to start.
 fn show_classes(win: &MainWindow) {
     let s = win.global::<ObjectsState>();
     let filter = s.get_class_filter().trim().to_lowercase();
@@ -199,7 +193,7 @@ fn set_classes(indices: &[i32], on: bool) {
 
 fn toggle(win: &MainWindow, index: i32, on: bool) {
     set_classes(&[index], on);
-    // The row is updated in place so the box keeps the keyboard.
+    // Updated in place so that the box keeps the keyboard.
     let rows = win.global::<ObjectsState>().get_classes();
     for i in 0..rows.row_count() {
         if let Some(mut row) = rows.row_data(i)
@@ -254,7 +248,6 @@ fn number(text: &str, range: std::ops::RangeInclusive<f32>) -> Option<f32> {
     range.contains(&n).then_some(n)
 }
 
-/// What the view on screen says to run with; marks the fields it cannot read.
 fn parameters(win: &MainWindow) -> Option<Parameters> {
     let s = win.global::<ObjectsState>();
     if !win.global::<ViewsState>().get_objects() {
@@ -419,7 +412,6 @@ fn seek(win: &MainWindow, row: i32) {
     });
 }
 
-/// Boxes of the sample at or just before the playhead.
 fn draw(win: &MainWindow) {
     let s = win.global::<ObjectsState>();
     let now = s.get_show_boxes().then(current).flatten();
@@ -466,7 +458,7 @@ fn draw(win: &MainWindow) {
     s.set_boxes(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Boxes a project had stored; a clip without frames has had them cleared.
+/// A clip without frames has had its stored boxes cleared.
 fn restore(win: &MainWindow, clips: &[ClipDetections]) {
     VIEW.with_borrow_mut(|v| {
         for c in clips {

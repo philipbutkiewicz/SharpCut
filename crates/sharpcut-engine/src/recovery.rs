@@ -1,5 +1,4 @@
-//! Unsaved changes of a saved project, kept in `<data>/recovery` for an app that ends without
-//! asking about them. `<id>.ron` is the copy, `<id>.lock` is held while somebody owns it.
+//! `<data>/recovery`: `<id>.ron` is the copy, `<id>.lock` is held while somebody owns it.
 
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -24,7 +23,6 @@ struct Stored {
 
 #[derive(Clone, Debug)]
 pub struct Recovery {
-    /// The project file the changes belong to.
     pub original: PathBuf,
     /// `file_stamp` of the project file the changes are based on.
     pub base: Option<String>,
@@ -32,7 +30,6 @@ pub struct Recovery {
     pub project: Project,
 }
 
-/// One copy, owned by this process until dropped.
 pub struct Claim {
     file: PathBuf,
     _lock: File,
@@ -60,7 +57,7 @@ fn held(error: &TryLockError) -> bool {
     }
 }
 
-/// Tells whether a project file still holds what it held; times differ between machines.
+/// Content based: times differ between machines.
 pub(crate) fn file_stamp(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| fnv1a(&[&bytes]))
 }
@@ -77,7 +74,6 @@ fn absolute(path: &Path) -> PathBuf {
 }
 
 impl Claim {
-    /// A new copy; nothing is written yet.
     pub fn new(dir: &Path) -> io::Result<Claim> {
         fs::create_dir_all(dir)?;
         let mut taken = io::Error::other("no free name for a recovery copy");
@@ -142,7 +138,6 @@ impl Claim {
     }
 }
 
-/// The id of a file of ours: `<id>.ron`, `<id>.lock` or a temporary of an unfinished write.
 fn id_of(name: &str) -> Option<&str> {
     name.strip_suffix(".ron")
         .or_else(|| name.strip_suffix(".lock"))
@@ -152,8 +147,7 @@ fn id_of(name: &str) -> Option<&str> {
         })
 }
 
-/// The copies no running process owns, newest first. What else nobody owns is removed, except
-/// copies that cannot be read.
+/// Removes the rest nobody owns, except unreadable copies.
 pub fn orphans(dir: &Path) -> Vec<(Claim, Recovery)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();

@@ -37,7 +37,6 @@ struct Dirs {
     media: PathBuf,
 }
 
-/// The video lies in the folder of the project, which the project file then names relatively.
 fn dirs(sample: &Generated, autosave: bool) -> Dirs {
     let tmp = tempfile::tempdir().unwrap();
     let (cfg, data) = (tmp.path().join("cfg"), tmp.path().join("data"));
@@ -81,7 +80,6 @@ impl Dirs {
 struct App {
     session: Session,
     events: Arc<Mutex<Vec<SessionEvent>>>,
-    /// The next replacement of the project panics while set.
     open_panics: Arc<AtomicBool>,
 }
 
@@ -113,7 +111,6 @@ impl App {
         }
     }
 
-    /// As the window starts it.
     fn gui(d: &Dirs) -> App {
         let app = App::start(&d.cfg, &d.data);
         app.send(UiCommand::CheckRecovery);
@@ -205,7 +202,6 @@ fn no_copy(d: &Dirs) {
     );
 }
 
-/// A saved project with one more segment than its file.
 fn unsaved(app: &App, d: &Dirs) {
     app.open(UiCommand::OpenMedia(vec![d.media.clone()]));
     app.save_as(d.project());
@@ -280,7 +276,6 @@ fn discarding_through_the_question_removes_the_copy() {
         let app = App::gui(&d);
         unsaved(&app, &d);
         copy_appears(&d);
-        // The question's Discard, then the command that was held, or the end of the app.
         if replace {
             app.send(discarding(UiCommand::Close));
             no_copy(&d);
@@ -316,7 +311,6 @@ fn a_discard_takes_the_copy_with_each_command_that_replaces_the_project() {
             skipped: 0,
             add: false,
         },
-        // Waits for the server first.
         UiCommand::OpenMedia(vec![server.url("/a.mp4").into()]),
         UiCommand::OpenUrl {
             url: server.url("/b.mp4").into(),
@@ -408,7 +402,6 @@ fn an_edit_after_a_discard_that_was_not_followed_by_a_quit_is_copied_again() {
     assert_eq!(d.copies().len(), 1);
 }
 
-/// Another copy of the app turned autosave on, and this one takes it over after the answer.
 #[test]
 fn autosave_turned_on_after_a_discard_writes_nothing() {
     let s = generate(Sample::AvH264);
@@ -502,7 +495,6 @@ fn the_copy_of_a_closed_app_is_offered_and_restored() {
     );
 }
 
-/// Somebody else's work: the project file with another content.
 fn saved_elsewhere(d: &Dirs) -> Vec<u8> {
     let mut p = Project::read(&d.project()).unwrap();
     p.view.zoom += 1.0;
@@ -652,7 +644,6 @@ fn what_no_running_app_holds_is_cleaned_up() {
     drop(running);
 }
 
-/// Not part of the recovery copy itself: a relink was a change before, too.
 #[test]
 fn a_relink_without_autosave_is_unsaved_and_copied() {
     let s = generate(Sample::AvH264);

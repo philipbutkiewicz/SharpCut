@@ -96,7 +96,6 @@ mod sidecar {
 
     use super::config;
 
-    /// A shell script stands in for Python.
     fn env(root: &Path, script: &str) -> Env {
         let env = Env::new(root.join("env"));
         let python = env.python();

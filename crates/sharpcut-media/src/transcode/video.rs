@@ -1,5 +1,3 @@
-//! Video filter graph and encoder.
-
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::path::PathBuf;
@@ -39,12 +37,10 @@ pub(super) enum Pass {
     Second(PathBuf),
 }
 
-/// What the stream says about its pictures, apart from the frames.
 pub(super) struct VideoSource {
     pub tb: Rational,
     pub frame_rate: Rational,
     pub matrix: Option<[i32; 9]>,
-    /// Mastering display and content light, as in `HDR_SIDE_DATA`.
     pub hdr: [Option<Vec<u8>>; 2],
 }
 
@@ -68,7 +64,6 @@ pub(super) fn encoder_error(name: &str) -> TranscodeError {
     }
 }
 
-/// What decides the shape of the filter graph.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Shape {
     width: i32,
@@ -83,7 +78,6 @@ struct Output {
     height: u32,
     sar: (i32, i32),
     format: Pixel,
-    /// Matrix and range of every picture.
     color: (Matrix, ffi::AVColorRange),
 }
 
@@ -115,21 +109,18 @@ pub(super) struct VideoChain<'a> {
     container: Container,
     threads: usize,
     source: VideoSource,
-    /// Set when parts differ: the HDR transfer every picture ends up in.
+    /// The HDR transfer all pictures end up in when parts differ.
     hdr_out: Option<Transfer>,
-    /// Some part of a join is HDR.
     any_hdr: bool,
     pass: Pass,
     cancel: CancelCheck<'a>,
     output: Option<Output>,
     graph: Option<Graph>,
     encoder: Option<Encoder>,
-    /// Pictures per second out of the graph.
     rate: Rational,
     stats_out: Vec<u8>,
-    /// Durations by pts, for encoders that leave their packets without one.
+    /// By pts, for encoders that leave packets without a duration.
     durations: HashMap<i64, i64>,
-    /// End of the latest input frame, in the source time base.
     input_end: i64,
     last_pts: Option<i64>,
     sent: u64,
@@ -137,7 +128,6 @@ pub(super) struct VideoChain<'a> {
     end: i64,
 }
 
-/// More than these and the encoder does not open.
 fn most_threads(encoder: &str) -> usize {
     match encoder {
         // Pictures encoded at once; its pool still has every thread.
@@ -194,7 +184,6 @@ impl<'a> VideoChain<'a> {
         self.any_hdr = true;
     }
 
-    /// Ends one input: the graph is drained, the encoder carries on.
     pub fn end_part(&mut self, out: &mut Vec<ff::Packet>) -> Result<(), TranscodeError> {
         self.flush_graph(out)
     }
@@ -203,7 +192,6 @@ impl<'a> VideoChain<'a> {
         self.source = source;
     }
 
-    /// Where the pictures encoded so far end, in `time_base`.
     pub fn end(&self) -> i64 {
         self.end
     }
@@ -270,8 +258,7 @@ impl<'a> VideoChain<'a> {
             return Ok(());
         };
         let mut source = graph.graph.get("in").ok_or(MediaError::Decode)?;
-        // SAFETY: the source belongs to the configured graph. The end time lets
-        // `fps` give the last frame its full length.
+        // SAFETY: source of the configured graph; the end time gives `fps` the last frame's length.
         let r = unsafe { ffi::av_buffersrc_close(source.as_mut_ptr(), self.input_end, 0) };
         if r < 0 {
             return Err(MediaError::Decode.into());
@@ -380,7 +367,7 @@ impl<'a> VideoChain<'a> {
             }
             let mut packet = ff::Packet::empty();
             let got = encoder.ctx.receive_packet(&mut packet);
-            // libvpx hands over its statistics once, when it has been drained.
+            // libvpx hands over its statistics once, when drained.
             if matches!(got, Err(ff::Error::Eof)) && matches!(self.pass, Pass::First(_)) {
                 // SAFETY: the context is open; stats_out is null or a C string.
                 unsafe {
@@ -437,7 +424,7 @@ impl<'a> VideoChain<'a> {
         let top_first = f.flags & ffi::AV_FRAME_FLAG_TOP_FIELD_FIRST != 0;
         let matrix = self.source.matrix.or_else(|| frame_matrix(frame));
         let (turns, swaps) = matrix.map_or((Vec::new(), false), |m| autorotate(&m));
-        // A DVD raster kept as it is stays interlaced; turned fields would not.
+        // A DVD raster kept as is stays interlaced; turned fields would not.
         let keeps_fields = self.container == Container::MpegPs
             && self.target.size == Some((shape.width as u32, shape.height as u32))
             && !swaps
@@ -502,8 +489,7 @@ impl<'a> VideoChain<'a> {
                 }
                 None => (even_up(w), even_up(h), sar),
             };
-            // MPEG-2 here is DVD-Video, which is in the SD colours; JPEG is
-            // read as full range BT.601.
+            // MPEG-2 here is DVD-Video (SD colours); JPEG is read as full range BT.601.
             let color = match self.container {
                 Container::MpegPs => (sd_matrix(height), ffi::AVColorRange::AVCOL_RANGE_MPEG),
                 _ if self.target.encoder == "mjpeg" => (
@@ -662,7 +648,6 @@ impl<'a> VideoChain<'a> {
         })
     }
 
-    /// The output's frame rate, if it is not the source's timing.
     fn fps(&self) -> Option<Rational> {
         self.target.fps.or_else(|| {
             // AVI has no timestamps; MPEG-2 has a fixed rate.
@@ -755,7 +740,7 @@ impl<'a> VideoChain<'a> {
         let mut options = settings_for(name, &self.target.rate, self.target.speed);
         let mut extra: Vec<(&str, String)> = Vec::new();
         if name == "mpeg2video" {
-            // Half a second or so, as DVD-Video allows.
+            // About half a second, as DVD-Video allows.
             let gop = if frame.height() == 576 { "15" } else { "18" };
             extra.push(("g", gop.into()));
         }
@@ -791,8 +776,7 @@ impl<'a> VideoChain<'a> {
         }
         options.append(&mut extra);
 
-        // SAFETY: the context is not open yet and was allocated for this codec; the
-        // frame's side data is copied into buffers the context owns.
+        // SAFETY: not opened yet; the context copies the frame's side data.
         unsafe {
             let f = &*frame.as_ptr();
             let c = &mut *video.as_mut_ptr();
@@ -869,10 +853,8 @@ impl<'a> VideoChain<'a> {
         Ok(encoder)
     }
 
-    /// The headers are needed before the first packet is out, so another
-    /// encoder makes them from the same picture. It is closed again before the
-    /// real one opens: a driver may allow only one. FFmpeg's own headers can
-    /// be wrong without anyone noticing, so none from the driver is a failure.
+    /// A second encoder makes the headers, closed before the real one (drivers may allow one).
+    /// FFmpeg's own can be wrong unnoticed, so none from the driver is a failure.
     #[cfg(target_os = "linux")]
     fn vaapi_headers(
         &self,
@@ -896,7 +878,7 @@ impl<'a> VideoChain<'a> {
             .ok_or_else(|| encoder_error(name))
     }
 
-    /// The frame's own HDR metadata, else the stream's; none for SDR output.
+    /// `None` for SDR output.
     fn hdr_data(&self, frame: &ff::frame::Video, i: usize) -> Option<Vec<u8>> {
         // SAFETY: the frame is valid; side data holds `size` bytes.
         unsafe {
@@ -911,7 +893,6 @@ impl<'a> VideoChain<'a> {
         }
     }
 
-    /// The open encoder's parameters, with the HDR metadata the container writes.
     pub fn parameters(&self) -> Result<CodecParameters, MediaError> {
         let encoder = self.encoder.as_ref().ok_or(MediaError::Mux)?;
         let mut params = CodecParameters::new();
@@ -961,7 +942,6 @@ impl<'a> VideoChain<'a> {
     }
 }
 
-/// The format of the editing codecs, which `rate` or the source sets.
 fn own_format(encoder: &str, rate: &RateControl, source: Pixel) -> Option<Pixel> {
     let profile = match *rate {
         RateControl::Profile(p) => p,
@@ -978,15 +958,13 @@ fn own_format(encoder: &str, rate: &RateControl, source: Pixel) -> Option<Pixel>
     }
 }
 
-/// The name of the pixel format ProRes, DNxHR or FFV1 makes of `source`. None: another encoder,
-/// or 4:2:0 for want of a better one.
+/// `None`: another encoder, or 4:2:0 for want of a better one.
 pub fn editing_format(encoder: &str, rate: &RateControl, source: &str) -> Option<&'static str> {
     crate::probe::init();
     let format = own_format(encoder, rate, source.parse().ok()?)?;
     format.descriptor().map(|d| d.name())
 }
 
-/// Whether a re-encode to `target` keeps the alpha of pictures decoded as `format`.
 pub fn keeps_alpha(target: &VideoTarget, format: &str) -> bool {
     let f = &target.filters;
     // These have no pixel formats with alpha.
@@ -1001,7 +979,6 @@ pub fn keeps_alpha(target: &VideoTarget, format: &str) -> bool {
     !drops && (target.encoder == "gif" || kept().is_some_and(has_alpha))
 }
 
-/// The source's own format, if the encoder takes it: lossless stays lossless.
 fn source_format(own: Pixel, encoder: &str) -> Option<Pixel> {
     let own = match own {
         Pixel::YUVJ420P => Pixel::YUV420P,
@@ -1022,7 +999,7 @@ fn matrix_name(m: Matrix) -> Option<&'static str> {
     }
 }
 
-/// SDR, or HDR in the other transfer, into `to`. SDR white lands at 203 nits (BT.2408).
+/// SDR white lands at 203 nits (BT.2408).
 fn to_hdr(f: &ffi::AVFrame, to: Transfer) -> String {
     let mut unsaid = Vec::new();
     if f.color_trc == Transfer::AVCOL_TRC_UNSPECIFIED {
@@ -1086,7 +1063,6 @@ fn frame_matrix(frame: &ff::frame::Video) -> Option<[i32; 9]> {
     }
 }
 
-/// The filters the ffmpeg CLI inserts for a display matrix, and whether they swap the sides.
 fn autorotate(m: &[i32; 9]) -> (Vec<String>, bool) {
     // SAFETY: the matrix has nine entries.
     let mut theta = -unsafe { ffi::av_display_rotation_get(m.as_ptr()) }.round();
@@ -1125,7 +1101,6 @@ fn sd_matrix(height: u32) -> Matrix {
     }
 }
 
-/// The pixel aspect that shows a `w`x`h` raster at `dw`:`dh`.
 fn pixel_shape((dw, dh): (u32, u32), (w, h): (u32, u32)) -> (i32, i32) {
     let (n, d) = (u64::from(dw) * u64::from(h), u64::from(dh) * u64::from(w));
     let (mut a, mut b) = (n, d);
@@ -1139,7 +1114,6 @@ fn even_up(v: u32) -> u32 {
     v.max(1).next_multiple_of(2)
 }
 
-/// The size that shows a `w`x`h` picture inside the output without stretching it.
 fn fit((w, h): (u32, u32), sar: (i32, i32), (ow, oh): (u32, u32), osar: (i32, i32)) -> (u32, u32) {
     let [w_, h_, ow_, oh_] = [w, h, ow, oh].map(u128::from);
     let [n, d, on, od] = [sar.0, sar.1, osar.0, osar.1].map(|v| v.max(1) as u128);

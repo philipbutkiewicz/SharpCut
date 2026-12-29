@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Unique, so that two writers of one file cannot truncate or rename each other's.
+/// Unique, so two writers of one file cannot truncate or rename each other's.
 fn temp_path(path: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -12,7 +12,7 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// `path` plus `suffix`, numbered from 2 while that name is taken.
+/// Numbered from 2.
 pub(crate) fn free_name(path: &Path, suffix: &str) -> PathBuf {
     (1..)
         .map(|n| {
@@ -31,7 +31,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     atomic_write_with_hook(path, bytes, || Ok(()))
 }
 
-/// A failing `before_rename` leaves the temp file behind, as a crash would, and the target untouched.
+/// A failing `before_rename` leaves the temp file, as a crash would, and the target untouched.
 pub fn atomic_write_with_hook(
     path: &Path,
     bytes: &[u8],
@@ -52,7 +52,7 @@ pub fn atomic_write_with_hook(
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
-    // Directory fsync is not available on Windows; the rename itself is already atomic there.
+    // Windows has no directory fsync; the rename is already atomic there.
     #[cfg(unix)]
     if let Some(dir) = path.parent() {
         let dir = if dir.as_os_str().is_empty() {

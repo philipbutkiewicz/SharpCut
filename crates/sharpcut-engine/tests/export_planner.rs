@@ -21,7 +21,6 @@ use sharpcut_media::export::{
 use sharpcut_media::{MediaInfo, Rational, Timestamp};
 
 const TB: Rational = Rational::new(1, 1000);
-/// Container start time of every test clip, in ms.
 const ORIGIN: i64 = 1400;
 
 fn ms(v: i64) -> Timestamp {
@@ -53,7 +52,6 @@ fn stream(stream: usize, kind: StreamType, packets: Vec<PacketMeta>) -> StreamIn
     }
 }
 
-/// 10 s, 10 fps, a keyframe every second, one audio track.
 fn clip(id: u64, name: &str) -> ClipInput {
     ClipInput {
         id: ClipId(id),
@@ -582,7 +580,6 @@ fn a_rotation_warns_in_a_copy_that_loses_it() {
         );
         assert!(!warned(&req, clip(1, "a.mp4")), "{container:?}");
         assert_eq!(warned(&req, turned([1, ONE, -ONE, -1])), lost);
-        // Only scaled, rounded or empty.
         for matrix in [
             [2 * ONE, 0, 0, 2 * ONE],
             [ONE, 1, -1, ONE],
@@ -758,7 +755,6 @@ fn file_too_large_for_the_volume_blocks() {
     assert_eq!(p.dest.unwrap().max_file_bytes, Some(100));
 }
 
-/// Every keyframe after the first is a non-IDR one.
 fn open_gop(mut c: ClipInput) -> ClipInput {
     let mut index = (*c.index).clone();
     for (i, p) in index.streams[0].packets.iter_mut().enumerate() {
@@ -789,7 +785,6 @@ fn merge_of_a_later_part_copied_from_a_non_idr_keyframe_is_blocked() {
     req.mode = ExportMode::Separate;
     assert!(!open_gop_reason(&run(&req, &clips, &segs)));
 
-    // Exact mode on a keyframe, and a declined re-encode, copy from it too.
     req.mode = ExportMode::Merge;
     req.cut_mode = CutMode::Exact;
     assert!(open_gop_reason(&run(&req, &clips, &segs)));
@@ -879,7 +874,6 @@ fn merge_compares_the_display_metadata() {
     }
 }
 
-/// Pictures of one size can be cut out of different places.
 #[test]
 fn merge_compares_the_crop() {
     let mut b = clip(2, "b.mp4");
@@ -914,7 +908,6 @@ fn exact_cut_that_would_copy_an_open_gop_keyframe_is_blocked() {
         let p = run(&req, &clips, &segs);
         assert_eq!(kinds(&p), [BlockerKind::SegmentUnsupported], "{consent:?}");
         assert!(exact_open_gop(&p));
-        // The row stays, so that the keyframe cut can still be chosen.
         assert_eq!(p.consent_needed.len(), 1);
     }
 

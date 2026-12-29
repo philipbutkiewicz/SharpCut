@@ -10,14 +10,12 @@ import { TextField } from "../controls/text-field.slint";
 
 export global ChaptersState {
     in property <bool> shown;
-    // 0 YouTube, 1 CSV.
     in property <int> format;
-    // A result has arrived, so there is text to copy or save.
     in property <bool> ready;
     in property <string> preview;
     in property <string> clip-text;
     in property <[string]> warnings;
-    // 0 source, 1 merged. Forced: the timeline cannot be chosen.
+    // 0 source, 1 merged.
     in-out property <int> basis;
     in property <bool> merged;
     in property <bool> forced;
@@ -83,7 +81,6 @@ export component ChaptersDialog inherits Rectangle {
                 ChaptersState.changed();
             }
         }
-        // A merged timeline is stated by a warning.
         if ChaptersState.format == 0 && ChaptersState.ready && !ChaptersState.merged: Text {
             text: @tr("Source timeline");
             color: Theme.text-secondary;

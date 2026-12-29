@@ -36,7 +36,7 @@ export global InputsState {
     in-out property <string> url-text;
     in property <bool> url-invalid;
 
-    // The row whose login or address form is shown, -1 for none.
+    // -1 for none.
     in property <int> login-id: -1;
     in-out property <string> login-user;
     in-out property <string> login-password;
@@ -44,11 +44,9 @@ export global InputsState {
     in-out property <string> confirm-text;
     in property <bool> confirm-invalid;
 
-    // Row being dragged and where it would land.
     in-out property <int> drag-from: -1;
     in-out property <int> drag-to: -1;
     in property <int> focus-row: -1;
-    // One row is chosen, for the picture beside the list.
     in property <bool> selectable;
     in property <int> selected: -1;
 
@@ -62,7 +60,6 @@ export global InputsState {
     // False when no list is open, so the drop belongs to the main window.
     callback drop-files([string]) -> bool;
     callback remove(int);
-    // From index, to index.
     callback move(int, int);
     callback submit-login();
     callback confirm();
@@ -214,7 +211,6 @@ component Row inherits Rectangle {
     accessible-role: AccessibleRole.list-item;
     accessible-label: root.data.name;
 
-    // Behind the row's own controls.
     if InputsState.selectable: FocusScope {
         property <bool> kb-focus;
         focus-gained(reason) => {
@@ -237,7 +233,6 @@ component Row inherits Rectangle {
                 InputsState.select(root.data.id);
             }
         }
-        // Inside the row: the list clips what is around it.
         Rectangle {
             border-radius: Theme.r-md;
             border-width: parent.kb-focus ? 2px : 0px;
@@ -272,7 +267,7 @@ component Row inherits Rectangle {
             if root.data.state == 0: ProgressStrip {
                 indeterminate: true;
             }
-            // Fixed widths, so the columns line up from row to row.
+            // Fixed widths, so that the columns line up from row to row.
             if root.data.state == 1: HorizontalLayout {
                 spacing: 8px;
                 Column {
@@ -395,7 +390,6 @@ component ChoiceRow inherits Row {
     }
 }
 
-// A framed list, with its buttons on top and messages about it at the bottom.
 export component InputList inherits Rectangle {
     in property <[string]> errors;
     in property <[string]> warnings;
@@ -410,7 +404,6 @@ export component InputList inherits Rectangle {
 
     column := VerticalLayout {
         padding: 8px;
-        // The rows keep 6px for their scrollbar.
         padding-right: 2px;
         spacing: 8px;
 

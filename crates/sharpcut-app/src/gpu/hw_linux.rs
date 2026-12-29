@@ -1,17 +1,6 @@
-use ffmpeg_next as ff;
 use slint::wgpu_30::wgpu;
 
-use super::{Gpu, Importer, vaapi};
-
-/// For a GPU that cannot draw what VAAPI decodes. Every stream is then decoded in software, and
-/// those pictures reach Slint as RGBA without an importer.
-struct NoHardwareFrames;
-
-impl Importer for NoHardwareFrames {
-    fn import(&self, _: &ff::frame::Video) -> Result<wgpu::Texture, String> {
-        Err("hardware frames are not supported on this platform".into())
-    }
-}
+use super::{Gpu, Importer, NoHardwareFrames, vaapi};
 
 pub fn open_gpu() -> Result<Gpu, String> {
     open_gpu_on(wgpu::Backends::VULKAN)
@@ -34,8 +23,8 @@ pub fn open_gpu_on(backends: wgpu::Backends) -> Result<Gpu, String> {
         }))
         .map_err(|e| format!("wgpu device: {e}"))?,
     };
-    // Debug builds of wgpu note each lock in a thread local. Without a first use here, before
-    // Slint has its own, that one is gone when Slint drops the queue at exit, and the process aborts.
+    // wgpu debug builds use a thread local per lock: touch it before Slint's, or it is gone
+    // when Slint drops the queue at exit, and the process aborts.
     let _ = device.poll(wgpu::PollType::Poll);
     Ok(Gpu {
         instance,
@@ -45,21 +34,7 @@ pub fn open_gpu_on(backends: wgpu::Backends) -> Result<Gpu, String> {
     })
 }
 
-/// Draws with Mesa's software renderer when there is no other adapter.
-pub fn allow_software_drawing(adapter: &wgpu::Adapter) {
-    if needs_software_drawing(adapter.get_info().device_type) {
-        // Slint refuses such an adapter without this, when selected and again for each window.
-        // SAFETY: before the app starts threads of its own; those of the driver are idle.
-        unsafe { std::env::set_var("SLINT_WGPU_CPU", "1") };
-    }
-}
-
-fn needs_software_drawing(chosen: wgpu::DeviceType) -> bool {
-    chosen == wgpu::DeviceType::Cpu
-}
-
-/// The first GPU listed. With Mesa's device-select layer that is normally the desktop's own; without
-/// the layer the order means nothing. Mesa lists its software renderer as an adapter too.
+/// With Mesa's device-select layer the first GPU is the desktop's; Mesa lists llvmpipe too.
 fn preferred(types: &[wgpu::DeviceType]) -> Option<usize> {
     types
         .iter()
@@ -67,14 +42,13 @@ fn preferred(types: &[wgpu::DeviceType]) -> Option<usize> {
         .or((!types.is_empty()).then_some(0))
 }
 
-pub fn create_importer(gpu: &Gpu) -> Result<Box<dyn Importer>, String> {
-    Ok(match vaapi::create_importer(gpu) {
+pub fn create_importer(gpu: &Gpu) -> Box<dyn Importer> {
+    match vaapi::create_importer(gpu) {
         Some(importer) => Box::new(importer),
         None => Box::new(NoHardwareFrames),
-    })
+    }
 }
 
-/// Why frames are not shared with the decoder on this machine.
 #[cfg(test)]
 pub fn no_zero_copy() -> Option<String> {
     let gpu = match open_gpu() {
@@ -123,6 +97,7 @@ pub const ENC: super::testing::Encoders = super::testing::Encoders {
 
 #[cfg(test)]
 mod tests {
+    use super::super::needs_software_drawing;
     use super::*;
 
     #[test]
@@ -165,8 +140,7 @@ mod tests {
         assert_eq!(gpu.device.limits(), gpu.adapter.limits());
     }
 
-    // As Slint does: the device goes into a thread local, is used, and is dropped with the thread.
-    // A failure here aborts the whole test run.
+    // As Slint does it: a device dropped with its thread must not abort the test run.
     #[test]
     fn a_device_may_be_dropped_while_its_thread_ends() {
         use std::cell::RefCell;

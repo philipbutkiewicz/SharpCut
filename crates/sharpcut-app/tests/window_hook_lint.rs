@@ -1,5 +1,3 @@
-//! Slint keeps one winit event callback per window: a second registration silently drops the first.
-
 use std::path::Path;
 
 fn calls(dir: &Path, found: &mut Vec<String>) {

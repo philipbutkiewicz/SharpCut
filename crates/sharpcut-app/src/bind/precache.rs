@@ -1,5 +1,3 @@
-//! Tools > Other > Pre-cache Media Previews: a folder's thumbnails and waveforms, made ahead.
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,10 +14,8 @@ use crate::bind::{previews, state};
 use crate::{MainWindow, PrecacheState};
 
 const POLL: Duration = Duration::from_millis(100);
-/// The choices of the "Files at once" dropdown.
 const PARALLEL: [usize; 4] = [1, 2, 4, 8];
 
-/// What the worker reports.
 #[derive(Clone, Default)]
 struct Progress {
     total: usize,
@@ -63,7 +59,6 @@ fn open(win: &MainWindow) {
     state(win).set_tool_dialog_open(true);
 }
 
-/// Stops the work too.
 fn close(win: &MainWindow) {
     TIMER.with(Timer::stop);
     RUN.take();

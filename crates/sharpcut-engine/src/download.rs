@@ -1,5 +1,3 @@
-//! Fetching a URL ahead of opening it, as a job.
-
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -12,7 +10,6 @@ use crate::jobs::{
     Downloaded, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Transfer, Work,
 };
 
-/// Speed is taken over this long.
 const WINDOW: Duration = Duration::from_secs(3);
 
 pub fn job(url: PathBuf, login: Option<Credentials>) -> JobSpec {
@@ -31,7 +28,6 @@ struct DownloadWork {
     login: Option<Credentials>,
 }
 
-/// Bytes per second over the last few seconds.
 #[derive(Default)]
 struct Speed(Mutex<VecDeque<(Instant, u64)>>);
 
@@ -101,7 +97,6 @@ fn report(url: PathBuf, out: Result<PathBuf, RemoteError>) -> TaskReport {
     report
 }
 
-/// Whether the address can be fetched ahead: only http and https.
 pub fn can_download(url: &Path) -> bool {
     url.to_str().is_some_and(|s| {
         let s = s.to_ascii_lowercase();

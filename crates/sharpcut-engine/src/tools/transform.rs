@@ -1,5 +1,3 @@
-//! Rotate, Crop and Resize planner: copies where the file allows it, else re-encodes.
-
 use std::path::PathBuf;
 use std::slice;
 
@@ -30,13 +28,12 @@ use crate::messages::MessageKey;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Change {
-    /// Clockwise, on top of the rotation the file has.
     Rotate(Rotate),
     Crop(CropShare),
     Resize(Resize),
 }
 
-/// Shares of the picture as shown (upright, container crop applied), 0.0 to 1.0, from each side.
+/// Shares (0.0 to 1.0) of the picture as shown (upright, container crop applied), per side.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CropShare {
     pub left: f64,
@@ -54,28 +51,21 @@ pub enum Resize {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
-    /// Files that do not allow it are re-encoded.
     Lossless,
     Reencode,
 }
 
-/// Sizes are in square pixels, upright. All zero for a file without video.
+/// Sizes are in square pixels, upright. All zero without video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransformPlan {
     pub input: u64,
-    /// This change can be done without re-encoding for this file.
     pub lossless: bool,
-    /// It will be re-encoded, given the method.
     pub reencoded: bool,
-    /// Size as shown before.
     pub shown: (u32, u32),
-    /// Size as shown after.
     pub result: (u32, u32),
-    /// Pixels as shown that will really be cut.
     pub crop: Crop,
 }
 
-/// `inputs` may hold more than the request lists.
 pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     let mut preview = ToolPreview {
         request_id: req.request_id,
@@ -176,11 +166,9 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
 enum Work<'a> {
     Encode(Box<transcode::Check<'a>>),
     Copy(&'a InputInfo, Copy),
-    /// No video, which blocks.
     Nothing,
 }
 
-/// These dialogs have no Deinterlace to turn on.
 fn own_words(mut issue: ToolIssue) -> ToolIssue {
     if let MessageKey::ToolInterlaced { name } = issue.message {
         issue.message = MessageKey::ToolTransformInterlaced { name };
@@ -188,13 +176,11 @@ fn own_words(mut issue: ToolIssue) -> ToolIssue {
     issue
 }
 
-/// The plan for one file, without a look at the disk.
 pub fn plan_input(input: &InputInfo, change: &Change, method: Method) -> TransformPlan {
     Transform::new(input, change, method).plan
 }
 
-/// Whether the quality matters to this file's re-encode. The codecs without one are encoded by
-/// FFmpeg itself, so they are always there.
+/// The codecs without a quality are FFmpeg's own, so always there.
 pub fn takes_quality(input: &InputInfo) -> bool {
     input
         .params
@@ -203,7 +189,6 @@ pub fn takes_quality(input: &InputInfo) -> bool {
         .is_some_and(|v| has_rate(wanted_codec(v)))
 }
 
-/// Whether [`plan`] needs to know the encoders.
 pub(super) fn encodes(spec: &ToolSpec, inputs: &[InputInfo]) -> bool {
     let ToolSpec::Transform { change, method, .. } = spec else {
         return false;
@@ -213,19 +198,15 @@ pub(super) fn encodes(spec: &ToolSpec, inputs: &[InputInfo]) -> bool {
         .any(|i| Transform::new(i, change, *method).plan.reencoded)
 }
 
-/// How the streams are copied.
 struct Copy {
     container: Container,
     drop: Vec<usize>,
     change: (usize, Reshape),
-    /// A tested player that does not follow the container here.
     ignored_by: Option<&'static str>,
 }
 
-/// What happens to one file.
 struct Transform {
     plan: TransformPlan,
-    /// Set if the change can be done without re-encoding.
     copy: Option<Copy>,
     /// For the re-encode, in the upright picture's own pixels.
     cut: Crop,
@@ -300,7 +281,7 @@ impl Transform {
     }
 }
 
-/// Not for a source in another container: that would be a change of container for the turn's sake.
+/// Not for another container: that would change the container for the turn's sake.
 fn turned_copy(
     input: &InputInfo,
     video: &VideoParams,
@@ -351,12 +332,10 @@ fn cropped_copy(input: &InputInfo, video: &VideoParams, cut: Crop, grid: CropGri
     })
 }
 
-/// The stored picture without what the container crops, and how it is shown.
 #[derive(Clone, Copy)]
 struct Picture {
     size: (u32, u32),
     sar: (i32, i32),
-    /// The 2x2 part of the display matrix.
     matrix: [i32; 4],
 }
 
@@ -374,7 +353,6 @@ impl Picture {
         }
     }
 
-    /// The sides swap.
     fn turned(&self) -> bool {
         on_its_side(self.matrix)
     }
@@ -389,7 +367,6 @@ impl Picture {
         if self.turned() { (h, w) } else { (w, h) }
     }
 
-    /// No rotation or flip is left after this turn.
     fn upright_after(&self, turn: Rotate) -> bool {
         let [a, b, c, d] = self.matrix;
         match turn {
@@ -400,7 +377,7 @@ impl Picture {
         }
     }
 
-    /// `cut` leaves some, see `leave_some`.
+    /// See `leave_some`.
     fn without(self, cut: Crop) -> Picture {
         let (w, h) = self.size;
         Picture {
@@ -409,12 +386,10 @@ impl Picture {
         }
     }
 
-    /// Stored columns in square pixels.
     fn wide(&self, columns: u32) -> u32 {
         (f64::from(columns) * f64::from(self.sar.0) / f64::from(self.sar.1)).round() as u32
     }
 
-    /// As the re-encode makes it.
     fn even(self) -> Picture {
         let up = |v: u32| v.saturating_add(v % 2);
         Picture {
@@ -423,7 +398,6 @@ impl Picture {
         }
     }
 
-    /// The same sides, named as shown.
     fn to_upright(self, c: Crop) -> Crop {
         let [a, b, cc, d] = self.matrix;
         let swap = |(x, y): (u32, u32), swap: bool| if swap { (y, x) } else { (x, y) };
@@ -441,7 +415,6 @@ impl Picture {
         }
     }
 
-    /// The stored pixels nearest to these shares.
     fn stored(&self, s: CropShare) -> Crop {
         let share = |v: f64| {
             if v.is_finite() {
@@ -473,7 +446,6 @@ impl Picture {
         }
     }
 
-    /// Stored pixels cut, in pixels as shown.
     fn crop_shown(&self, c: Crop) -> Crop {
         self.to_upright(Crop {
             left: self.wide(c.left),
@@ -504,8 +476,7 @@ fn floor(c: Crop, x: u32, y: u32) -> Crop {
     }
 }
 
-/// What a crop in the video stream can cut. It takes over what the container crops, so the sum of
-/// both is on the grid; a side that is not cut stays as it is.
+/// Takes over the container's crop, so the sum is on the grid; an uncut side stays.
 fn on_grid(wanted: Crop, grid: CropGrid, v: &VideoParams) -> Crop {
     let hidden = v.display.crop;
     let side = |wanted: u32, hidden: u32, step: u32| {
@@ -555,7 +526,6 @@ fn own_container(input: &InputInfo) -> Option<Container> {
     container_of_source(&input.path, &input.media.container)
 }
 
-/// The source's container first, then the nearest ones; MKV if it has none.
 fn candidates(input: &InputInfo) -> Vec<Container> {
     match own_container(input) {
         Some(own) => [slice::from_ref(&own), fallbacks(own)].concat(),
@@ -567,8 +537,6 @@ fn fits(c: Container, s: &SourceStream) -> bool {
     check_stream(c, s.kind, &s.params) == Compat::Ok
 }
 
-/// A container that holds every picture, sound and subtitle, and the other streams that do not
-/// fit it.
 fn streams_kept(input: &InputInfo) -> Option<(Container, Vec<usize>)> {
     let container = candidates(input).into_iter().find(|&c| {
         input
@@ -605,7 +573,6 @@ fn changed_container(input: &InputInfo, used: Container, preview: &mut ToolPrevi
     });
 }
 
-/// What the copy leaves behind, in the words of Transcode.
 fn copy_issues(input: &InputInfo, copy: &Copy, preview: &mut ToolPreview) {
     let name = || input.name.clone();
     let mut push = |message| {
@@ -666,7 +633,7 @@ fn copy_issues(input: &InputInfo, copy: &Copy, preview: &mut ToolPreview) {
     );
 }
 
-/// The source's codec if the app can encode it. MPEG-2 it can for DVDs only.
+/// MPEG-2 is encoded for DVDs only.
 fn wanted_codec(v: &VideoParams) -> VideoCodec {
     match v.codec.as_str() {
         "hevc" => VideoCodec::Hevc,
@@ -682,7 +649,6 @@ fn wanted_codec(v: &VideoParams) -> VideoCodec {
     }
 }
 
-/// Where there is an encoder for it.
 fn own_codec(v: &VideoParams, encoders: &[EncoderInfo]) -> VideoCodec {
     let codec = wanted_codec(v);
     if encoders.iter().any(|e| e.codec == codec) {

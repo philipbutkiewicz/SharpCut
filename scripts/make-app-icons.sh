@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds target/app-icons/AppIcon.icns (macOS: needs sips and iconutil) and AppIcon.ico
-# from crates/sharpcut-app/assets. Packaging itself is a later plan.
+# from crates/sharpcut-app/assets.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/crates/sharpcut-app/assets"

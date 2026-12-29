@@ -14,8 +14,7 @@ fn is_clock(e: &SessionEvent) -> bool {
 }
 
 impl Coalescer {
-    /// True when the caller must schedule a drain: false means one is already queued.
-    /// A new Clock event replaces older ones; everything else keeps its order.
+    /// True: the caller must schedule a drain. A new Clock event replaces older ones.
     pub fn push(&mut self, event: SessionEvent) -> bool {
         if is_clock(&event) {
             self.pending.retain(|e| !is_clock(e));
@@ -32,8 +31,7 @@ impl Coalescer {
 
 pub type Dispatch = Box<dyn FnOnce() + Send>;
 
-/// The returned callback never blocks: it queues the event and, if no drain is pending,
-/// asks `dispatch` to run one, so `handler` sees at most one Clock event per UI turn.
+/// Never blocks: `dispatch` runs one drain, so at most one Clock event per UI turn.
 pub fn forwarder(
     dispatch: impl Fn(Dispatch) + Send + Sync + 'static,
     handler: impl Fn(SessionEvent) + Send + Sync + 'static,

@@ -20,7 +20,6 @@ const INFO_TIME: Duration = Duration::from_secs(4);
 const ERROR_TIME: Duration = Duration::from_secs(10);
 const MAX_TOASTS: usize = 3;
 
-/// Builds a toast's text in the current language.
 type Build = Rc<dyn Fn(&MainWindow) -> SharedString>;
 
 thread_local! {
@@ -41,7 +40,7 @@ fn dismiss(win: &MainWindow, id: i32) {
     }
 }
 
-/// A message already shown restarts its time instead of stacking. `build` runs again when the language changes while the toast is up.
+/// A message already up restarts its time; `build` runs again on a language change.
 pub(crate) fn toast(
     win: &MainWindow,
     build: impl Fn(&MainWindow) -> SharedString + 'static,
@@ -50,7 +49,6 @@ pub(crate) fn toast(
     show(win, Rc::new(build), error, SharedString::new());
 }
 
-/// Rebuilds the text of the toasts on screen.
 pub(crate) fn retranslate(win: &MainWindow) {
     let model = state(win).get_toasts();
     let Some(rows) = rows(&model) else { return };

@@ -8,12 +8,10 @@ import { Note, OutputFields } from "output.slint";
 
 export global TranscodeState {
     in property <bool> shown;
-    // 0 next to source, 1 folder.
     in-out property <int> destination;
     in property <string> folder;
     in-out property <string> template;
     in property <string> template-default;
-    // 0 add a number, 1 overwrite.
     in-out property <int> on-exists;
     in-out property <bool> write-log;
     in-out property <int> after;
@@ -49,7 +47,6 @@ export component TranscodeDialog inherits Rectangle {
         }
 
         HorizontalLayout {
-            // As tall as the options need, up to the window.
             height: max(280px, min(max(360px, panel.preferred-height + 30px), root.height - 170px));
             spacing: 16px;
 
@@ -95,7 +92,6 @@ export component TranscodeDialog inherits Rectangle {
                     content-height: panel.preferred-height;
                     panel := OptionsPanel { }
                 }
-                // Outside the scrolled part, so short windows show it too.
                 if OptionsState.estimate != "": Note {
                     text: @tr("Estimated size: {}", OptionsState.estimate);
                     color: Theme.text-primary;

@@ -1,5 +1,3 @@
-//! Output names, space, unchanged inputs and part files of the tools.
-
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -18,7 +16,6 @@ use crate::messages::MessageKey;
 use crate::naming::{ExportCounters, NameContext, render, sanitise, truncate_keep_ext};
 use crate::store::MediaIdentity;
 
-/// Canonical spelling, also for a path that does not exist yet.
 fn canonical(path: &Path) -> PathBuf {
     let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     if let Ok(c) = fs::canonicalize(&abs) {
@@ -67,8 +64,7 @@ fn blocked(input: &InputInfo, message: MessageKey) -> ToolIssue {
     }
 }
 
-/// One name per input, or one for Merge. `ext` may be given with or without its dot.
-/// `listed` is every input of the list, skipped ones too: none is written over.
+/// `ext` with or without dot. `listed` is every input, skipped too: none is written over.
 pub fn plan_names(
     inputs: &[&InputInfo],
     listed: &[&InputInfo],
@@ -84,7 +80,6 @@ pub fn plan_names(
     plan_names_with(&named, listed, req, env)
 }
 
-/// [`plan_names`] for inputs that each have their own extension.
 pub fn plan_names_with(
     inputs: &[(&InputInfo, &str)],
     listed: &[&InputInfo],
@@ -197,7 +192,6 @@ pub fn check_space(env: &ToolEnv, outputs: &[(PathBuf, u64)], rough: bool) -> Ve
     issues
 }
 
-/// Start must not run without an input still being read.
 pub fn check_listed(req: &ToolRequest, found: &[&InputInfo]) -> Option<ToolIssue> {
     (found.len() < req.inputs.len()).then_some(ToolIssue {
         input: None,
@@ -206,7 +200,6 @@ pub fn check_listed(req: &ToolRequest, found: &[&InputInfo]) -> Option<ToolIssue
     })
 }
 
-/// Names what an Overwrite request is about to replace.
 pub fn replaced(req: &ToolRequest, outputs: &[PathBuf]) -> Vec<ToolIssue> {
     if req.on_exists != OnExists::Overwrite {
         return Vec::new();
@@ -244,7 +237,6 @@ pub fn check_unchanged(input: &InputInfo) -> Result<(), MessageKey> {
     Ok(())
 }
 
-/// Part files are removed on drop unless committed.
 #[derive(Default)]
 pub struct Writer {
     set: OutputSet,

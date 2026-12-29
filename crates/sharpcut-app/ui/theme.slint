@@ -1,22 +1,21 @@
 import { Palette } from "std-widgets.slint";
 
-// Every colour is a single line `NAME: dark ? #a : #b;`, or for scheme-dependent ones
-// `NAME: red ? (dark ? #a : #b) : (dark ? #c : #d);`, because the contrast test in
-// tests/theme_contrast.rs parses this file.
+// tests/theme_contrast.rs parses this file: one colour per line, as `NAME: dark ? #a : #b;`
+// or `NAME: red ? (dark ? #a : #b) : (dark ? #c : #d);`.
 export global Theme {
-    // The default Han fallback is a Japanese font without 简, so this language name picks its own.
+    // The default Han fallback is a Japanese font without 简, so this name picks its own.
     public pure function family-for(entry: string) -> string {
         entry != "简体中文" ? "" : Platform.os == OperatingSystemType.windows ? "Microsoft YaHei UI" : Platform.os == OperatingSystemType.macos ? "PingFang SC" : ""
     }
 
-    // The OS scheme as read by appearance.rs: 0 unknown, 1 light, 2 dark. A forced window makes Palette follow it instead of the OS.
+    // As read by appearance.rs: 0 unknown, 1 light, 2 dark.
     in-out property <int> os: 0;
     out property <bool> os-dark: os == 0 ? Palette.color-scheme != ColorScheme.light : os == 2;
-    // 0 system (default), 1 light, 2 dark; set from the stored setting.
+    // 0 system, 1 light, 2 dark.
     in-out property <int> appearance: 0;
     in-out property <bool> dark: appearance == 0 ? os-dark : appearance == 2;
 
-    // 0 red (default), 1 blue/green; set from the stored setting.
+    // 0 red, 1 blue/green.
     in-out property <int> scheme: 0;
     out property <bool> red: scheme == 0;
 
@@ -58,10 +57,9 @@ export global Theme {
     out property <color> lane-video: dark ? #1b2230 : #dde3ee;
     out property <color> lane-audio: red ? (dark ? #281a1c : #eddee0) : (dark ? #1a2a28 : #d9ebe7);
     out property <color> lane-segments: dark ? #161a21 : #e7eaf0;
-    // Shown only with no media open; video and letterbox stay on video-bg.
     out property <color> video-empty-bg: dark ? #000000 : #ffffff;
     out property <color> on-segment: #05070a;
-    // Neutral: an accent outline vanishes on the segment hues near it (red on orange).
+    // Neutral: an accent outline vanishes on segment hues near it.
     out property <color> segment-selected: dark ? #ffffff : #05070a;
     out property <color> thumb: dark ? #f3f6fa : #ffffff;
     out property <color> thumb-edge: dark ? #00000066 : #b8bfcb;
@@ -97,7 +95,6 @@ export global Theme {
     out property <duration> dur-fast: 120ms;
     out property <duration> dur-popup: 160ms;
 
-    // Muted hues that stay distinguishable on both backgrounds.
     pure public function segment-color(index: int) -> color {
         return [
             #4f8ff7, #e0783c, #5fbf7f, #c565d8,

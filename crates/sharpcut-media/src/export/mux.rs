@@ -23,9 +23,7 @@ pub struct OutputStreamSpec {
     pub params: CodecParameters,
     pub src_tb: Rational,
     pub metadata: Vec<(String, String)>,
-    /// Cover image bytes for an `AttachedPic` stream.
     pub attached_pic: Option<Vec<u8>>,
-    /// `AV_DISPOSITION_*` bits.
     pub disposition: i32,
 }
 
@@ -36,7 +34,6 @@ pub struct Muxer {
     written: u64,
     last_dts: Vec<Option<i64>>,
     fail_at: Option<u64>,
-    /// Dolby Vision record of each HEVC track of a MOV, added after the trailer.
     mov_dovi: Vec<Option<movdovi::Record>>,
 }
 
@@ -63,7 +60,6 @@ fn set_meta(dict: *mut *mut ff::ffi::AVDictionary, k: &str, v: &str) {
 }
 
 impl Muxer {
-    /// Writes the header. `path` is used as given (the caller owns `.part` handling).
     pub fn create(
         path: &Path,
         container: Container,
@@ -73,7 +69,6 @@ impl Muxer {
         Muxer::create_with_metadata(path, container, streams, chapters, &[])
     }
 
-    /// As [`Muxer::create`], with file-level tags.
     pub fn create_with_metadata(
         path: &Path,
         container: Container,
@@ -93,8 +88,7 @@ impl Muxer {
         }
         let mut map = Vec::with_capacity(streams.len());
         for spec in streams {
-            // SAFETY: ctx is a valid output context; the new stream and its codecpar belong to
-            // it, and the source parameters pointer is valid for the borrow of `spec`.
+            // SAFETY: valid output context; `spec`'s parameters are valid for the borrow.
             unsafe {
                 let st = ff::ffi::avformat_new_stream(ctx.as_mut_ptr(), std::ptr::null());
                 if st.is_null() {
@@ -139,7 +133,7 @@ impl Muxer {
                 }
                 (*st).disposition = spec.disposition;
                 (*st).time_base = rat(spec.src_tb);
-                // The demuxer-side rate lives in codecpar; without it mkv writes a rounded rate.
+                // Without codecpar's frame rate mkv writes a rounded one.
                 if spec.kind == StreamType::Video && (*cp).framerate.num > 0 {
                     (*st).avg_frame_rate = (*cp).framerate;
                     (*st).r_frame_rate = (*cp).framerate;
@@ -213,7 +207,7 @@ impl Muxer {
             opts.set("mpegts_m2ts_mode", "1");
         }
         if container == Container::MpegPs {
-            // As the ffmpeg CLI's DVD target: sectors of 2048 bytes at 10.08 Mbit/s.
+            // As the ffmpeg CLI's DVD target: 2048 byte sectors at 10.08 Mbit/s.
             opts.set("muxrate", "10080000");
             opts.set("packetsize", "2048");
             opts.set("max_delay", "700000");
@@ -241,7 +235,6 @@ impl Muxer {
         })
     }
 
-    /// Rescales from `pkt_tb` to the output stream's time base and interleaves.
     /// A dts that does not advance is bumped, as the ffmpeg CLI does.
     pub fn write(
         &mut self,
@@ -287,7 +280,6 @@ impl Muxer {
         self.ctx.format().name() == "mpegts"
     }
 
-    /// Writes the trailer and returns the file size.
     pub fn finish(mut self) -> Result<u64, MediaError> {
         self.ctx.write_trailer().map_err(map_err)?;
         let path = self.path.clone();

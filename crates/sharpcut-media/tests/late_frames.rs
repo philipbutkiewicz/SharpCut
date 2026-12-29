@@ -1,5 +1,3 @@
-//! What the player leaves out when it is late must not damage what it shows.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
@@ -28,7 +26,6 @@ fn bytes(picture: VideoPicture) -> Vec<u8> {
     }
 }
 
-/// Pictures by time. `discard` says for each packet number whether to leave out what it can.
 fn decode(path: &Path, discard: impl Fn(usize) -> bool) -> HashMap<i64, Vec<u8>> {
     let mut demux = Demuxer::open(path, None).unwrap();
     let tb = demux.info().video.as_ref().unwrap().time_base;
@@ -54,7 +51,6 @@ fn decode(path: &Path, discard: impl Fn(usize) -> bool) -> HashMap<i64, Vec<u8>>
     out
 }
 
-/// How many frames were left out; the others are as a full decode makes them.
 fn left_out(codec_args: &[&str], name: &str, discard: impl Fn(usize) -> bool) -> usize {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(name);
@@ -155,7 +151,6 @@ fn a_passed_frame_can_still_be_had_before_the_next() {
     let mut demux = Demuxer::open(&path, None).unwrap();
     let tb = demux.info().video.as_ref().unwrap().time_base;
     let mut d = VideoDecoder::new(demux.video_parameters(), tb, HwPreference::Off).unwrap();
-    // Passes every other frame and takes it back when the next one comes.
     let (mut held, mut got) = (false, Vec::new());
     let mut take = |d: &mut VideoDecoder| loop {
         let want = if held { Wanted::Before } else { Wanted::No };

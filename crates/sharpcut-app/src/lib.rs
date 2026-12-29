@@ -21,6 +21,5 @@ pub mod sink;
 pub mod timeline_model;
 mod ui_bridge;
 
-/// The name of the Linux menu entry in packaging/linux, by which a desktop finds the icon and
-/// name of our windows. Wayland windows have no icon of their own.
+/// Matches the menu entry in packaging/linux; Wayland finds the window icon by it.
 pub const LINUX_APP_ID: &str = "co.conflagrate.sharpcut";

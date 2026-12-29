@@ -1,5 +1,3 @@
-//! Audio resampling and encoder.
-
 use super::run::MAX_JUMP_S;
 use ff::ffi;
 use ffmpeg_next as ff;
@@ -21,7 +19,6 @@ impl Drop for Fifo {
     }
 }
 
-/// What the resampler was built for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Input {
     rate: u32,
@@ -43,7 +40,6 @@ fn decoder(params: CodecParameters, tb: Rational) -> Result<ff::decoder::Audio, 
     ctx.decoder().audio().map_err(|_| MediaError::Decode)
 }
 
-/// One audio stream: decode, resample, encode.
 pub(super) struct AudioChain<'c> {
     cancel: CancelCheck<'c>,
     /// Set for an input whose clock may jump, with its index.
@@ -58,18 +54,14 @@ pub(super) struct AudioChain<'c> {
     layout: ff::ChannelLayout,
     rate: u32,
     chunk: usize,
-    /// Output samples before the current input.
     base: i64,
     /// Source time base, and the output's zero in it.
     tb: Rational,
     zero: i64,
-    /// Output samples after which nothing is kept.
     end: Option<i64>,
-    /// Position of the next sample to enter the FIFO.
     position: Option<i64>,
-    /// Position of the FIFO's first sample.
     head: i64,
-    /// Where the next decoded frame starts if it does not say, in `tb`.
+    /// In `tb`.
     next_in: i64,
     errors: u32,
     packets: Vec<ff::Packet>,
@@ -113,7 +105,7 @@ impl<'c> AudioChain<'c> {
             AudioCodec::Eac3 => ("eac3", 6),
             AudioCodec::Mp2 => ("mp2", 2),
             AudioCodec::Alac => ("alac", 8),
-            // FFmpeg's own, when it was built without libvorbis, is stereo only.
+            // FFmpeg's own Vorbis encoder is stereo only.
             AudioCodec::Vorbis if ff::encoder::find_by_name("libvorbis").is_some() => {
                 ("libvorbis", 8)
             }
@@ -237,15 +229,13 @@ impl<'c> AudioChain<'c> {
         Rational::new(1, self.rate as i32)
     }
 
-    /// Sets the output's zero (in the source time base) and length.
+    /// `zero` is in the source time base.
     pub fn set_window(&mut self, zero: i64, end: Option<i64>) {
         self.zero = zero;
         self.next_in = zero;
         self.end = end.map(|e| Timestamp::new(e, self.tb).rescale(self.time_base()).pts);
     }
 
-    /// Starts the next input at output sample `base`. `source` is its decoder
-    /// parameters, time base and zero; None leaves the input silent.
     pub fn start_part(
         &mut self,
         base: i64,
@@ -269,12 +259,10 @@ impl<'c> AudioChain<'c> {
         self.jumps = input;
     }
 
-    /// Where the input's video ends; later audio is cut.
     pub fn set_end(&mut self, end: i64) {
         self.end = Some(end);
     }
 
-    /// Silence up to output sample `until`.
     pub fn silence_to(
         &mut self,
         until: i64,
@@ -285,7 +273,6 @@ impl<'c> AudioChain<'c> {
         Ok(())
     }
 
-    /// Drains the input's decoder and pads it to its end.
     pub fn end_part(
         &mut self,
         decoded: bool,
@@ -298,7 +285,6 @@ impl<'c> AudioChain<'c> {
         self.silence_to(end, out)
     }
 
-    /// Flushes the encoder.
     pub fn finish(&mut self, out: &mut Vec<ff::Packet>) -> Result<(), TranscodeError> {
         self.encode(true)?;
         self.encoder
@@ -354,7 +340,6 @@ impl<'c> AudioChain<'c> {
         }
     }
 
-    /// `None` ends the stream.
     pub fn push(
         &mut self,
         packet: Option<&ff::Packet>,
@@ -506,8 +491,6 @@ impl<'c> AudioChain<'c> {
         }
     }
 
-    /// Puts a resampled frame on the timeline: gaps become silence, overlaps
-    /// and whatever lies outside the window are cut.
     fn place(&mut self, frame: &ff::frame::Audio) -> Result<(), TranscodeError> {
         let rate = i64::from(self.rate);
         let samples = frame.samples() as i64;
@@ -546,8 +529,7 @@ impl<'c> AudioChain<'c> {
             take = take.min((end - position).max(0));
         }
         if take > 0 {
-            // SAFETY: the frame holds `samples` samples in the FIFO's format, and
-            // `skip + take` does not pass its end.
+            // SAFETY: the frame holds `samples` samples in the FIFO's format; `skip + take` fits.
             unsafe {
                 let f = &*frame.as_ptr();
                 let planar = self.format.is_planar();

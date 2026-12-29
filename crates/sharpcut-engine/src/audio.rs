@@ -73,8 +73,7 @@ pub struct AudioSettings {
     pub device: Option<String>,
     pub sample_rate: Option<u32>,
     pub bit_depth: Option<BitDepth>,
-    /// Take the device for this program alone and set its format. Without it the
-    /// system mixer plays and `sample_rate` and `bit_depth` are not used.
+    /// Without it the system mixer plays and `sample_rate` and `bit_depth` are not used.
     #[serde(default)]
     pub exclusive: bool,
 }
@@ -89,9 +88,7 @@ pub struct DeviceFormat {
 pub struct DeviceInfo {
     pub name: String,
     pub is_default: bool,
-    /// What the system has the device set to.
     pub current: Option<DeviceFormat>,
-    /// What the hardware takes in exclusive mode.
     pub formats: Vec<DeviceFormat>,
 }
 
@@ -106,7 +103,6 @@ pub struct OpenedAudio {
     pub rate_fell_back: bool,
     pub depth_fell_back: bool,
     pub exclusive: bool,
-    /// Why the system mixer plays although exclusive mode was asked for.
     pub fallback: Option<MessageKey>,
 }
 
@@ -151,7 +147,7 @@ impl Lost {
         f();
     }
 
-    /// The system default is another device now. May be reported more than once.
+    /// May be reported more than once.
     fn moved(&self) {
         // Read now: by the time the report is handled the output may have started.
         let unasked = self.moves_itself.load(Ordering::SeqCst)
@@ -160,26 +156,22 @@ impl Lost {
         f(unasked);
     }
 
-    /// The device followed is gone and the system names another: never the output's own doing.
     #[cfg(target_os = "macos")]
     fn successor(&self) {
         let f = self.moved.lock().unwrap_or_else(|e| e.into_inner());
         f(false);
     }
 
-    /// The device is not held any more: a default that moves now is the user's doing.
     fn given_up(&self) {
         self.moves_itself.store(false, Ordering::SeqCst);
     }
 
-    /// From now on a default reported before the device asks for sound may be its own doing.
     fn system_moves_default(&self) {
         self.moves_itself.store(true, Ordering::SeqCst);
     }
 }
 
-/// The system default as last seen. Not having one is no output to move to, but the next one is
-/// news then, even if it is the one from before.
+/// `None` is no output to move to, but the next one is news, even the same one as before.
 #[cfg(any(windows, target_os = "linux", test))]
 struct Seen<T>(Option<T>);
 
@@ -201,15 +193,11 @@ pub struct AudioFeed {
     lost: Arc<Lost>,
 }
 
-/// Shared without locks between the writer and the device callback.
 struct Progress {
-    /// The oldest generation whose sound the current one goes on from.
     follows: AtomicU64,
-    /// The generation `played_us` belongs to, `UNSET` while the callback changes them.
+    /// `UNSET` while the callback changes the values.
     played: AtomicU64,
-    /// Source time where the sound given to the device ends.
     played_us: AtomicI64,
-    /// The device has asked for sound.
     started: AtomicBool,
 }
 
@@ -267,30 +255,25 @@ impl AudioFeed {
 }
 
 impl AudioFeed {
-    /// For an output on the system default. Called on the backend's or a system thread, with
-    /// true when the output itself may have moved the default: the system can do that, and the
-    /// device had not asked for sound.
+    /// Called on a backend or system thread; true when the output may have moved the default.
     pub fn on_default_moved(&mut self, moved: Box<dyn Fn(bool) + Send>) {
         *self.lost.moved.lock().unwrap_or_else(|e| e.into_inner()) = moved;
     }
 }
 
 impl AudioWriter {
-    /// Items older than this are discarded by the device callback without blocking.
     pub fn set_generation(&mut self, generation: u64) {
         // First: the callback reads the generation before this.
         self.progress.follows.store(generation, Ordering::SeqCst);
         self.generation.store(generation, Ordering::Release);
     }
 
-    /// Like `set_generation`, but the new sound goes on from what was played last: the device
-    /// is ahead of the clock, so what it had already is skipped and not played twice.
+    /// The device is ahead of the clock, so what it already had is skipped, not played twice.
     pub fn continue_generation(&mut self, generation: u64) {
         self.generation.store(generation, Ordering::Release);
     }
 
-    /// Source time in microseconds where the sound given to the device ends, if new sound goes on
-    /// from it. A device with a long latency is far ahead of the clock.
+    /// In microseconds. A device with a long latency is far ahead of the clock.
     pub fn played_to(&self) -> Option<i64> {
         let of = self.progress.played.load(Ordering::SeqCst);
         let at = self.progress.played_us.load(Ordering::SeqCst);
@@ -302,7 +285,6 @@ impl AudioWriter {
         self.progress.started.load(Ordering::Relaxed)
     }
 
-    /// How fast the sound pushed from now on goes through the source.
     pub fn set_speed(&mut self, speed: f64) {
         self.speed = speed;
     }
@@ -324,7 +306,6 @@ impl AudioWriter {
             .map_err(|rtrb::PushError::Full(item)| item.samples)
     }
 
-    /// An emptied buffer returned by the callback, so it never has to free memory.
     pub fn take_buffer(&mut self) -> Vec<f32> {
         self.recycled.pop().unwrap_or_default()
     }
@@ -347,8 +328,7 @@ impl Shared {
         })
     }
 
-    /// NaN is ignored: it would poison the smoothed gain until the next reopen.
-    /// Gain above 1.0 is not offered because the output is hard-limited at full scale.
+    /// NaN is ignored: it would poison the smoothed gain. No gain above 1.0: output hard limits.
     fn set_volume(&self, v: f32) {
         if !v.is_nan() {
             self.volume
@@ -368,26 +348,22 @@ impl Shared {
 pub(crate) struct Rendered {
     pub(crate) generation: u64,
     pub(crate) media_time: Timestamp,
-    /// What the device held before it.
     queued: Queued,
 }
 
-/// The sound given to the device last.
 #[derive(Clone, Copy)]
 struct Played {
     generation: u64,
-    /// Source time where it ends, in samples.
+    /// In samples.
     end: i64,
     queued: Queued,
-    /// The clock was told that all of it has been heard.
     heard: bool,
 }
 
 const QUEUED_PARTS: usize = 8;
 
-/// What the device was given last, by the speed it goes through the source: silence at zero.
-/// The device can still hold several speeds. Oldest first; the sound before the first part is
-/// taken to have had its speed.
+/// Speed of the sound given to the device, silence as zero. Oldest first; earlier sound is taken
+/// to have had the first part's speed.
 #[derive(Clone, Copy)]
 struct Queued {
     parts: [(f64, usize); QUEUED_PARTS],
@@ -420,7 +396,6 @@ impl Queued {
         self.len += 1;
     }
 
-    /// Seconds of source in the last `latency` given to the device.
     fn source_secs(&self, latency: Duration, rate: u32) -> f64 {
         let mut left = latency.as_secs_f64();
         let mut source = 0.0;
@@ -470,13 +445,11 @@ impl Renderer {
         t.rescale(Rational::new(1, self.rate as i32)).pts
     }
 
-    /// The last sound, if `item` is the first of a newer generation that goes on from it.
     fn followed(&self, item: &AudioItem) -> Option<Played> {
         self.played
             .filter(|p| item.generation > p.generation && item.follows <= p.generation)
     }
 
-    /// Samples at the start of `item` that the device was already given.
     fn overlap(&self, item: &AudioItem) -> usize {
         let Some(last) = self.followed(item) else {
             return 0;
@@ -568,8 +541,7 @@ impl Renderer {
         first
     }
 
-    /// Nothing new is played, but the sound before it is still being heard: the clock follows it
-    /// to its end, whatever speed is set now.
+    /// The earlier sound is still being heard: the clock follows it to its end, at any speed set.
     fn report_rest(&mut self, before: Played, latency: Duration) {
         let generation = self.feed.generation.load(Ordering::Acquire);
         let goes_on = self.feed.progress.follows.load(Ordering::SeqCst) <= before.generation;
@@ -621,8 +593,7 @@ impl Renderer {
 }
 
 pub trait AudioBackend: Send {
-    /// On the system default a failed open goes on listening: `AudioFeed::on_default_moved` is
-    /// called until the next `open` or `close`.
+    /// On the system default a failed open goes on listening until the next `open` or `close`.
     fn open(
         &mut self,
         settings: &AudioSettings,
@@ -631,7 +602,6 @@ pub trait AudioBackend: Send {
     fn set_volume(&mut self, v: f32);
     fn set_muted(&mut self, muted: bool);
     fn close(&mut self);
-    /// Ends an `open` that waits for the system, for good and from any thread.
     fn interrupter(&self) -> Interrupter {
         Box::new(|| {})
     }
@@ -678,27 +648,22 @@ impl NullBackend {
         }
     }
 
-    /// Devices opened from now on are gone before they take any sound.
     pub fn lose_on_open(&mut self) {
         self.stillborn = true;
     }
 
-    /// From now on no device opens. `move_default` still reports, as a listener left behind does.
     pub fn fail_on_open(&mut self) {
         self.fails = true;
     }
 
-    /// Devices opened from now on report a moved default before they ask for sound.
     pub fn move_on_open(&mut self) {
         self.moving = true;
     }
 
-    /// Devices opened from now on can move the default by being taken, as a hog on macOS does.
     pub fn moves_default_itself(&mut self) {
         self.moves_itself = true;
     }
 
-    /// The system default changes while the device stays.
     pub fn move_default(&self) {
         if let Some(lost) = &self.lost {
             lost.moved();
@@ -807,8 +772,7 @@ fn platform_driver() -> Option<Arc<dyn HwDriver>> {
     None
 }
 
-/// Call once at startup. macOS keeps a changed device format after a crash, so
-/// changes are noted in `journal` and leftovers undone here. Windows needs neither.
+/// Call once at startup. macOS keeps a changed format after a crash; `journal` is for undoing.
 pub fn recover_devices(journal: &Path) {
     #[cfg(target_os = "macos")]
     coreaudio::recover(recovery::Journal(journal.to_path_buf()));
@@ -816,8 +780,7 @@ pub fn recover_devices(journal: &Path) {
     let _ = journal;
 }
 
-/// Without a sound server ALSA lists every plugin of every card, most of them
-/// unusable, so there is only the default.
+/// Without a sound server ALSA lists every plugin of every card, so only the default is given.
 #[cfg(target_os = "linux")]
 pub fn list_devices() -> Vec<DeviceInfo> {
     pulse::list_devices()
@@ -923,10 +886,8 @@ fn resolve_device<D>(
     }
 }
 
-/// Why no output opened.
 struct Failed {
     key: MessageKey,
-    /// Reports a moved default until it is dropped, on the thread that made it.
     listener: Option<Box<dyn Any>>,
 }
 
@@ -939,8 +900,7 @@ impl From<MessageKey> for Failed {
     }
 }
 
-/// Plays through the system mixer. The stream is kept on the thread that made it
-/// because `cpal::Stream` is not `Send` on every platform.
+/// The stream stays on its thread: `cpal::Stream` is not `Send` on every platform.
 trait Mixer: Send + Sync {
     fn open(
         &self,
@@ -967,7 +927,6 @@ impl CpalMixer {
     }
 }
 
-/// Through cpal, on the device it calls the default, or on one by name.
 fn open_cpal(
     name: Option<&str>,
     feed: AudioFeed,
@@ -1018,8 +977,7 @@ impl Mixer for CpalMixer {
         Ok((Box::new(stream), opened))
     }
 
-    // cpal stops a stream on the default device without a word when that device goes away, and
-    // keeps it there when the default moves.
+    // cpal stops a default device stream silently when it goes, and keeps it when default moves.
     #[cfg(target_os = "macos")]
     fn open(
         &self,
@@ -1067,7 +1025,6 @@ impl Mixer for CpalMixer {
     }
 }
 
-/// Why exclusive mode was refused, and the feed to hand to the mixer instead.
 type Refused = Box<(Option<AudioFeed>, MessageKey)>;
 
 fn open_exclusive(
@@ -1131,7 +1088,6 @@ fn open_exclusive(
     Err(Box::new((Some(feed), message(refused))))
 }
 
-/// Exclusive mode when asked for and possible, the system mixer otherwise.
 fn open_output(
     mixer: &dyn Mixer,
     driver: Option<&dyn HwDriver>,
@@ -1304,7 +1260,6 @@ mod tests {
         }
     }
 
-    /// Renders `ms` of sound and returns the source time it starts at.
     fn play_ms(r: &mut Renderer, ms: usize, latency: u64) -> i64 {
         let mut out = vec![0.0; ms * 48 * 2];
         let got = r.fill_report(&mut out, Duration::from_millis(latency));
@@ -1316,7 +1271,6 @@ mod tests {
         let (mut writer, mut r) = renderer(8);
         writer.push(at_ms(1000), 0, vec![0.0; 9600]).unwrap();
         assert_eq!(play_ms(&mut r, 60, 0), 1000);
-        // The clock was behind what the device already had: the new sound starts there.
         writer.continue_generation(1);
         writer.set_speed(2.0);
         for start in [1020, 1040, 1060] {
@@ -1344,7 +1298,6 @@ mod tests {
         assert_eq!(play_ms(&mut r, 20, 0), 1000);
         r.feed.clock.set_speed(2.0);
         assert_eq!(play_ms(&mut r, 20, 10), 1010);
-        // 30 ms of latency are 10 ms of the new speed and 20 ms of the old.
         writer.continue_generation(1);
         writer.set_speed(2.0);
         writer.push(at_ms(1040), 1, vec![0.0; 9600]).unwrap();
@@ -1352,7 +1305,6 @@ mod tests {
         assert_eq!(play_ms(&mut r, 10, 30), 1020);
     }
 
-    /// The clock starts generation `generation` at `ms`, as a speed change does.
     fn restart(writer: &mut AudioWriter, r: &Renderer, generation: u64, ms: i64, speed: f64) {
         r.feed.clock.set_speed(speed);
         r.feed.clock.reset(at_ms(ms), generation);
@@ -1380,7 +1332,6 @@ mod tests {
         restart(&mut writer, &r, 2, 440, 1.0);
         writer.push(at_ms(1220), 2, vec![0.0; 300 * 96]).unwrap();
         r.fill_report(&mut [0.0; 10 * 96], latency);
-        // 190 ms at 4x, 10 ms at 2x.
         assert_eq!(heard_ms(&r), Some(1220 - 760 - 20));
         r.fill_report(&mut [0.0; 100 * 96], latency);
         assert_eq!(heard_ms(&r), Some(1230 - 720 - 20 - 10));
@@ -1406,7 +1357,6 @@ mod tests {
         restart(&mut writer, &r, 0, 0, 4.0);
         writer.push(at_ms(0), 0, vec![0.0; 300 * 96]).unwrap();
         r.fill_report(&mut [0.0; 300 * 96], latency);
-        // Slowed down at the end of the file: no sound follows.
         restart(&mut writer, &r, 1, 400, 0.25);
         let mut heard = Vec::new();
         for _ in 0..5 {
@@ -1414,7 +1364,6 @@ mod tests {
             heard.push(heard_ms(&r).unwrap());
         }
         assert_eq!(heard, [400, 600, 800, 1000, 1200]);
-        // From there it runs on by itself, and a seek is not disturbed by the old sound.
         restart(&mut writer, &r, 2, 1200, 0.25);
         r.fill_report(&mut [0.0; 50 * 96], latency);
         assert_eq!(heard_ms(&r), None);
@@ -1514,11 +1463,10 @@ mod tests {
     struct FakeMixer {
         log: Log,
         feed: Arc<Mutex<Option<AudioFeed>>>,
-        /// Fails and leaves a listener.
         fails: bool,
     }
 
-    /// COM and the listeners of a system want to be let go of where they were made.
+    /// COM and system listeners want to be released on the thread that made them.
     struct Listening(Log, thread::ThreadId);
 
     impl Drop for Listening {

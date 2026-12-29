@@ -61,8 +61,8 @@ pub fn transcode(
     Ok(stats)
 }
 
-/// Windows: a child process started during the first pass inherits the encoder's
-/// stats handles, and the encoder then cannot rename its temporary files.
+/// A child started during the first pass inherits the stats handles, and the encoder then
+/// cannot rename its temporary files.
 fn keep_temp_stats(dir: &Path) -> Result<(), MediaError> {
     for entry in std::fs::read_dir(dir).map_err(|_| MediaError::Io)? {
         let temp = entry.map_err(|_| MediaError::Io)?.path();
@@ -79,10 +79,9 @@ enum Plan {
     Joined(Box<Joined>),
 }
 
-/// Then the process and a number.
+/// Followed by the process and a number.
 pub const STATS_PREFIX: &str = "sharpcut-pass-";
 
-/// Removed with whatever the encoder left in it, however the job ends.
 struct StatsDir(PathBuf);
 
 impl StatsDir {
@@ -109,13 +108,11 @@ impl Drop for StatsDir {
     }
 }
 
-/// What the output takes from the input.
 struct Source {
     path: PathBuf,
     video: SourceStream,
     audio: Vec<SourceStream>,
     subtitles: Vec<SourceStream>,
-    /// Attachments and cover art the container can hold.
     extras: Vec<SourceStream>,
     metadata: Vec<(String, String)>,
 }
@@ -210,18 +207,15 @@ pub(super) fn video_source(video: &SourceStream) -> VideoSource {
     }
 }
 
-/// Times in the video's time base, on the source's clock.
 #[derive(Clone, Copy)]
 pub(super) struct Window {
-    /// The input's first timestamp.
     pub origin: i64,
     pub range: Option<(i64, i64)>,
 }
 
-/// A forward step this large on such a clock is not a pause in the recording.
+/// A forward step this large on a jumping clock is not a pause in the recording.
 pub(super) const MAX_JUMP_S: f64 = 30.0;
 
-/// Containers whose timestamps may jump, such as MPEG-TS.
 pub(super) fn clock_may_jump(ctx: &Input) -> bool {
     // SAFETY: the context is open, so its format is set.
     unsafe { (*(*ctx.as_ptr()).iformat).flags & ffi::AVFMT_TS_DISCONT != 0 }
@@ -237,8 +231,6 @@ pub(super) fn file_start(ctx: &Input) -> i64 {
     }
 }
 
-/// Opens the input a little ahead of `start` (video ticks), on a keyframe
-/// that is not past it.
 pub(super) fn open_at(
     path: &Path,
     video: usize,
@@ -298,8 +290,6 @@ pub(super) fn decoder(s: &SourceStream, threads: usize) -> Result<PictureDecoder
     Ok(PictureDecoder::new(decoder, &s.params))
 }
 
-/// A subtitle packet on the output timeline, in its own time base. None
-/// outside the window.
 pub(super) fn place_subtitle(
     mut p: ff::Packet,
     tb: Rational,
@@ -322,8 +312,7 @@ pub(super) fn place_subtitle(
     Some(p)
 }
 
-/// The range's subtitles, read on their own: a cue shown at the start can
-/// lie well before the video's keyframe.
+/// A cue shown at the start can lie well before the video's keyframe.
 pub(super) fn range_subtitles(
     path: &Path,
     video: &SourceStream,
@@ -381,17 +370,14 @@ enum Sound<'a> {
     Encode(Box<AudioChain<'a>>, &'a SourceStream),
 }
 
-/// The muxer and everything that waits for the output's zero.
 struct Sink<'a> {
     job: &'a TranscodeJob,
     source: &'a Source,
     chapters: Vec<(Timestamp, Timestamp, String)>,
-    /// Source clock.
     zero: Option<Timestamp>,
     end: Option<Timestamp>,
     audio: Vec<(usize, Sound<'a>, bool)>,
     cues: VecDeque<(Timestamp, usize, ff::Packet)>,
-    /// Audio and subtitle packets read before the muxer existed.
     waiting: Vec<ff::Packet>,
     muxer: Option<Muxer>,
 }
@@ -521,12 +507,10 @@ impl<'a> Sink<'a> {
         }
     }
 
-    /// True once every audio stream has passed the end of the range.
     fn audio_done(&self) -> bool {
         self.audio.iter().all(|(_, _, done)| *done)
     }
 
-    /// An audio or subtitle packet as read.
     fn other(&mut self, mut p: ff::Packet) -> Result<(), TranscodeError> {
         let (Some(zero), Some(muxer)) = (self.zero, self.muxer.as_mut()) else {
             self.waiting.push(p);
@@ -604,7 +588,6 @@ impl<'a> Sink<'a> {
     }
 }
 
-/// Stream tags without the statistics that describe the old encoding.
 pub(super) fn tags(source: &[(String, String)]) -> Vec<(String, String)> {
     const STALE: [&str; 6] = [
         "BPS",
@@ -624,7 +607,7 @@ pub(super) fn tags(source: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// One pass over the input. The first of two passes writes no file.
+/// The first of two passes writes no file.
 fn encode(
     job: &TranscodeJob,
     source: &Source,
@@ -726,18 +709,14 @@ fn encode(
     Ok(stats)
 }
 
-/// One input's pictures, and whatever else it holds.
 pub(super) trait Reader {
-    /// A packet of any stream but the video.
     fn other(&mut self, packet: ff::Packet) -> Result<(), TranscodeError>;
-    /// A picture inside the window, at `at` on the source's clock.
     fn frame(
         &mut self,
         frame: ff::frame::Video,
         at: i64,
         duration: i64,
     ) -> Result<(), TranscodeError>;
-    /// Nothing more is wanted once the video is past the range.
     fn done(&self) -> bool;
 }
 
@@ -810,8 +789,7 @@ impl Reader for One<'_> {
     }
 }
 
-/// Reads and decodes one input, handing over what lies in the window. True when the file is
-/// damaged or cut off there.
+/// True when the file is damaged or cut off in the window.
 pub(super) fn decode_video(
     mut ctx: Input,
     video: &SourceStream,

@@ -1,5 +1,4 @@
-//! Scrub thumbnails and audio peaks, made on low priority threads that step
-//! aside for the user. Every call returns at once; cancelling never waits.
+//! Work runs on low priority threads; every call returns at once.
 
 mod order;
 mod precache;
@@ -27,12 +26,10 @@ pub use precache::{precache, trim};
 pub const THUMB_HEIGHT: u32 = 144;
 const THUMBS_PER_MINUTE: u32 = 12;
 const MICROS: Rational = Rational::new(1, 1_000_000);
-/// Quiet time after a seek before work goes on.
 const AFTER_SEEK: Duration = Duration::from_millis(300);
-/// The same for a file that can only be read from the start.
+/// For a file that can only be read from the start.
 const AFTER_SEEK_SEQUENTIAL: Duration = Duration::from_secs(2);
 const NAP: Duration = Duration::from_millis(10);
-/// Pause per unit of work while playing.
 const PLAYING_NAP: Duration = Duration::from_millis(25);
 const PLAYING_BYTES_PER_SEC: u64 = 4 << 20;
 const SAVE_EVERY: Duration = Duration::from_secs(3);
@@ -47,7 +44,7 @@ pub struct PreviewConfig {
 #[derive(Default)]
 struct Thumbs {
     spacing_us: i64,
-    /// An empty picture marks a slot that could not be made.
+    /// Empty marks a slot that could not be made.
     frames: Vec<Option<Arc<Vec<u8>>>>,
 }
 
@@ -87,10 +84,9 @@ impl FileData {
     }
 }
 
-/// Evicting must spare what another worker is writing and what the open project shows.
+/// Spares what another worker writes and what the open project shows.
 fn evict_unused(cache: &PreviewCache, limit: u64) {
-    // One at a time: a file this holds looks in use to another eviction, and two that remove the
-    // same file both go on to the next.
+    // One at a time: a held file looks in use to another eviction, which would remove too much.
     static EVICTING: Mutex<()> = Mutex::new(());
     let _evicting = lock(&EVICTING);
     let files: Vec<_> = lock(&IN_USE).iter().filter_map(Weak::upgrade).collect();
@@ -100,7 +96,7 @@ fn evict_unused(cache: &PreviewCache, limit: u64) {
 
 #[derive(Default)]
 struct Focus {
-    /// Visible part and playhead, per file, in clip-local microseconds.
+    /// (file, from, to), in clip-local microseconds.
     view: Vec<(usize, i64, i64)>,
     playhead: (usize, i64),
 }
@@ -113,12 +109,11 @@ struct Shared {
     focus: Mutex<Focus>,
     revision: AtomicU64,
     workers: AtomicUsize,
-    /// Waveform threads; 0 picks from the cores.
+    /// 0 picks from the cores.
     max_workers: AtomicUsize,
     limit: AtomicU64,
 }
 
-/// What a worker needs; one per job.
 #[derive(Clone)]
 struct Ctx {
     shared: Arc<Shared>,
@@ -130,7 +125,6 @@ struct Ctx {
 }
 
 impl Ctx {
-    /// Waits while the user needs the machine. False once cancelled.
     fn yield_to_user(&self, sequential: bool) -> bool {
         let quiet = if sequential {
             AFTER_SEEK_SEQUENTIAL
@@ -155,7 +149,6 @@ impl Ctx {
         }
     }
 
-    /// Keeps the reader off the disk while playback needs it.
     fn pace(&self, bytes: u64) {
         let pause = Duration::from_secs_f64(bytes as f64 / PLAYING_BYTES_PER_SEC as f64);
         let began = Instant::now();
@@ -184,7 +177,6 @@ impl Ctx {
     }
 }
 
-/// A file opened far enough to plan the work.
 struct Opened {
     key: String,
     start: Timestamp,
@@ -238,9 +230,7 @@ fn open_file(ctx: &Ctx, file: &FileData) -> Option<Opened> {
 
 #[cfg(test)]
 thread_local! {
-    /// Reads left on this thread before one fails.
     static FAIL_AFTER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-    /// Times this thread opened a file to read its audio by blocks.
     static OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
@@ -257,7 +247,7 @@ fn read(demuxer: &mut Demuxer) -> Result<Option<Packet>, MediaError> {
     }
 }
 
-/// Writes through a temporary name so a concurrent reader or writer never sees half a file.
+/// Writes through a temporary name, so nobody sees half a file.
 fn save_as(cache: &PreviewCache, path: &Path, write: impl FnOnce(&Path) -> bool) {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     if std::fs::create_dir_all(cache.root()).is_err() {
@@ -300,7 +290,6 @@ impl PreviewService {
         }
     }
 
-    /// The files of the timeline, in order. Anything being made for other files stops.
     pub fn set_files(&mut self, paths: &[PathBuf], audio_track: Option<usize>) {
         if self.track == audio_track && self.files.iter().map(|f| &f.path).eq(paths.iter()) {
             return;
@@ -382,7 +371,6 @@ impl PreviewService {
         }
     }
 
-    /// Stops all work until cleared, for while the player reads a whole file.
     pub fn set_hold(&self, hold: bool) {
         self.shared.hold.store(hold, Ordering::Relaxed);
     }
@@ -391,24 +379,21 @@ impl PreviewService {
         self.shared.playing.store(playing, Ordering::Relaxed);
     }
 
-    /// The user seeked or stepped just now.
     pub fn activity(&self) {
         *lock(&self.shared.activity) = Some(Instant::now());
     }
 
-    /// Where the user is looking: visible ranges and playhead, as (file, clip-local microseconds).
+    /// (file, clip-local microseconds)
     pub fn set_focus(&self, view: Vec<(usize, i64, i64)>, playhead: (usize, i64)) {
         let mut f = lock(&self.shared.focus);
         f.view = view;
         f.playhead = playhead;
     }
 
-    /// Changes whenever there is something new to draw.
     pub fn revision(&self) -> u64 {
         self.shared.revision.load(Ordering::Acquire)
     }
 
-    /// The nearest picture made so far.
     pub fn thumbnail(&self, file: usize, at_us: i64) -> Option<Arc<Vec<u8>>> {
         let t = lock(&self.files.get(file)?.thumbs);
         let last = t.frames.len().checked_sub(1)?;
@@ -423,7 +408,7 @@ impl PreviewService {
             .cloned()
     }
 
-    /// Slots made and slots wanted.
+    /// (made, wanted)
     pub fn thumbnail_progress(&self, file: usize) -> (usize, usize) {
         self.files.get(file).map_or((0, 0), |f| {
             let t = lock(&f.thumbs);
@@ -434,7 +419,6 @@ impl PreviewService {
         })
     }
 
-    /// The audio envelope of a clip-local span; `None` where not computed.
     pub fn peak(&self, file: usize, from_us: i64, to_us: i64) -> Option<Peak> {
         let w = lock(&self.files.get(file)?.wave);
         let peaks = w.peaks.as_ref()?;
@@ -448,13 +432,12 @@ impl PreviewService {
         self.files.get(file).is_some_and(|f| lock(&f.wave).finished)
     }
 
-    /// Deletes the cache folder's preview files without waiting.
     pub fn clear_cache(&self) {
         let cache = self.cache.clone();
         thread::spawn(move || cache.clear());
     }
 
-    /// Waveform threads for the benchmark; 0 chooses from the cores.
+    /// 0 chooses from the cores.
     #[doc(hidden)]
     pub fn set_wave_threads(&self, n: usize) {
         self.shared.max_workers.store(n, Ordering::Relaxed);

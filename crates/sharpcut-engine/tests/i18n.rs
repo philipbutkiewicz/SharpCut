@@ -179,8 +179,7 @@ fn placeholders(s: &str) -> BTreeSet<String> {
     out
 }
 
-// Add a new variant to the match with the next index and bump VARIANT_COUNT;
-// the guard test then fails until all_keys() lists a sample for it.
+// A new variant gets an arm with the next index and bumps this; then `all_keys()` needs a sample.
 const VARIANT_COUNT: usize = 177;
 
 fn variant_index(k: &MessageKey) -> usize {
@@ -753,8 +752,6 @@ fn japanese_and_polish_are_not_just_english_copies() {
     }
 }
 
-// Msgids whose template reference is an export message or export UI file, or
-// that mention exporting.
 fn export_msgids() -> BTreeSet<String> {
     let pot = std::fs::read_to_string(catalog_path("sharpcut.pot")).unwrap();
     pot.split("\n\n")
@@ -854,7 +851,7 @@ fn template_lists_every_message_key() {
 
 #[test]
 fn extraction_script_handles_slint_plural_and_context() {
-    // scripts/i18n.sh needs bash, perl and gettext: a macOS and Linux developer tool.
+    // scripts/i18n.sh needs bash, perl and gettext.
     if cfg!(windows) {
         eprintln!(
             "SKIPPED extraction_script_handles_slint_plural_and_context: scripts/i18n.sh runs on macOS and Linux only"

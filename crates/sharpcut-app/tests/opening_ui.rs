@@ -76,7 +76,6 @@ fn the_card_appears_only_for_a_slow_open_and_cancel_closes() {
     s.invoke_opening_cancel();
     assert_eq!(sent.lock().unwrap().last().unwrap(), "Undo");
 
-    // An Undo during a folder open would take back an edit, not the read.
     set_folder_opening(true);
     indexing(&win, None);
     indexing(&win, Some(0));
@@ -108,7 +107,6 @@ fn an_open_shows_the_waiting_window_at_once_until_the_disk_answers() {
     on_event(&win, &SessionEvent::Player(Event::Opened(Vec::new())));
     assert!(!s.get_opening_waiting());
 
-    // Indexing takes over without a gap.
     on_event(&win, &SessionEvent::Opening(true));
     on_event(&win, &SessionEvent::Player(Event::OpenStarted));
     indexing(&win, Some(0));
@@ -132,12 +130,10 @@ fn the_old_players_events_do_not_end_the_wait_for_a_new_open() {
         );
     };
 
-    // Asked by the UI: the drop check runs, or the command is on its way.
     set_waiting(&win, true);
     old(&win);
     assert!(s.get_opening_waiting() && !s.get_opening());
 
-    // The session is reading the files.
     on_event(&win, &SessionEvent::Opening(true));
     old(&win);
     assert!(s.get_opening_waiting() && !s.get_opening());

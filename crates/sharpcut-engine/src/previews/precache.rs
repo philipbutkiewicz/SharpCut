@@ -1,10 +1,5 @@
-//! Makes one file's previews ahead of opening it, with the workers the timeline uses.
-
 use super::*;
 
-/// Blocks until the thumbnails and waveform of `path` are in `dir`, skipping what is there
-/// already, on a thread it turns low priority. Returns the file's cache files; `None` when no
-/// thumbnails could be made, or once cancelled.
 pub fn precache(
     dir: PathBuf,
     path: &Path,
@@ -45,7 +40,6 @@ pub fn precache(
     Some(made)
 }
 
-/// Brings the cache in `dir` back under `limit`, once the workers that held it over are done.
 pub fn trim(dir: PathBuf, limit: u64) {
     evict_unused(&PreviewCache::new(dir), limit);
 }

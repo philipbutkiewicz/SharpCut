@@ -1,0 +1,6 @@
+# Scripts, patches and lists are used in containers and compared by tests: LF on Windows too.
+* text=auto eol=lf
+# Windows only: line ends as Git is set up there.
+*.bat text=auto !eol
+*.ps1 text=auto !eol
+*.iss text=auto !eol

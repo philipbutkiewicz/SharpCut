@@ -3,7 +3,6 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "controls/icon.slint";
 
-// Laid over the window; only the toasts themselves take clicks, and none take focus.
 export component ToastStack inherits VerticalLayout {
     spacing: 6px;
     for toast in AppState.toasts: Rectangle {

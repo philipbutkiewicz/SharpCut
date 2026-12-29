@@ -17,7 +17,6 @@ const POLL: Duration = Duration::from_millis(250);
 thread_local! {
     static SHOW: Timer = Timer::default();
     static WATCH: Timer = Timer::default();
-    /// The dialog was opened by a server, with an open waiting for the answer.
     static ASKED: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -37,7 +36,6 @@ fn show(win: &MainWindow, url: &str, login: bool, failed: bool) {
     s.set_url_dialog_open(true);
 }
 
-/// Nothing typed stays behind.
 fn close(win: &MainWindow) {
     show(win, "", false, false);
     let s = state(win);

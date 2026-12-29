@@ -1,6 +1,3 @@
-//! Exact cut without an edit list: the frames from the cut to the next keyframe
-//! are re-encoded as one closed GOP, the rest is stream copied.
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -48,7 +45,6 @@ fn pixel(format: i32) -> Option<Pixel> {
 }
 
 fn x264_profile(profile: i32) -> Option<&'static str> {
-    // The upper bits are constraint flags.
     match profile & 0xff {
         66 => Some("baseline"),
         77 => Some("main"),
@@ -69,7 +65,7 @@ fn extradata(p: &ff::ffi::AVCodecParameters) -> &[u8] {
     }
 }
 
-/// `None` in the profile list lets x265 pick (8-bit 4:2:2 has no name).
+/// `None` profile lets x265 pick (8-bit 4:2:2 has no name).
 fn x265_profile(profile: i32, format: i32) -> Option<Option<&'static str>> {
     use Pixel::{YUV420P, YUV420P10LE, YUV422P, YUV422P10LE, YUV444P, YUV444P10LE};
     use Pixel::{YUVJ420P, YUVJ422P, YUVJ444P};
@@ -133,13 +129,11 @@ pub fn choose_encoder(src: &CodecParameters) -> Result<EncoderChoice, Unsupporte
     })
 }
 
-/// Why the keyframes this cut depends on cannot be spliced (HEVC).
 pub fn join_block(v: &StreamIndex, origin: Timestamp, cut: &VideoCut) -> Option<UnsupportedReason> {
     let block = |i: usize| v.packets.get(i).and_then(|p| p.block);
     block(cut.first_pos).or_else(|| next_key(v, origin, cut).and_then(|(k, _)| block(k)))
 }
 
-/// Same count as `VideoMethod::BoundaryReencode`; 0 when nothing is re-encoded.
 pub fn boundary_frames(
     v: &StreamIndex,
     origin: Timestamp,
@@ -161,12 +155,10 @@ pub fn boundary_frames(
     }
 }
 
-/// Segment time `t` in raw stream ticks.
 fn raw_ticks(v: &StreamIndex, origin: Timestamp, t: Timestamp) -> i64 {
     origin.rescale(v.time_base).pts + t.rescale(v.time_base).pts
 }
 
-/// The first keyframe shown after the cut, where copying takes over.
 fn next_key(v: &StreamIndex, origin: Timestamp, cut: &VideoCut) -> Option<(usize, i64)> {
     let from = raw_ticks(v, origin, cut.actual_start);
     let to = raw_ticks(v, origin, cut.display_end);
@@ -179,16 +171,13 @@ fn next_key(v: &StreamIndex, origin: Timestamp, cut: &VideoCut) -> Option<(usize
         .filter(|&(i, t)| t < to && i < cut.end_pos)
 }
 
-/// True when the copy after the re-encoded frames would start on an open-GOP
-/// keyframe. It would take its picture order from them and libavcodec would drop
+/// A copy starting on an open-GOP keyframe would take picture order from the re-encode and drop
 /// frames, so such a cut is refused.
 pub fn open_gop_join(v: &StreamIndex, origin: Timestamp, cut: &VideoCut) -> bool {
     next_key(v, origin, cut).is_some_and(|(k, _)| v.packets[k].non_idr)
 }
 
-/// What `copy_part` copies after `write_boundary`, given the same start and
-/// position. It keeps `actual_start`, so audio and the clock cover the whole
-/// part; with nothing left to copy its only video packet is dropped.
+/// Keeps `actual_start`, so audio and clock cover the whole part; an empty copy drops its video.
 pub fn tail_cut(v: &StreamIndex, origin: Timestamp, cut: &VideoCut) -> VideoCut {
     let (first_pos, end_pos, drop) = match next_key(v, origin, cut) {
         Some((k, _)) => (k, cut.end_pos, v.leading(k)),
@@ -238,7 +227,6 @@ impl Bits<'_> {
     }
 }
 
-/// The NAL without its header byte and emulation prevention bytes.
 fn rbsp(nal: &[u8]) -> Vec<u8> {
     unescape(nal.get(1..).unwrap_or(&[]))
 }
@@ -257,7 +245,7 @@ pub(super) fn unescape(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `(id, max_num_ref_frames)` of an H.264 SPS.
+/// `(id, max_num_ref_frames)`
 fn parse_sps(nal: &[u8]) -> Option<(u32, u32)> {
     let data = rbsp(nal);
     let head = sps_until_size(&mut Bits { data: &data, at: 0 })?;
@@ -267,11 +255,9 @@ fn parse_sps(nal: &[u8]) -> Option<(u32, u32)> {
 pub(super) struct SpsHead {
     id: u32,
     refs: u32,
-    /// `ChromaArrayType`.
     pub chroma: u32,
 }
 
-/// Leaves `b` at the picture size of an H.264 SPS.
 pub(super) fn sps_until_size(b: &mut Bits) -> Option<SpsHead> {
     let mut chroma = 1;
     let profile = b.bits(8)?;
@@ -365,7 +351,6 @@ pub(super) fn prefixed_nals(data: &[u8], size: usize) -> Vec<&[u8]> {
     out
 }
 
-/// SPS and PPS of the source, and how its packets delimit NAL units.
 struct ParamSets {
     /// `None` is Annex B.
     length_size: Option<usize>,
@@ -374,7 +359,6 @@ struct ParamSets {
     refs: u32,
 }
 
-/// NALs of an `avcC` or Annex B extradata, and the length prefix size.
 pub(super) fn avcc_nals(extradata: &[u8]) -> (Option<usize>, Vec<&[u8]>) {
     let avcc = extradata.len() > 6 && extradata[0] == 1;
     let length_size = avcc.then(|| (extradata[4] & 3) as usize + 1);
@@ -451,7 +435,6 @@ fn push_nal(out: &mut Vec<u8>, length_size: Option<usize>, nal: &[u8]) -> Result
     Ok(())
 }
 
-/// Opens `path` positioned after the packet at `key_pos`, which it returns.
 fn open_at(
     path: &Path,
     v: &StreamIndex,
@@ -523,10 +506,8 @@ pub(crate) fn is_idr(packet: &[u8], length_size: Option<usize>) -> bool {
     nals.iter().any(|n| n[0] & 0x1f == 5)
 }
 
-/// What the encoder has to match, and how its output joins the source's.
 struct Stitch {
     length_size: Option<usize>,
-    /// Ahead of the first encoded picture.
     lead: Vec<Vec<u8>>,
     codec: Codec,
 }
@@ -629,7 +610,6 @@ fn open_encoder(
     enc.open_with(opts).map_err(|_| MediaError::Unsupported)
 }
 
-/// The encoder for the boundary of a source, given its first keyframe packet.
 fn prepare(
     params: &CodecParameters,
     key: &ff::Packet,
@@ -647,7 +627,6 @@ fn prepare(
         let encoder = open_encoder(params, tb, frame_ticks, &codec, choice)?;
         let stitch = Stitch {
             length_size: sets.length_size,
-            // For an Annex B result.
             lead: sets.nals,
             codec,
         };
@@ -684,9 +663,7 @@ fn prepare(
     Ok((stitch, encoder))
 }
 
-/// Adds the parameter sets `write_boundary` will use to `params`, the video
-/// parameters of the output. The muxers then list them in the sample entry,
-/// which MP4 `hvc1` readers need. H.264 needs nothing.
+/// `hvc1` readers need the sets listed in the sample entry.
 pub fn add_parameter_sets(
     src: &Path,
     v: &StreamIndex,
@@ -729,7 +706,6 @@ fn strip_dynamic(frame: &mut ff::frame::Video) {
     }
 }
 
-/// Dynamic metadata of the source packets read so far, by presentation time.
 #[derive(Default)]
 struct Carried {
     by_pts: HashMap<i64, hevc::Dynamic>,
@@ -776,7 +752,6 @@ struct Encode<'a, 'm> {
     out: &'m mut Muxer,
     stream: usize,
     tb: Rational,
-    /// Display time and duration of every frame to encode, ascending.
     frames: &'a [(i64, i64)],
     sent: usize,
     shift: i64,
@@ -784,7 +759,6 @@ struct Encode<'a, 'm> {
     headers_written: bool,
     bytes: u64,
     carried: Carried,
-    /// Metadata of the frames inside the encoder.
     pending: HashMap<i64, hevc::Dynamic>,
 }
 
@@ -814,8 +788,8 @@ impl Encode<'_, '_> {
             strip_dynamic(frame);
         }
         self.sent += 1;
-        // No B-frames are made; `bframes` only declares the source's reorder depth,
-        // without which Matroska readers guess wrong dts for the copied B-frames.
+        // No B-frames are made; `bframes` declares the source's reorder depth, else Matroska
+        // readers guess wrong dts for the copied B-frames.
         frame.set_kind(if self.sent == 1 {
             ff::picture::Type::I
         } else {
@@ -846,7 +820,6 @@ impl Encode<'_, '_> {
                 match &self.stitch.codec {
                     Codec::H264 { .. } => push_nal(&mut joined, size, nal)?,
                     Codec::Hevc { ids, .. } => {
-                        // Ahead of the first slice.
                         if (nal[0] >> 1) & 0x3f < 32
                             && let Some(sei) = dynamic.hdr10_plus.take()
                         {
@@ -859,8 +832,7 @@ impl Encode<'_, '_> {
             let last = self.frames.last().is_some_and(|f| f.0 == pts);
             let mut tail: Vec<&[u8]> = dynamic.rpu.iter().map(Vec::as_slice).collect();
             if last && matches!(self.stitch.codec, Codec::Hevc { .. }) {
-                // libav only reads an RPU that ends the access unit, but its
-                // MPEG-TS parser starts the next one at the end of sequence.
+                // libav only reads an RPU ending the AU; its TS parser splits at end of sequence.
                 let at = if self.out.is_mpegts() { tail.len() } else { 0 };
                 tail.insert(at, &hevc::EOS);
             }
@@ -885,8 +857,6 @@ impl Encode<'_, '_> {
     }
 }
 
-/// Re-encodes `[cut.actual_start, next keyframe)` to `out`, starting at
-/// `position` on the output timeline. Copy the rest with [`tail_cut`].
 #[allow(clippy::too_many_arguments)]
 pub fn write_boundary(
     src: &Path,
@@ -926,14 +896,14 @@ pub fn write_boundary(
     if shown.is_empty() {
         return Err(MediaError::Unsupported);
     }
-    // Decode order: everything needed is at or before the last packet shown in range.
+    // Decode order: all that is needed is at or before the last packet shown in range.
     let decode_end = v
         .packets
         .iter()
         .rposition(|p| p.time().is_some_and(|t| t < to))
         .map_or(cut.first_pos, |i| i + 1);
 
-    // The copied keyframe's reorder delay, so dts carries on from ours into it.
+    // The copied keyframe's reorder delay, so dts carries on into it.
     let reorder = &v.packets[key.map_or(cut.first_pos, |k| k.0)];
     let delay = reorder
         .pts

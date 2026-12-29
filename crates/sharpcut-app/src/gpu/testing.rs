@@ -3,14 +3,13 @@ use slint::wgpu_30::wgpu;
 
 static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Tests share process-global GPU and decoder state, so each one holds this while it runs.
 pub fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
     GPU_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// True on a Linux machine whose GPU cannot decode and draw the same frames, such as a container.
+/// True on a machine that cannot decode and draw the same frames (container, virtual machine).
 pub fn skip(name: &str) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     if let Some(reason) = super::native::no_zero_copy() {
         eprintln!("SKIPPED {name}: {reason}");
         return true;
@@ -129,7 +128,6 @@ fn matrix(bt709: bool) -> [f32; 4] {
     }
 }
 
-/// Video-range 8-bit Y, Cb, Cr to RGB.
 fn ycc_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
     let [rv, gu, gv, bu] = matrix(bt709);
     let yy = (y as f32 - 16.0) / 219.0;
@@ -138,7 +136,6 @@ fn ycc_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
         .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-/// Full-range 8-bit Y, Cb, Cr to RGB.
 fn full_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
     let [rv, gu, gv, bu] = matrix(bt709);
     let yy = y as f32 / 255.0;
@@ -147,7 +144,7 @@ fn full_to_rgb([y, cb, cr]: [u8; 3], bt709: bool) -> [u8; 3] {
         .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-/// Edge pixels differ because the shader filters chroma bilinearly and the reference does not.
+/// The shader filters chroma bilinearly and the reference does not, so edges differ.
 const P99_LIMIT: u8 = 48;
 
 pub fn assert_matches_reference(got: &[u8], want: &[u8]) {
@@ -233,7 +230,6 @@ pub fn patch_clip(
     encode_raw(dir, "patches", size, ten_bit, full, enc, frame.repeat(10))
 }
 
-/// Checks the centre of each band against the colour the given matrix produces.
 pub fn check_patches_with(got: &[u8], size: (usize, usize), bt709: bool) -> Result<(), String> {
     check(got, size, |ycc| ycc_to_rgb(ycc, bt709))
 }

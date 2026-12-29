@@ -202,7 +202,6 @@ fn a_cut_connection_leaves_a_part_that_resumes_from_where_it_stopped() {
     remote::release(&url);
 }
 
-/// After a power loss a file can have its length but not the last of its bytes.
 #[test]
 fn a_part_longer_than_what_was_synced_is_resumed_from_there() {
     let server = Server::http();

@@ -1,5 +1,3 @@
-//! The windowed index must plan exactly like a full scan, reading a fraction of the file.
-
 use std::path::Path;
 
 use sharpcut_media::export::cutplan::{plan_audio_cut, plan_video_cut};
@@ -25,7 +23,6 @@ fn of(index: &PacketIndex, kind: StreamType) -> Vec<&StreamIndex> {
     index.streams.iter().filter(|s| s.kind == kind).collect()
 }
 
-/// Everything a plan derives from the index, free of positions.
 fn describe(
     index: &PacketIndex,
     origin: Timestamp,
@@ -63,7 +60,6 @@ fn describe(
     out
 }
 
-/// Window packets must appear in the full index, unbroken except at gaps.
 fn assert_slices(full: &PacketIndex, win: &PacketIndex) {
     for (f, w) in full.streams.iter().zip(&win.streams) {
         let mut at = 0;

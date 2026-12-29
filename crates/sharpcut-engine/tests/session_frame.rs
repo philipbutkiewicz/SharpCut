@@ -1,5 +1,3 @@
-//! Cut keys and stepping must agree with the frame on screen.
-
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -95,7 +93,6 @@ impl Rig {
         .unwrap()
     }
 
-    /// The frame on screen once every command sent so far has taken effect, in microseconds.
     fn still(&self) -> i64 {
         let deadline = Instant::now() + WAIT;
         // `None` while a decode outlasts the player's own limit.
@@ -106,7 +103,6 @@ impl Rig {
         self.sink.frames().last().unwrap().pts.rescale(MICROS).pts
     }
 
-    /// Presses I, and checks the new cut against the frame on screen.
     fn check_insert(&self, what: &str, bad: &mut Vec<String>) {
         let segs = self.segments(UiCommand::InsertCut);
         let start = segs.last().unwrap().start.rescale(MICROS).pts;
@@ -238,7 +234,6 @@ fn cut_keys_follow_the_screen(media: &Path) {
         r.seek(1000 + i * 1300 + 555, false);
         r.check_insert(&format!("scrub {i}"), &mut bad);
     }
-    // ] takes the frame on screen as well.
     r.seek(1000, false);
     r.segments(UiCommand::InsertCut);
     for at in [2015, 3333, 4501] {

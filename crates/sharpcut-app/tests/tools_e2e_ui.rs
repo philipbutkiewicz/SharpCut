@@ -1,5 +1,3 @@
-//! The tool dialogs against the real engine: open, plan, start, job done, output read back.
-
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -67,7 +65,6 @@ fn real() -> Real {
 }
 
 impl Real {
-    /// Hands session events to the window until `done`.
     fn until(&self, what: &str, done: impl Fn(&MainWindow) -> bool) {
         let end = Instant::now() + Duration::from_secs(90);
         while !done(&self.win) {
@@ -78,7 +75,6 @@ impl Real {
         }
     }
 
-    /// Pumps events until the opened clip takes segment edits.
     fn editable(&self) {
         loop {
             let e = self
@@ -92,7 +88,6 @@ impl Real {
         }
     }
 
-    /// A 12 s clip of its own.
     fn clip(&self, name: &str) -> PathBuf {
         let out = self.dir.path().join(name);
         std::fs::create_dir_all(out.parent().unwrap()).unwrap();
@@ -112,7 +107,6 @@ impl Real {
         rows.iter().map(|r| r.name.to_string()).collect()
     }
 
-    /// Every queued job ends done; returns their number.
     fn finished(&self) -> usize {
         self.until("jobs done", |w| {
             let rows = w.global::<JobsState>().get_rows();
@@ -179,7 +173,6 @@ fn merge_dialog_takes_a_folder_and_joins_it() {
     let s = r.win.global::<MergeState>();
     s.invoke_start();
     assert_eq!(r.finished(), 1);
-    // The name carries the time of the start.
     let out = std::fs::read_dir(r.dir.path().join("in"))
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -248,7 +241,6 @@ fn chapters_dialog_saves_the_segments() {
     }
     let r = real();
     r.app.send(UiCommand::OpenMedia(vec![r.clip("a.mp4")]));
-    // Segments can be set once the clip is read.
     r.editable();
     let at = |s: i64| Timestamp::new(s, Rational::new(1, 1));
     for (from, to) in [(0, 4), (6, 10)] {

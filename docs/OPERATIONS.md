@@ -77,8 +77,8 @@ Every variable the build, the tests, the scripts and the app read. All are optio
 | `SHARPCUT_APPIMAGE_RUNTIME` | `package-linux.sh`: the pinned AppImage runtime. Default: `/usr/local/lib/appimage/runtime-<arch>`, as in the Dockerfile. |
 | `SHARPCUT_COMMIT` | `package-linux.sh`: commit named in `SOURCE.txt`, for a tree without Git (else "unknown"). |
 | `HOMEBREW_PREFIX` | `bundle-dylibs.py`: Homebrew location. Default `brew --prefix`. |
-| `SHARPCUT_VCVARS` | `win-env.bat`: path of `vcvars64.bat`. Default: found with `vswhere`. |
-| `SHARPCUT_VCREDIST` | `win-package.ps1` (`-VCRedist`): `vc_redist.x64.exe` for the installer. Default: the one of the Build Tools. |
+| `SHARPCUT_VCVARS` | `win-env.bat`: path of `vcvars64.bat`, for an ARM64 Rust `vcvarsarm64.bat`. Default: found with `vswhere`. |
+| `SHARPCUT_VCREDIST` | `win-package.ps1` (`-VCRedist`): `vc_redist.x64.exe` or `vc_redist.arm64.exe` for the installer. Default: the one of the Build Tools. |
 | `SHARPCUT_ISCC` | `win-package.ps1`: Inno Setup 6 `ISCC.exe`. Default: `PATH`, then the usual install folders. |
 | `SHARPCUT_PKG_DIR` | `win-package.ps1`: output folder. Default `package` in the target directory. |
 | `SHARPCUT_PKG_NOTICES` | `win-package.ps1`: folder with ready `RUST-CRATES.txt` and `SOURCE.txt`, instead of making them with Git and Python. |
@@ -198,7 +198,7 @@ set FFMPEG_DIR=<FFmpeg build>
 scripts\win-build.bat cargo test --workspace
 ```
 
-`win-env.bat` sets up MSVC and FFmpeg in the current shell; `win-build.bat` does that and runs a command. Rust and the MSVC build tools are needed.
+`win-env.bat` sets up MSVC and FFmpeg in the current shell; `win-build.bat` does that and runs a command. Rust and the MSVC build tools are needed. On ARM64 also the ARM64 build tools and LLVM's `clang` on `PATH` (for the `ring` crate).
 
 GPU tests on Windows serialise with a lock.
 
@@ -245,38 +245,36 @@ scripts/package-linux.sh <output folder> [test video]    # on Ubuntu
 
 macOS: `SharpCut.app` and `.dmg`, FFmpeg bundled: from the own build below if present, else Homebrew (minimum macOS then that of the build machine's bottles, and no `zscale`). Ad-hoc signed, not notarized: after downloading, `xattr -dr com.apple.quarantine /Applications/SharpCut.app`, or allow it in System Settings > Privacy & Security.
 
-Windows: portable `.zip` and Inno Setup 6 installer (install and uninstall are tested; the script stops if SharpCut is already installed there) with FFmpeg from `FFMPEG_DIR` (a BtbN `gpl-shared` build). It needs `FFMPEG_DIR`, Git, Python and Inno Setup 6, and writes to `package` in the target directory. The installer carries Microsoft's `vc_redist.x64.exe` and runs it only where the Visual C++ runtime is missing; the zip says to install it. It comes from the Build Tools' `VC\Redist\MSVC` folder, or `SHARPCUT_VCREDIST` (from https://aka.ms/vc14/vc_redist.x64.exe; do not commit it). Licences of the libraries inside the FFmpeg DLLs: `scripts/ffmpeg-static-licenses.py`. `SharpCut.exe` has no console: redirect to see `--version` or `--export-smoke` output.
+Windows: portable `.zip` and Inno Setup 6 installer (install and uninstall are tested; the script stops if SharpCut is already installed there) with FFmpeg from `FFMPEG_DIR` (the own build below). It needs `FFMPEG_DIR`, Git, Python and Inno Setup 6, and writes to `package` in the target directory. The packages are for the architecture of the build, x64 or ARM64: that of the installed Rust. Build ARM64 on ARM64 Windows: the script runs what it packs. The installer carries Microsoft's `vc_redist.x64.exe` (or `vc_redist.arm64.exe`) and runs it only where the Visual C++ runtime is missing; the zip says to install it. It comes from the Build Tools' `VC\Redist\MSVC` folder, or `SHARPCUT_VCREDIST` (from https://aka.ms/vc14/vc_redist.x64.exe or https://aka.ms/vc14/vc_redist.arm64.exe; do not commit it). `SharpCut.exe` has no console: redirect to see `--version` or `--export-smoke` output.
 
-The pinned FFmpeg build, downloaded and checked (prints the folder for `FFMPEG_DIR`; a zip already there is used):
+FFmpeg for the packages is built on Linux, or anywhere with Docker, from the same pinned sources as on macOS and Linux:
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\win-ffmpeg.ps1 <folder>
+docker build -t sharpcut-ffmpeg-windows - <packaging/windows/Dockerfile
+docker run --rm -v "$PWD":/src -w /src sharpcut-ffmpeg-windows scripts/build-ffmpeg-windows.sh target/ffmpeg-windows
 ```
 
-Another FFmpeg build changes all of:
+For Windows on ARM, add `-e FFMPEG_ARCH=aarch64` and give another folder. That build has no QSV (Intel only) and one more DLL, `libomp.dll`, that `win-package.bat` packs with the others.
 
-- `scripts/win-ffmpeg.ps1`: URL and SHA-256.
-- `scripts/win-package.ps1`: the version it expects.
-- `packaging/windows/LIBRARY-SOURCES.txt`.
-- `packaging/windows/FFMPEG-STATIC-LICENSES.txt` (`scripts/ffmpeg-static-licenses.py`).
+Copy `target/ffmpeg-windows` to the Windows machine and point `FFMPEG_DIR` at it. Pins and versions of all systems are in `scripts/ffmpeg-libraries.sh`. `scripts/ffmpeg-parity.sh <ffmpeg> <windows, macos or linux> <x86_64 or aarch64>` names what a build lacks of the lists in `scripts/ffmpeg-full-lists`.
 
 Before publishing a release:
 
 - Push the source of the commit named in `licenses/SOURCE.txt` to GitHub.
-- Keep copies of the sources listed in `LIBRARY-SOURCES.txt` for three years; BtbN removes old builds.
+- Keep copies of the sources listed in `LIBRARY-SOURCES.txt` for three years.
 
 ### Linux packages
 
-`package-linux.sh`: AppImage and `.deb`, FFmpeg 8.1.4 and its libraries bundled, x64 or arm64: that of the build machine. Build in [the container](DEVELOPMENT.md#linux): the glibc there is the least the result runs on.
+`package-linux.sh`: AppImage and `.deb`, FFmpeg 8.1.4 (built by the Dockerfile with `scripts/build-ffmpeg-linux.sh`) bundled, x64 or arm64: that of the build machine. Build in [the container](DEVELOPMENT.md#linux): the glibc there is the least the result runs on.
 
-- AppImage: build once, on 24.04. It needs from the system, even for `--version`: fontconfig, FreeType, ALSA and libdrm (`libfontconfig1 libfreetype6 libasound2t64 libdrm2`). libva and libva-drm are the system's, or, where it has none (a stock 24.04 desktop), the build system's copies in the AppImage. The window also needs a font, a Vulkan loader and driver (without a GPU driver, Mesa's software one), and, loaded at run time: libwayland-client, libxkbcommon, and for X11 libxkbcommon-x11, libX11, libX11-xcb, libxcb, libXcursor, libXext, libXfixes, libXi, libXrender. Packages: [other distributions](#appimage-on-other-distributions). A VA driver for hardware video. Sound needs a PulseAudio-compatible server (PipeWire's or PulseAudio). File dialogs need a desktop portal with a backend, or zenity: without both they return as cancelled. The update check runs `/usr/bin/curl`. To start by double-click it needs `fusermount3` (package `fuse3`); without it: `--appimage-extract`, then `squashfs-root/AppRun`. Started from the desktop, `AppRun` shows the error of a start that never got to a window (zenity, kdialog or notify-send); test: `scripts/tests/apprun.sh`, also with `APPRUN_SH="busybox sh"`.
+- AppImage: build once, on 24.04. It needs from the system, even for `--version`: fontconfig, FreeType and ALSA (`libfontconfig1 libfreetype6 libasound2t64`). FFmpeg opens libva, libdrm, X11, VDPAU, ALSA and PulseAudio at their first use (`scripts/ffmpeg-patches/implib.c`) and does without them; libva and libva-drm are the system's, or, where it has none (a stock 24.04 desktop), the build system's copies in the AppImage. The window also needs a font, a Vulkan loader and driver (without a GPU driver, Mesa's software one), and, loaded at run time: libwayland-client, libxkbcommon, and for X11 libxkbcommon-x11, libX11, libX11-xcb, libxcb, libXcursor, libXext, libXfixes, libXi, libXrender. Packages: [other distributions](#appimage-on-other-distributions). A VA driver for hardware video. Sound needs a PulseAudio-compatible server (PipeWire's or PulseAudio). File dialogs need a desktop portal with a backend, or zenity: without both they return as cancelled. The update check runs `/usr/bin/curl`. To start by double-click it needs `fusermount3` (package `fuse3`); without it: `--appimage-extract`, then `squashfs-root/AppRun`. Started from the desktop, `AppRun` shows the error of a start that never got to a window (zenity, kdialog or notify-send); test: `scripts/tests/apprun.sh`, also with `APPRUN_SH="busybox sh"`.
 - The Dockerfile pins appimagetool and the AppImage runtime. `packaging/linux/appimage-runtime/` has the runtime's licences and versions: update both together.
 - `.deb`: one per release, built on that release (`sharpcut_<version>~ubuntu24.04_<amd64 or arm64>.deb`). `Depends` come from `dpkg-shlibdeps` plus the libraries loaded at run time (list in the script); `mesa-vulkan-drivers` is one of them; the VA drivers, the desktop portal, zenity and the sound server are `Recommends`. Installs to `/usr/lib/sharpcut`, licences in `/usr/share/doc/sharpcut` (Ubuntu's minimal images skip that folder).
 - x86_64: both carry `lib/libwebgpu_dawn.so`, for detection on a Vulkan GPU. Without it, or without such a GPU, detection runs on the CPU. `package-linux.sh` takes it from the build folder.
 
 ```
-docker build -t sharpcut-build-24 - < packaging/linux/Dockerfile
-docker build -t sharpcut-build-26 --build-arg UBUNTU=26.04 - < packaging/linux/Dockerfile
+docker build -t sharpcut-build-24 -f packaging/linux/Dockerfile .
+docker build -t sharpcut-build-26 --build-arg UBUNTU=26.04 -f packaging/linux/Dockerfile .
 run() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src "$@"; }
 run -e CARGO_TARGET_DIR=/src/target/linux-24 sharpcut-build-24 scripts/package-linux.sh target/linux-pkg [test video]
 run -e SHARPCUT_LINUX_FORMATS=deb -e CARGO_TARGET_DIR=/src/target/linux-26 \
@@ -291,10 +289,10 @@ Tested 2026-12-22 in x86_64 containers. With the first column only: `--version`,
 
 | Distribution | To start | For the window | Vulkan driver | Not in the stock desktop |
 | --- | --- | --- | --- | --- |
-| Fedora 44, 45 | `fontconfig freetype alsa-lib libdrm` | `vulkan-loader libwayland-client libxkbcommon` | `mesa-vulkan-drivers` | nothing (Workstation) |
-| Debian 13 | `libfontconfig1 libfreetype6 libasound2t64 libdrm2` | `libvulkan1 libwayland-client0 libxkbcommon0` | `mesa-vulkan-drivers` | `curl` (GNOME, KDE) |
-| Arch | `fontconfig freetype2 alsa-lib libdrm` | `vulkan-icd-loader wayland libxkbcommon`, a font (`ttf-dejavu`) | `vulkan-radeon`, `vulkan-intel` or `nvidia-utils` | the Vulkan driver (GNOME) |
-| openSUSE Tumbleweed | `libfontconfig1 libfreetype6 libasound2 libdrm2` | `libvulkan1 libwayland-client0 libxkbcommon0`, a font (`dejavu-fonts`) | `libvulkan_radeon` or `libvulkan_intel` | check the Vulkan driver (GNOME, KDE) |
+| Fedora 44, 45 | `fontconfig freetype alsa-lib` | `vulkan-loader libwayland-client libxkbcommon` | `mesa-vulkan-drivers` | nothing (Workstation) |
+| Debian 13 | `libfontconfig1 libfreetype6 libasound2t64` | `libvulkan1 libwayland-client0 libxkbcommon0` | `mesa-vulkan-drivers` | `curl` (GNOME, KDE) |
+| Arch | `fontconfig freetype2 alsa-lib` | `vulkan-icd-loader wayland libxkbcommon`, a font (`ttf-dejavu`) | `vulkan-radeon`, `vulkan-intel` or `nvidia-utils` | the Vulkan driver (GNOME) |
+| openSUSE Tumbleweed | `libfontconfig1 libfreetype6 libasound2` | `libvulkan1 libwayland-client0 libxkbcommon0`, a font (`dejavu-fonts`) | `libvulkan_radeon` or `libvulkan_intel` | check the Vulkan driver (GNOME, KDE) |
 
 X11 also:
 
@@ -307,10 +305,11 @@ The last column is from the package lists of the desktop install, not from an in
 
 ### Own FFmpeg (macOS)
 
-FFmpeg 8.1.4 with `zscale` (libzimg 3.0.6), pinned sources, built for macOS 13; the app itself needs 13.4 (ONNX Runtime) and model training macOS 14 (PyTorch). HDR to SDR tone mapping needs it: Homebrew `ffmpeg` has no `zscale`, so the SDR choice is disabled there. Windows: the BtbN build has `zscale`.
+The same full FFmpeg 8.1.4 as on Windows and Linux, pinned sources, with MoltenVK for Vulkan, built for macOS 13; the app itself needs 13.4 (ONNX Runtime) and model training macOS 14 (PyTorch). HDR to SDR tone mapping needs its `zscale`: Homebrew `ffmpeg` has none, so the SDR choice is disabled there.
 
 ```
-brew install cmake meson ninja pkgconf autoconf automake libtool    # and Xcode command line tools
+brew install cmake meson ninja pkgconf autoconf automake libtool cargo-c subversion    # and Xcode, Rust
+xcodebuild -downloadComponent MetalToolchain
 scripts/build-ffmpeg-macos.sh [prefix] [work folder]
 ```
 
@@ -335,10 +334,8 @@ Before the tag:
 1. Run the tests.
 2. Set the version in `Cargo.toml` (and commit `Cargo.lock` with it).
 3. Add `# <version>` at the top of `RELEASE_NOTES.md`, headings inside from `##`. Check: `python3 scripts/release-notes.py <version>`.
-4. Check that the URL in `scripts/win-ffmpeg.ps1` still downloads.
-5. Keep copies of the sources listed in `LIBRARY-SOURCES.txt` for three years (BtbN removes old builds; the Linux list is in the built packages).
-6. For the first tag with Linux packages, change in the same commit what says there is no Linux release: `README.md` (its first paragraph names only macOS and Windows; Build says "in development") and `docs/BACKLOG.md`.
-7. Push the commit to `main`.
+4. Keep copies of the sources listed in `LIBRARY-SOURCES.txt` for three years (the lists are in the built packages).
+5. Push the commit to `main`.
 
 Then `git tag v<version> <commit>` and `git push origin v<version>`.
 

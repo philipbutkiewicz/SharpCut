@@ -171,7 +171,6 @@ impl Bound {
         }
     }
 
-    /// Opens the dialog with these files, already read.
     fn open(&self, files: &[(&str, Vec<SourceStream>)]) -> Vec<u64> {
         self.merge().invoke_open();
         let paths: Vec<SharedString> = files

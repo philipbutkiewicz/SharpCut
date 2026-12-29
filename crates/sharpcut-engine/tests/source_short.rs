@@ -1,5 +1,3 @@
-//! A damaged or cut off source: the job says so and the file is kept. A whole one is not.
-
 mod support;
 
 use std::fs;
@@ -30,7 +28,6 @@ use support::{RecordingSink, ms};
 
 const WAIT: Duration = Duration::from_secs(60);
 
-/// Answers like a trash and never touches a file.
 struct NoTrash;
 
 impl Trasher for NoTrash {
@@ -54,7 +51,6 @@ struct Rig {
     whole: PathBuf,
 }
 
-/// 10 s of video and sound.
 fn rig(ext: &str) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let whole = dir.path().join(format!("whole.{ext}"));
@@ -125,7 +121,6 @@ impl Rig {
         path
     }
 
-    /// Runs one job over `files`, to be deleted after: its warnings, and whether they were kept.
     fn run(&self, files: &[&Path], spec: ToolSpec) -> (Vec<MessageKey>, bool) {
         let tool = |c| self.session.send(UiCommand::Tools(c));
         let inputs: Vec<u64> = (1..=files.len() as u64).collect();
@@ -183,7 +178,6 @@ impl Rig {
         (warnings, kept)
     }
 
-    /// Exports `from` to `to` (open when `None`) of `path`, to be deleted after.
     fn export(
         &self,
         path: &Path,

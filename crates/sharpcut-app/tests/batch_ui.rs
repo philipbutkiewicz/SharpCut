@@ -74,7 +74,6 @@ impl Bound {
         self.win.global::<BatchState>()
     }
 
-    /// A project whose video is only looked at, never read.
     fn project(&self, stem: &str) -> PathBuf {
         let video = self.dir.path().join(format!("{stem}.mp4"));
         fs::write(&video, "video").unwrap();
@@ -111,7 +110,6 @@ impl Bound {
         std::mem::take(&mut self.sent.lock().unwrap())
     }
 
-    /// Answers the last check sent, as the session would.
     fn answer(&self) {
         self.answer_with(false);
     }
@@ -228,10 +226,8 @@ fn a_change_and_a_close_stop_a_check_or_reading_under_way() {
     };
     let b = bound();
     b.open_with(&["a"]);
-    // Answered in full: there is nothing to stop.
     b.state().invoke_changed();
     assert!(!cancelled(&b));
-    // Not answered yet.
     b.state().invoke_clear();
     assert!(cancelled(&b), "clear");
     for close in [false, true] {

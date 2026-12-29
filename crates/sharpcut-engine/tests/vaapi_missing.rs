@@ -1,5 +1,4 @@
-//! A machine whose VAAPI driver is gone. Alone in its process: the driver is
-//! chosen by an environment variable.
+//! Alone in its process: the driver is chosen by an environment variable.
 #![cfg(target_os = "linux")]
 
 use std::process::Command;

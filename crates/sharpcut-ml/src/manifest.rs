@@ -41,7 +41,6 @@ pub enum Channels {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Resize {
-    /// Aspect ratio kept, at the top left, the rest padded.
     #[default]
     Letterbox,
     Stretch,
@@ -66,7 +65,6 @@ pub struct Input {
 }
 
 impl Input {
-    /// The size a picture is scaled to before it goes into the input.
     pub fn scaled(&self, width: u32, height: u32) -> (u32, u32) {
         match self.resize {
             Resize::Letterbox => fit(width, height, self.width, self.height),
@@ -84,21 +82,16 @@ pub enum Layout {
     YoloxDecoded,
     #[serde(rename = "yolov8")]
     Yolov8,
-    /// Suppression already done in the graph.
     #[serde(rename = "xyxy-score-class")]
     Boxes,
-    /// Class scores and boxes per query.
     #[serde(rename = "detr")]
     Detr,
-    /// Class scores and boxes per anchor, anchors already applied.
     #[serde(rename = "ssd")]
     Ssd,
-    /// One score per class for the whole frame.
     #[serde(rename = "classify")]
     Classify,
 }
 
-/// What turns the model's numbers into probabilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scores {
@@ -107,7 +100,6 @@ pub enum Scores {
     Softmax,
 }
 
-/// The score column that stands for no class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Background {
@@ -134,7 +126,6 @@ pub struct Output {
     pub background: Option<Background>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boxes: Option<BoxFormat>,
-    /// Box values are fractions of the input, not pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub normalized: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -186,12 +177,10 @@ impl Default for Output {
     }
 }
 
-/// Defaults for detection.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Thresholds {
     pub confidence: f32,
-    /// Overlap above which the weaker of two boxes of a class is dropped.
     pub iou: f32,
 }
 
@@ -249,17 +238,14 @@ impl Manifest {
         Ok(())
     }
 
-    /// Folder name in the store.
     pub fn id(&self) -> String {
         slug(&format!("{} {}", self.name, self.version))
     }
 
-    /// Score columns of the `detr`, `ssd` and `classify` layouts.
     pub(crate) fn columns(&self) -> usize {
         self.classes.len() + usize::from(self.output.background() != Background::None)
     }
 
-    /// Rows of the output tensor.
     pub(crate) fn cells(&self) -> usize {
         self.output
             .strides

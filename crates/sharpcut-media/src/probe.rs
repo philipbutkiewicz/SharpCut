@@ -14,15 +14,14 @@ mod raw {
     use std::os::raw::{c_char, c_int};
 
     unsafe extern "C" {
-        // Declared with a plain int so an unknown value is never an invalid Rust enum.
+        // A plain int, so an unknown value is never an invalid Rust enum.
         #[link_name = "av_get_pix_fmt_name"]
         pub fn pix_fmt_name(pix_fmt: c_int) -> *const c_char;
     }
 }
 
 pub(crate) fn pix_fmt_name(format: i32) -> String {
-    // SAFETY: libav accepts any int and returns null for unknown values; a non-null result
-    // is a static NUL-terminated string.
+    // SAFETY: any int is accepted; a non-null result is a static NUL-terminated string.
     let ptr = unsafe { raw::pix_fmt_name(format) };
     if ptr.is_null() {
         return String::new();
@@ -33,7 +32,7 @@ pub(crate) fn pix_fmt_name(format: i32) -> String {
         .into_owned()
 }
 
-/// Not for a palette, which says so whether or not it has a transparent colour.
+/// A palette says it has alpha whether or not it has a transparent colour.
 pub(crate) fn has_alpha(format: ff::format::Pixel) -> bool {
     let flag = u64::from(ff::ffi::AV_PIX_FMT_FLAG_ALPHA as u32);
     // SAFETY: descriptors are static.
@@ -52,7 +51,7 @@ pub struct VideoStreamInfo {
     pub avg_frame_rate: Rational,
     pub pix_fmt: String,
     pub duration: Option<Timestamp>,
-    /// Clockwise degrees from the display matrix: 0, 90, 180 or 270.
+    /// Clockwise, 0, 90, 180 or 270.
     pub rotation: u16,
     pub crop: ContainerCrop,
 }
@@ -97,8 +96,7 @@ pub(crate) fn init() {
 
 pub(crate) fn rotation(params: &ff::codec::Parameters) -> u16 {
     use ff::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX;
-    // SAFETY: the parameters are valid; the side data belongs to them, and the
-    // matrix is read unaligned after its size is checked.
+    // SAFETY: side data belongs to the parameters; the matrix is read unaligned after a size check.
     let degrees = unsafe {
         let p = params.as_ptr();
         let side = ff::ffi::av_packet_side_data_get(
@@ -122,7 +120,6 @@ pub(crate) fn rational(r: ff::Rational) -> Rational {
     Rational::new(r.numerator(), r.denominator())
 }
 
-/// An open demuxer context, with the reader behind it for a remote file.
 pub(crate) struct Input {
     // Dropped before the reader it uses.
     ctx: ff::format::context::Input,
@@ -139,7 +136,7 @@ impl Input {
         }
     }
 
-    /// Whether part of the file, or of `range` (microseconds on its clock), could not be read.
+    /// `range` is in microseconds.
     pub(crate) fn short(&self, range: Option<(i64, i64)>) -> bool {
         self.seen.short(&self.ctx, range)
     }
@@ -158,8 +155,7 @@ impl std::ops::DerefMut for Input {
     }
 }
 
-/// A demuxer can report a failed network read as the end of the file, which
-/// would pass for a complete copy.
+/// A demuxer can report a failed network read as the end of the file.
 pub(crate) fn read_packet(packet: &mut ff::Packet, ctx: &mut Input) -> Result<(), ff::Error> {
     let result = packet.read(&mut ctx.ctx);
     if let (Err(ff::Error::Eof), Some(_)) = (&result, &ctx._io) {

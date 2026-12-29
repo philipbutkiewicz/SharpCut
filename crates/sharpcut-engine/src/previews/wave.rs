@@ -16,7 +16,7 @@ const PEAKS_PER_SECOND: i64 = 100;
 const MAX_BINS: i64 = 1_000_000;
 const BLOCK_SECONDS: i64 = 10;
 const MAX_BLOCKS: usize = 512;
-/// Seek this far before a block: containers store audio away from its video.
+/// Containers store audio away from its video.
 const PRE_ROLL_US: i64 = 1_000_000;
 
 pub(super) fn run(ctx: &Ctx) {
@@ -37,16 +37,14 @@ pub(super) fn run(ctx: &Ctx) {
     ctx.evict();
 }
 
-/// Peaks of one file being filled in.
 pub(super) struct Pass {
     file: usize,
     start_us: i64,
     duration_us: i64,
     key: String,
     cache_name: String,
-    /// The selected track, or the file's default where it lacks that one.
     pub(super) track: usize,
-    /// Index-based layout, where reading only the audio touches little of the file.
+    /// Reading only the audio touches little of the file.
     sparse: bool,
     decoder: AudioDecoder,
     saved: Instant,
@@ -57,7 +55,6 @@ fn decoder_for(demuxer: &Demuxer, track: usize) -> Option<AudioDecoder> {
     decoders_for(demuxer, track)?()
 }
 
-/// Makes fresh decoders for the track.
 fn decoders_for(
     demuxer: &Demuxer,
     track: usize,
@@ -81,7 +78,6 @@ fn selected(demuxer: &Demuxer, track: Option<usize>) -> Option<usize> {
 }
 
 impl Pass {
-    /// `None` when there is nothing to do: no audio, or the peaks are complete.
     pub(super) fn new(ctx: &Ctx, file: usize, opened: &Opened) -> Option<Pass> {
         let data = &ctx.files[file];
         let demuxer = Demuxer::open(&data.path, ctx.track).ok()?;
@@ -105,7 +101,7 @@ impl Pass {
         let path = ctx.cache.root().join(&cache_name);
         {
             let mut wave = lock(&data.wave);
-            // A newer job may already own the peaks.
+            // A newer job may own the peaks.
             if ctx.cancel.is_cancelled() {
                 return None;
             }
@@ -146,9 +142,9 @@ impl Pass {
         })
     }
 
-    /// Adds the packet's samples; returns the clip-local time reached.
+    /// Returns the clip-local time reached.
     pub(super) fn packet(&mut self, ctx: &Ctx, packet: Packet) -> Option<i64> {
-        // Matroska hands out video packets even when they are marked for discard.
+        // Matroska hands out video packets even when marked for discard.
         if packet.kind != StreamKind::Audio || self.decoder.send(packet).is_err() {
             return None;
         }
@@ -174,7 +170,6 @@ impl Pass {
         end
     }
 
-    /// Marks what carried no audio in the span as silent.
     fn settle(&mut self, ctx: &Ctx, bins: std::ops::Range<usize>) {
         {
             let mut wave = lock(&ctx.files[self.file].wave);
@@ -237,7 +232,7 @@ fn save_peaks(ctx: &Ctx, file: usize, track: usize, key: &str, cache_name: &str)
     save_as(&ctx.cache, &path, |tmp| peaks.write(tmp).is_ok());
 }
 
-/// Clip-local start and end of a chunk, in microseconds.
+/// Clip-local, in microseconds.
 fn span_of(chunk: &AudioChunk, start_us: i64) -> (i64, i64) {
     let from = chunk.pts.rescale(MICROS).pts - start_us;
     let channels = usize::from(chunk.format.channels.max(1));
@@ -246,7 +241,6 @@ fn span_of(chunk: &AudioChunk, start_us: i64) -> (i64, i64) {
     (from, from + (frames as f64 / rate * 1e6) as i64)
 }
 
-/// The envelope of each bin the chunk touches; `from` is its clip-local start.
 fn for_each_bin(chunk: &AudioChunk, from: i64, pps: u32, mut f: impl FnMut(usize, Peak)) {
     let channels = usize::from(chunk.format.channels.max(1));
     let rate = f64::from(chunk.format.sample_rate.max(1));
@@ -280,10 +274,9 @@ fn for_each_bin(chunk: &AudioChunk, from: i64, pps: u32, mut f: impl FnMut(usize
 pub(super) const TODO: u8 = 0;
 pub(super) const BUSY: u8 = 1;
 pub(super) const DONE: u8 = 2;
-/// Runs shorter than this are taken from their start, not split.
 const SPLIT_MIN: usize = 4;
 const MAX_WORKERS: usize = 8;
-/// Packets waiting to be decoded; raw multichannel audio would otherwise fill the memory.
+/// In bytes; raw multichannel audio would otherwise fill the memory.
 const MAX_INFLIGHT: u64 = 128 << 20;
 
 struct Geo {
@@ -313,20 +306,15 @@ impl Geo {
     }
 }
 
-/// Which blocks are made, being made, or wanted; shared by the workers of a file.
 struct Plan {
     state: Mutex<Vec<u8>>,
     failed: AtomicBool,
     saved: Mutex<Instant>,
-    /// Bytes of packets read and not yet decoded.
     inflight: AtomicU64,
-    /// One thread reads and others decode.
     fan_out: bool,
 }
 
 impl Plan {
-    /// The next block for a worker: where the user looks, else the block it
-    /// reads on to, else the middle of the largest stretch nobody has started.
     fn claim(&self, ctx: &Ctx, geo: &Geo, hint: Option<usize>, spread: bool) -> Option<usize> {
         let view = ctx.view_of(geo.file);
         let playhead = {
@@ -351,8 +339,7 @@ impl Plan {
     }
 }
 
-/// A block to start on: inside the longest run of `TODO` (its middle when `spread`, so that
-/// workers part ways), else the first one after `from`.
+/// The middle when `spread`, so that workers part ways.
 pub(super) fn largest_run(st: &[u8], from: usize, spread: bool) -> Option<usize> {
     if !spread {
         let at = |r: std::ops::Range<usize>| r.clone().find(|&b| st[b] == TODO);
@@ -393,7 +380,6 @@ fn worker_count(ctx: &Ctx) -> usize {
         .clamp(1, MAX_WORKERS)
 }
 
-/// Peaks of the bins from `base` on that the reader has produced, not yet handed over.
 struct Pending {
     base: usize,
     peaks: Vec<Option<Peak>>,
@@ -418,7 +404,6 @@ impl Pending {
         });
     }
 
-    /// Takes the peaks of `span`, leaving what lies beyond it.
     fn take(&mut self, span: &std::ops::Range<usize>) -> Vec<Option<Peak>> {
         let n = span.len().min(self.peaks.len());
         let mut head: Vec<Option<Peak>> = self.peaks.drain(..n).collect();
@@ -428,12 +413,11 @@ impl Pending {
     }
 }
 
-/// The audio packets of a block, with a second before it for the decoder to settle on.
+/// With a second before the block for the decoder to settle.
 struct Job {
     block: usize,
     bytes: u64,
     packets: Vec<Packet>,
-    /// False when the file could not be read to the end of the block.
     complete: bool,
 }
 
@@ -443,17 +427,13 @@ enum Next {
     Stop,
 }
 
-/// Reads the audio of the file block by block.
 struct Reader<'a> {
     ctx: &'a Ctx,
     geo: &'a Geo,
     plan: &'a Plan,
     demuxer: Demuxer,
-    /// Nothing was read or sought yet.
     at_start: bool,
-    /// The block whose first packet is read next, so that it needs no seek.
     reached: Option<usize>,
-    /// The last second before `reached`, and the packet that ended the block.
     tail: Vec<(i64, Packet)>,
     carry: Option<(i64, Packet)>,
     paced: u64,
@@ -493,8 +473,7 @@ impl<'a> Reader<'a> {
         self.paced = self.demuxer.position();
     }
 
-    /// `None` where the path no longer holds the file as it was when the pass began: it may be
-    /// another one, or this one still being written.
+    /// `None` when the path no longer holds the file as at the start: replaced or being written.
     fn reopen(&self) -> Option<Demuxer> {
         let fresh = open_audio(self.geo, self.ctx)?;
         let path = &self.ctx.files[self.geo.file].path;
@@ -510,7 +489,7 @@ impl<'a> Reader<'a> {
         } else {
             self.demuxer.seek_to_keyframe(target).is_ok()
         };
-        // MPEG-TS refuses seeks near its start: read from the beginning instead.
+        // MPEG-TS refuses seeks near its start: read from the beginning.
         if !there && self.demuxer.seek_to_audio_start().is_err() {
             match self.reopen() {
                 Some(fresh) => self.demuxer = fresh,
@@ -601,7 +580,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The peaks of the block's own bins.
 fn decode_job(mut decoder: AudioDecoder, geo: &Geo, job: Job) -> Vec<Option<Peak>> {
     let span = geo.span(job.block);
     let mut pending = Pending {
@@ -626,11 +604,9 @@ fn decode_job(mut decoder: AudioDecoder, geo: &Geo, job: Job) -> Vec<Option<Peak
     pending.take(&span)
 }
 
-/// Decodes a block, hands it over and marks it.
 fn run_job(ctx: &Ctx, geo: &Geo, plan: &Plan, job: Job, fresh: &impl Fn() -> Option<AudioDecoder>) {
     let (block, complete, bytes) = (job.block, job.complete, job.bytes);
-    // Never a flushed one: AAC keeps its noise generator and window shape across a flush, so
-    // the peaks would depend on the blocks decoded before.
+    // Never a flushed decoder: AAC keeps noise and window state, so peaks would depend on history.
     let head = fresh().map(|decoder| decode_job(decoder, geo, job));
     plan.inflight.fetch_sub(bytes, Ordering::Relaxed);
     let Some(head) = head else {
@@ -651,8 +627,7 @@ fn run_job(ctx: &Ctx, geo: &Geo, plan: &Plan, job: Job, fresh: &impl Fn() -> Opt
     );
 }
 
-/// Fills the peaks block by block, starting where the user looks, on as many threads as the
-/// machine can spare. Files that must be read through are read by one thread and decoded by many.
+/// Files that must be read through are read by one thread and decoded by many.
 pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
     let data = ctx.files[pass.file].clone();
     let (bins, pps) = match &lock(&data.wave).peaks {
@@ -719,8 +694,7 @@ pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
     ctx.changed();
 }
 
-/// Waits while the user needs the machine; only the first worker goes on while playing.
-/// Returns false once cancelled.
+/// Only the first worker goes on while playing. False once cancelled.
 fn gate(ctx: &Ctx, plan: &Plan, id: usize, low: &mut bool) -> bool {
     loop {
         if !ctx.yield_to_user(false) {
@@ -746,7 +720,6 @@ fn gate(ctx: &Ctx, plan: &Plan, id: usize, low: &mut bool) -> bool {
     }
 }
 
-/// One worker that reads and decodes its own blocks, for files that are cheap to seek in.
 fn read_and_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, id: usize, n: usize, lowered: bool) {
     let mut low = lowered;
     let ready = Reader::new(ctx, geo, plan).and_then(|r| {
@@ -769,7 +742,6 @@ fn read_and_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, id: usize, n: usize, lower
     }
 }
 
-/// One thread reads the file in order while `n` decode what it hands over.
 fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
     let (tx, rx) = mpsc::sync_channel::<Job>(n * 2);
     let rx = Mutex::new(rx);
@@ -815,7 +787,7 @@ fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
     });
 }
 
-/// Hands one block's peaks over, silence included only when it is whole; false when the peaks now belong to something else.
+/// Silence included only when the block is whole; false when the peaks belong to something else.
 fn publish(
     ctx: &Ctx,
     geo: &Geo,

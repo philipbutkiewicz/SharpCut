@@ -32,7 +32,6 @@ struct Bound {
     app: AppHandle,
     sent: Arc<Mutex<Vec<String>>>,
     events: Receiver<SessionEvent>,
-    /// Markers counted by the engine's notices.
     found: std::cell::Cell<Option<usize>>,
     dir: tempfile::TempDir,
 }
@@ -56,7 +55,6 @@ impl Bound {
         self.win.global()
     }
 
-    /// The last match: the dialog is above the window's own buttons.
     fn click(&self, label: &str) {
         ElementHandle::find_by_accessible_label(&self.win, label)
             .filter(|e| e.size().width > 0.0)
@@ -90,7 +88,6 @@ impl Bound {
         self.win.global()
     }
 
-    /// The states of the Jobs panel's rows.
     fn states(&self) -> Vec<i32> {
         self.jobs().get_rows().iter().map(|r| r.state).collect()
     }
@@ -122,7 +119,6 @@ impl Bound {
         on_event(&self.win, &SessionEvent::Player(clock));
     }
 
-    /// Imports the test model through the dialog.
     fn install(&self) {
         let source = self.dir.path().join("src");
         testmodel::write(&source).unwrap();
@@ -169,7 +165,6 @@ fn bound() -> Bound {
     }
 }
 
-/// One second black, one white, one black.
 fn video(dir: &Path) -> PathBuf {
     let path = dir.join("v.mkv");
     let source = "color=black:s=64x64:r=10:d=1[a];color=white:s=64x64:r=10:d=1[b];\
@@ -274,7 +269,6 @@ fn detection_lists_markers_and_draws_boxes_at_the_playhead() {
     b.detect().invoke_boxes_toggled();
     assert_eq!(b.detect().get_boxes().row_count(), 0);
 
-    // What the project stores replaces and removes what is drawn.
     b.detect().set_show_boxes(true);
     b.detect().invoke_boxes_toggled();
     let mut stored = ClipDetections {
@@ -310,7 +304,6 @@ fn detections_queue_up_and_are_aborted_from_the_jobs_panel() {
     let video = video(b.dir.path());
     b.install();
     b.open_clip(&video);
-    // A held queue keeps both from running.
     b.jobs().invoke_pause_all();
     for _ in 0..2 {
         b.detect().invoke_open();
@@ -332,7 +325,6 @@ impl Bound {
         self.win.global()
     }
 
-    /// A bare YOLOv8-shaped file: 2 classes, one box over the top left quarter.
     fn bare(&self, meta: &[(&str, &str)]) -> PathBuf {
         let mut values = vec![0.0f32; 6 * 21];
         for (attr, v) in [(0, 8.0), (1, 8.0), (2, 16.0), (3, 16.0), (4, 0.9)] {
@@ -349,7 +341,6 @@ impl Bound {
         self.until("edit", |b| !b.models().get_busy());
     }
 
-    /// The model's row in the dialog.
     fn class(&self, name: &str) -> (i32, bool) {
         let rows = self.detect().get_classes();
         let row = rows.iter().find(|r| r.name == name).unwrap();

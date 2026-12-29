@@ -62,6 +62,7 @@ Open items and unverified behaviour.
 - Weak: boundary tests under load.
 - Windows: `download::nothing_is_listening_means_offline` (sharpcut-train) timed out; test changed to allow Windows' slow refusal, unverified on Windows until run there.
 - `transcode::two_pass_hits_bitrate_within_10pct_and_removes_stats` fails only in full runs under load; not reproduced on the Mac.
+- `export_splice::splice_interlaced_keeps_field_order` failed once on Linux and passed 18 times after; cause unknown.
 - No UI test drives a real window on macOS or Windows.
 
 ## Export
@@ -107,9 +108,22 @@ Later:
 ## Not built
 
 - Floating panels.
-- Windows ARM.
-- Linux: the AppImage and the 24.04 `.deb` have not been tried on a desktop; the AppImage ran on Fedora, Debian, Arch and openSUSE in containers only; nothing is released.
 - Notarisation and signing.
+- Model training on Windows ARM64 and Linux arm64.
+
+## Packaged FFmpeg
+
+SharpCut itself uses none of the parts named here, except hardware video and SVT-AV1.
+
+- macOS: `prores_ks_vulkan` writes damaged video through MoltenVK, without an error. The H.264, HEVC, AV1 and FFV1 Vulkan encoders are refused there.
+- `hflip_vulkan` is one pixel off, with a black column at the edge (seen on macOS; the fault is in FFmpeg's shader).
+- macOS: with a home folder that cannot be written to, Fontconfig prints three messages and takes 3 s.
+- macOS: MoltenVK has not been run on macOS 13.
+- Windows: the frei0r filter looks for plugins in `C:\usr\lib\frei0r-1`, a folder any user can create, unless `FREI0R_PATH` is set (upstream).
+- Windows ARM64: soxr, Xvid, davs2 and xavs2 have no fast code for it, libjxl and SVT-AV1 only part of theirs.
+- Windows ARM64: NVIDIA decoding asks for `nvcuvid.dll`; NVIDIA's guide names `nvcuvida64.dll`.
+- Linux: the certificate folders of Arch and openSUSE are set by reading only.
+- Not run on any system: a real DVD or Blu-ray, ARIB captions, real LCEVC data, AviSynth and VapourSynth scripts.
 
 ## Parked
 
@@ -121,7 +135,7 @@ Later:
 Verified on one Windows machine (AMD integrated GPU, 150 percent scaling): clean start and shutdown, 1080p H.264, 4K H.264 and 4K HEVC 10-bit with correct colours and no dropped frames, clock tracks real time, Japanese and Polish glyphs, keyboard shortcuts.
 
 - Windows: audible audio, D3D11VA on a second GPU, 125 percent scaling.
-- Release workflow: never run on GitHub. Its Windows and arm64 steps have not run anywhere.
+- Release workflow: never run on GitHub. Its Windows and arm64 steps have not run anywhere. Whether the build fits the 14 GB disk of the Windows ARM64 runner is not known.
 - Audio device switching, Test button with a second device, Bluetooth latency.
 - Linux audio: a real suspend, USB and Bluetooth devices, ALSA without a sound server.
 - A sound output that goes away: unplugging on macOS and Windows (shared and exclusive), and on Linux hardware; tried with stand-ins and null sinks only.
@@ -131,8 +145,19 @@ Verified on one Windows machine (AMD integrated GPU, 150 percent scaling): clean
 - Tab focus rings, dropdown keyboard handling, tooltip flip on macOS.
 - macOS: About icon at small sizes, window size restore, dock icon.
 - Windows taskbar icon.
+- Windows ARM64: hardware decoding and encoding (Direct3D, Media Foundation, AMF, NVIDIA) and sound; tried in a virtual machine without a graphics card: tests, packages, playback and an export.
+- Windows without a DX12 graphics card: video is scaled without smoothing, and Settings > Video > Filtering does nothing.
+- Windows: where the software adapter is listed before a working card, the window is drawn in software (by reading).
+- Windows: if the first hardware picture cannot be drawn although the importer was made, the picture stays black (by reading; no such PC known).
+- Windows: installing the ARM64 package over the x64 one or the other way round. The other one's own files (`libomp.dll`, licences) stay until SharpCut is uninstalled.
+- Windows: the installer removes no old licence folders, so after an update the Licenses window still lists a library that is no longer shipped.
+- Linux: the AppImage and the 24.04 `.deb` have not been tried on a desktop; the AppImage ran on Fedora, Debian, Arch and openSUSE in containers only.
 - Linux arm64: containers only; the window opens and shows a video on a software Vulkan driver. No desktop, GPU or sound tried.
-- Linux: hardware decoding and zero-copy video on Intel and NVIDIA GPUs and after a suspend (seen on one AMD GPU, GNOME on Wayland); two GPUs; a Vulkan adapter that cannot present to the window (Slint panics there).
+- Linux: decoding on an NVIDIA card (NVDEC): no real card tried, only stand-in driver libraries. A suspend not tried at all; if the card is lost, later files are decoded in software until a restart (by reading).
+- Linux: with `libcuda` but no `libnvcuvid` every file starts on the NVIDIA card and is opened again in software.
+- Linux: a stream that changes to an odd size while it plays on an NVIDIA card gets an extra column or wrong colours in its last row (by reading). One that starts with it is decoded in software.
+- Linux: hardware decoding through VAAPI with the packaged FFmpeg, which opens libva at run time, on a real GPU.
+- Linux: hardware decoding and zero-copy video on Intel GPUs and after a suspend (seen on one AMD GPU, GNOME on Wayland); two GPUs; a Vulkan adapter that cannot present to the window (Slint panics there).
 - macOS: back steps with many held IOSurfaces (4K HEVC 10-bit, Intel Macs, several players); the hardware history is bytes-bound only.
 - Windows: app shutdown sometimes takes about 2 s (12 to 190 ms otherwise); not investigated.
 - Windows: audio during a title-bar drag in playback, and whether the odd-size VP9 clip used the hardware decoder, were not confirmed.

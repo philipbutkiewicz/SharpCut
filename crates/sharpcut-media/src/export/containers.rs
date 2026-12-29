@@ -22,7 +22,6 @@ pub fn offered_containers() -> &'static [Container] {
     ]
 }
 
-/// Every container with a muxer here; only `offered_containers` are shown in pickers.
 pub fn all_containers() -> &'static [Container] {
     &[
         Container::Mp4,
@@ -56,12 +55,11 @@ pub fn format_name(c: Container) -> &'static str {
     }
 }
 
-/// The mov family is ambiguous by name alone; this picks Mp4 for it.
 pub fn container_from_format_name(name: &str) -> Option<Container> {
     container_from_format_name_hint(name, None)
 }
 
-/// `hint` is the file extension or major brand (`mov`, `qt  `) used to tell Mov from Mp4.
+/// `hint` is the file extension or major brand (`mov`, `qt  `), to tell Mov from Mp4.
 pub fn container_from_format_name_hint(name: &str, hint: Option<&str>) -> Option<Container> {
     let names: Vec<&str> = name.split(',').collect();
     if names.contains(&"mov") && names.contains(&"mp4") {
@@ -81,7 +79,7 @@ pub fn container_from_format_name_hint(name: &str, hint: Option<&str>) -> Option
     })
 }
 
-// mpegts has no query hook or tag table, so its codec list is spelled out.
+// mpegts has no codec query or tag table.
 fn ts_allows(kind: StreamType, id: Id) -> bool {
     match kind {
         StreamType::Video => matches!(
@@ -133,7 +131,6 @@ fn exception(c: Container, params: &CodecParameters) -> Option<bool> {
 pub fn check_stream(c: Container, kind: StreamType, params: &CodecParameters) -> Compat {
     crate::probe::init();
     if c == Container::MpegPs {
-        // The muxer has no codec query.
         let ok = match kind {
             StreamType::Video => params.id() == Id::MPEG2VIDEO,
             StreamType::Audio => matches!(params.id(), Id::AC3 | Id::MP2),
@@ -157,9 +154,9 @@ pub fn check_stream(c: Container, kind: StreamType, params: &CodecParameters) ->
                 Compat::Unsupported
             };
         }
-        // mkv's query hook rejects covers, which we write as image attachments.
+        // mkv's query rejects covers, which are written as image attachments.
         StreamType::AttachedPic => {
-            // The mov muxer silently leaves covers out; only its mp4 flavour stores them.
+            // The mov muxer silently drops covers; only its mp4 flavour stores them.
             let ok = matches!(c, Container::Mp4 | Container::Mkv)
                 && matches!(params.id(), Id::PNG | Id::MJPEG);
             return if ok { Compat::Ok } else { Compat::Unsupported };

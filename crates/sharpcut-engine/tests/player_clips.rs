@@ -126,7 +126,6 @@ fn height(f: &Presented) -> u32 {
     f.height.expect("software pictures")
 }
 
-/// Samples the clock on its own thread until stopped.
 struct ClockProbe {
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<Vec<(Instant, i64)>>>,
@@ -156,7 +155,6 @@ impl ClockProbe {
     }
 }
 
-/// Largest backward step of the sampled clock whose value lies in `range`.
 fn max_back(clock: &[(Instant, i64)], range: std::ops::Range<i64>) -> i64 {
     clock
         .windows(2)
@@ -167,9 +165,7 @@ fn max_back(clock: &[(Instant, i64)], range: std::ops::Range<i64>) -> i64 {
         .max(0)
 }
 
-/// The clock never steps back by more than 20 ms around `boundary` (or, on a
-/// machine so loaded that steady playback does it too, by more than that
-/// noise plus 10 ms), and never runs ahead of the wall time by much.
+/// On a machine so loaded that steady playback steps back too, that noise plus 10 ms is allowed.
 fn assert_clock_smooth(clock: &[(Instant, i64)], boundary: i64) {
     let window = boundary - 200_000..boundary + 300_000;
     let around = max_back(clock, window.clone());
@@ -266,7 +262,6 @@ fn two_clips_play_gaplessly_with_one_ended_after_ten_seconds() {
     );
     assert_eq!(r.ended(), 1, "Ended must arrive once");
 
-    // (a) pts strictly increasing, no large gap, both sizes reach the sink
     let frames = r.sink.frames();
     for w in frames.windows(2) {
         assert!(
@@ -296,7 +291,6 @@ fn two_clips_play_gaplessly_with_one_ended_after_ten_seconds() {
         "last frame of the second clip"
     );
 
-    // (b) the clock never runs backward across the boundary and follows the frames
     assert_clock_smooth(&clock, A_US);
     for f in &frames {
         let d = (millis(f.pts) - millis(f.clock)).abs();
@@ -308,7 +302,6 @@ fn two_clips_play_gaplessly_with_one_ended_after_ten_seconds() {
         .collect();
     assert!(across.len() > 50, "clock sampled across the boundary");
 
-    // (d) decoders of the next clip open early, never more than two demuxers
     let stats = r.player.clip_stats();
     assert!(stats.max_demuxers <= 2, "{} demuxers", stats.max_demuxers);
     for kind in [OpenKind::Demuxer, OpenKind::VideoDecoder] {
@@ -457,7 +450,6 @@ fn seeks_cross_in_both_directions_while_the_other_clip_is_open() {
     let r = rig();
     r.open(paths(&[&a, &b]), software());
     let n = r.sink.len();
-    // Clip 1 is the pipeline: jump into clip 2, playing.
     r.player.send(Command::Play);
     r.wait_clock(300);
     r.player.send(Command::Seek {
@@ -478,7 +470,6 @@ fn seeks_cross_in_both_directions_while_the_other_clip_is_open() {
     assert_eq!(us(f.pts), 8_000_000);
     assert_eq!(height(&f), 180);
     r.wait_clock(8_400);
-    // Clip 2 is the pipeline: jump back into clip 1.
     let m = r.sink.len();
     r.player.send(Command::Seek {
         target: ms(2000),
@@ -948,7 +939,7 @@ fn hardware_decode_settings_play_across_the_boundary() {
     assert!(r.log.errors().is_empty(), "{:?}", r.log.errors());
 }
 
-/// H.264 this wide is refused by most GPUs, some of them only once decoding begins.
+/// Most GPUs refuse H.264 this wide, some only once decoding begins.
 #[test]
 fn playback_runs_into_a_clip_the_gpu_refuses() {
     #[cfg(target_os = "linux")]
@@ -1072,7 +1063,6 @@ fn rapid_seeks_across_clips_end_on_the_last_target() {
     assert!(r.log.errors().is_empty(), "{:?}", r.log.errors());
 }
 
-/// Interleaved stereo samples of the log entries whose media time is in `range` (ms).
 fn tone(log: &[sharpcut_engine::audio::NullEntry], range: std::ops::Range<f64>) -> Vec<f32> {
     log.iter()
         .filter(|e| e.media_time.is_some_and(|t| range.contains(&millis(t))))

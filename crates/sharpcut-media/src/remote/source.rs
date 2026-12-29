@@ -1,5 +1,3 @@
-//! One open remote file: which blocks are on disk and which are on the way.
-
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -21,19 +19,18 @@ const MAX_RUNS: usize = 3;
 const BUFFERING_AFTER: Duration = Duration::from_millis(300);
 const TICK: Duration = Duration::from_millis(20);
 
-/// What one request gave.
 pub(crate) struct Fetched {
-    /// False: the server ignored the offset and sends the file from the start.
+    /// False: the server ignored the offset and sends from the start.
     pub ranged: bool,
     pub size: Option<u64>,
-    /// Changes when the file does; empty when the server says nothing.
+    /// Empty when the server says nothing.
     pub validator: String,
     pub mtime_ms: i64,
     pub body: Box<dyn Read + Send>,
 }
 
 pub(crate) trait Transport: Send + Sync {
-    /// Bytes from `from` up to `end`; a server may send more.
+    /// A server may send more than up to `end`.
     fn fetch(&self, from: u64, end: Option<u64>, first: bool) -> Result<Fetched, RemoteError>;
 }
 
@@ -52,14 +49,11 @@ impl Run {
 
 struct State {
     blocks: Vec<bool>,
-    /// The blocks of the last sync that succeeded.
     synced: Vec<bool>,
-    /// Failed syncs since one last confirmed something new.
     failed_syncs: u32,
     size: Option<u64>,
     runs: Vec<Run>,
     next_id: u64,
-    /// Bytes received, to tell a slow server from a stalled one.
     received: u64,
     failure: Option<(u64, RemoteError)>,
     failures: u64,
@@ -68,13 +62,11 @@ struct State {
     run_len: u64,
     run_end: u64,
     last_block: u64,
-    /// Since when, and for which block, readers are waiting.
     waiting: Vec<(Instant, u64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadError {
-    /// Not cached, on a thread that does not wait.
     Miss,
     Cancelled,
     Failed(RemoteError),
@@ -87,15 +79,13 @@ pub struct Source {
     validator: String,
     mtime_ms: i64,
     opened_size: u64,
-    /// Where a download of unknown length stops.
     unknown_cap: u64,
     dir: CacheDir,
     state: Mutex<State>,
     changed: Condvar,
     file: Mutex<File>,
-    /// Of the cache file: opening it and saving its map exclude each other.
+    /// Opening the cache file and saving its map exclude each other.
     gate: Arc<Mutex<()>>,
-    /// Which opening of the cache file this is.
     opening: u64,
 }
 
@@ -170,7 +160,6 @@ impl Source {
         Ok(source)
     }
 
-    /// A new connection to the address, under the same rules as opening it.
     pub(crate) fn transport(
         path: &Path,
         credentials: Option<Credentials>,
@@ -206,17 +195,15 @@ impl Source {
         &self.key
     }
 
-    /// `None` until an in-order download of unknown length has ended.
     pub fn size(&self) -> Option<u64> {
         self.lock().size
     }
 
-    /// The size known at opening, 0 if none: stays the same for identity.
+    /// 0 if unknown; stays the same for identity.
     pub fn opened_size(&self) -> u64 {
         self.opened_size
     }
 
-    /// Stands in for the modification time when the server gives none.
     pub fn stamp(&self) -> i64 {
         stamp_of(self.mtime_ms, &self.validator)
     }
@@ -230,8 +217,7 @@ impl Source {
         self.write_map(closing);
     }
 
-    /// Under the gate. Only for the newest opening: an older one may have a file of its own that
-    /// is no longer in the folder. A closed one was saved by [`Source::close`].
+    /// Under the gate, newest opening only: an older one's file may be gone from the folder.
     fn write_map(&self, closing: bool) {
         if !super::is_newest(&self.key, self.opening) {
             return;
@@ -245,13 +231,10 @@ impl Source {
         }
     }
 
-    /// The size, and the blocks that are on disk for certain. Those written since the last sync
-    /// count as not cached if this one fails.
-    ///
-    /// Only once: where no sync works, everything would be fetched over and over. After a second
-    /// failure the blocks are used as they are, and no map of this opening is written any more.
+    /// Blocks not synced count as uncached once; after a second failure they are used as they are
+    /// and no map is written, else everything would be fetched over and over.
     fn flush(&self) -> io::Result<(Option<u64>, Vec<bool>)> {
-        // Held throughout: of two syncs at once, only one would be told of an error.
+        // Held throughout: of two concurrent syncs only one would get the error.
         let file = self.file.lock().unwrap_or_else(|e| e.into_inner());
         let (size, blocks) = {
             let s = self.lock();
@@ -264,7 +247,7 @@ impl Source {
         let mut s = self.lock();
         match result {
             Ok(()) => {
-                // One without news says nothing about a disk that has just failed.
+                // A sync without news says nothing about a disk that has just failed.
                 if (0..blocks.len()).any(|i| blocks[i] && s.synced.get(i) != Some(&true)) {
                     s.failed_syncs = 0;
                 }
@@ -324,7 +307,7 @@ impl Source {
         self.lock().unreported.take()
     }
 
-    /// Waits for the block at `pos` if it has to. 0 is the end of the file.
+    /// 0 is the end of the file.
     pub fn read_at(self: &Arc<Self>, pos: u64, buf: &mut [u8]) -> Result<usize, ReadError> {
         let cancel = super::cancel_of_thread();
         match &cancel {
@@ -359,7 +342,6 @@ impl Source {
         }
     }
 
-    /// Until there is something to read at `pos`: how many bytes of the `len`.
     fn wait_for(
         self: &Arc<Self>,
         pos: u64,
@@ -453,7 +435,6 @@ impl Source {
         s.unreported = Some(e);
     }
 
-    /// Makes sure `block` is on its way.
     fn demand(self: &Arc<Self>, s: &mut State, block: u64) {
         if s.runs.iter().any(|r| r.reaches(block)) {
             return;
@@ -487,7 +468,6 @@ impl Source {
         self.spawn(s, from, end, None);
     }
 
-    /// Playing on: have the next blocks there before they are asked for.
     fn read_ahead(self: &Arc<Self>, s: &mut State, block: u64) {
         let sequential = block == s.last_block + 1;
         s.last_block = block;
@@ -539,8 +519,7 @@ impl Source {
                 let mut s = source.lock();
                 let runs = s.runs.len();
                 s.runs.retain(|r| r.id != id);
-                // Given up. Saving now would fail like the save that gave it up, and take the
-                // transfer with it that has replaced this one.
+                // Saving a run given up would fail and take the transfer that replaced it down.
                 if s.runs.len() == runs {
                     return;
                 }
@@ -610,7 +589,7 @@ impl Source {
             }
             self.mark(id, from * BLOCK, at, n as u64);
         }
-        // Read past the body's end so the connection can be used again.
+        // Read past the body's end so the connection can be reused.
         if at == limit {
             let _ = body.read(&mut chunk);
         }
@@ -630,8 +609,7 @@ impl Source {
         }
     }
 
-    /// Bytes `from..at` of this run are written. Not for one that was given up: a failed sync
-    /// may have lost them.
+    /// Not for a run given up: a failed sync may have lost the bytes.
     fn mark(&self, id: u64, from: u64, at: u64, added: u64) {
         let mut s = self.lock();
         if !s.runs.iter().any(|r| r.id == id) {
@@ -657,7 +635,6 @@ impl Source {
     }
 }
 
-/// The data file and which blocks of it can be used.
 fn open_data(dir: &CacheDir, key: &str, first: &Fetched) -> Result<(File, Vec<bool>), RemoteError> {
     let open = || {
         OpenOptions::new()
@@ -668,8 +645,7 @@ fn open_data(dir: &CacheDir, key: &str, first: &Fetched) -> Result<(File, Vec<bo
             .open(dir.data(key))
             .map_err(|_| RemoteError::Cache)
     };
-    // Opened ahead of the map. The other way around, a file evicted in between would be made
-    // anew, and its holes be played as if they had been fetched.
+    // Open before loading the map: else an evicted file would be made anew and its holes played.
     let file = open()?;
     #[cfg(test)]
     super::tests::reached("opening");

@@ -11,7 +11,6 @@ use super::{
     order, read, save_as, slot_range, wave,
 };
 
-/// Packets read while looking for the key frame after a seek.
 const SEARCH_PACKETS: usize = 2000;
 
 pub(super) struct Plan {
@@ -131,7 +130,7 @@ fn open_video(path: &Path) -> Option<Demuxer> {
 }
 
 fn keyframe_at(demuxer: &mut Demuxer, path: &Path, at: Timestamp) -> Option<Packet> {
-    // MPEG-TS refuses seeks near its start: read from the beginning instead.
+    // MPEG-TS refuses seeks near its start: read from the beginning.
     if demuxer.seek_to_keyframe(at).is_err() {
         *demuxer = open_video(path)?;
     }
@@ -153,7 +152,6 @@ pub(super) fn save_interval(slots: usize) -> Duration {
     SAVE_EVERY * (1 + (slots / 288) as u32)
 }
 
-/// Seeks to `count` missing slots at most, coarse ones first.
 pub(super) fn fill(ctx: &Ctx, plan: &mut Plan, count: usize) {
     let file = &ctx.files[plan.file];
     let Some(mut demuxer) = open_video(&file.path) else {
@@ -199,7 +197,6 @@ pub(super) fn fill(ctx: &Ctx, plan: &mut Plan, count: usize) {
     }
 }
 
-/// One pass over a file that cannot seek, making thumbnails and peaks together.
 pub(super) fn read_through(ctx: &Ctx, plan: &mut Plan) {
     let file = ctx.files[plan.file].clone();
     let mut peaks = ctx

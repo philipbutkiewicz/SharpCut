@@ -28,7 +28,6 @@ struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 }
 ";
 
-/// The size of the source textures, and the size and top left corner of the picture inside them.
 pub struct Extent {
     pub texture: (u32, u32),
     pub picture: (u32, u32),
@@ -116,7 +115,7 @@ impl YuvPass {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        // Index is full * 4 + ten_bit * 2 + bt709. 10-bit samples are stored in the high bits of 16.
+        // Index is full * 4 + ten_bit * 2 + bt709. 10-bit samples are in the high bits of 16.
         const TEN: f32 = 65535.0 / 64.0;
         let ranges: [[f32; 5]; 4] = [
             [16.0, 219.0, 128.0, 224.0, 255.0],
@@ -158,8 +157,7 @@ impl YuvPass {
         }
     }
 
-    /// The output shows the picture only. The returned index lets a caller wait until the GPU has
-    /// finished reading the source views.
+    /// The returned index lets a caller wait until the GPU has read the source views.
     #[cfg(any(not(target_os = "linux"), test))]
     pub fn convert(
         &self,
@@ -173,7 +171,6 @@ impl YuvPass {
         self.convert_after(yv, cv, ten_bit, full, bt709, (extent, None))
     }
 
-    /// `convert`, with commands to submit just ahead of it.
     pub fn convert_after(
         &self,
         yv: &wgpu::TextureView,

@@ -1,5 +1,3 @@
-//! What the Detect dialog asks for and what the timeline is told.
-
 use std::path::PathBuf;
 
 use sharpcut_media::{Rational, Timestamp};
@@ -15,13 +13,10 @@ pub struct DetectRequest {
     pub options: DetectOptions,
 }
 
-/// A marker placed on the timeline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarkerSpan {
-    /// Position in the project's marker list, for `RemoveMarker`.
     pub index: usize,
     pub clip: ClipId,
-    /// Timeline times.
     pub start: Timestamp,
     pub end: Timestamp,
     pub marker: Marker,

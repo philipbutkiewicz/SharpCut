@@ -45,18 +45,16 @@ struct Ctx {
     hold: Option<Hold>,
 }
 
-/// A reopen that waits for what blocks it to end, for the project it was asked for.
 #[derive(Clone)]
 struct Hold {
     first: Option<PathBuf>,
-    /// Another open or a close since means the project is no longer the one asked for; a failed one counts too.
+    /// A later open or close, failed ones too, means another project.
     replaced: u64,
-    /// The decoder setting in force when the hold was made. `None` when a file was arriving: it
-    /// may have been opened with either setting, so switching back cancels nothing.
+    /// `None` while a file was arriving: it may have either setting, so switching back cancels nothing.
     from: Option<bool>,
-    /// A Reload click that waits for appended files; it never waits for a save.
+    /// A Reload click waits for appended files; it never waits for a save.
     manual: bool,
-    /// An open was in flight, so the project it brings is the one to reopen.
+    /// An open was in flight, so its project is the one to reopen.
     arriving: bool,
 }
 
@@ -82,7 +80,7 @@ fn with<R>(f: impl FnOnce(&mut Ctx) -> R) -> R {
     CTX.with(|c| f(&mut c.borrow_mut()))
 }
 
-/// Opening the clips again is the only way the Session exposes to apply a new decoder setting.
+/// Reopening the clips is the only way the Session offers to apply a decoder setting.
 pub fn reload_command(info: &ProjectInfo) -> Option<UiCommand> {
     if let Some(path) = &info.explicit_path {
         return Some(UiCommand::OpenProject(path.clone()));
@@ -91,17 +89,15 @@ pub fn reload_command(info: &ProjectInfo) -> Option<UiCommand> {
     (!paths.is_empty()).then_some(UiCommand::OpenMedia(paths))
 }
 
-/// What the player reported that matters to a pending reload.
 pub enum Observed {
     Clock {
         position: Timestamp,
         playing: bool,
     },
-    /// The player began opening a file.
     Started,
     Opened,
     OpenFailed,
-    /// The clips of a project the Session has just loaded, which precedes its `Opened`.
+    /// Sent before the project's `Opened`.
     Project(Vec<PathBuf>),
 }
 
@@ -112,8 +108,7 @@ struct Pending {
     confirmed: bool,
 }
 
-/// Reopens land at the position and play state the user left, or at the start when none was known.
-/// The player accepts a Seek as soon as `Opened` arrives, so the GoTo goes out on that event.
+/// The player accepts a Seek once `Opened` arrives, so the GoTo goes out then.
 #[derive(Default)]
 pub struct ReloadFlow {
     position: Option<Timestamp>,
@@ -131,7 +126,7 @@ impl ReloadFlow {
         });
     }
 
-    /// The reload was never sent, so a later open of the same clips is not its answer.
+    /// Not sent, so a later open of the same clips is not its answer.
     pub fn cancel(&mut self) {
         self.pending = None;
     }
@@ -146,7 +141,7 @@ impl ReloadFlow {
                 Vec::new()
             }
             Observed::Started => {
-                // A reload has taken its position already; any other file starts without one.
+                // A reload has its position already; any other file starts without one.
                 if self.pending.is_none() {
                     self.position = None;
                     self.playing = false;
@@ -191,7 +186,6 @@ struct TestGuard {
     result: Option<Result<(), MessageKey>>,
 }
 
-/// Runs on the test thread's way out, panic included, so the button never stays disabled.
 impl Drop for TestGuard {
     fn drop(&mut self) {
         let weak = self.weak.clone();
@@ -233,7 +227,6 @@ fn video_texts(win: &MainWindow) -> VideoTexts {
     }
 }
 
-/// The player area follows the stored settings at once; no restart or reload.
 fn apply_video(win: &MainWindow, settings: &Settings) {
     let s = win.global::<AppState>();
     s.set_video_fit(match settings.video_scaling {
@@ -320,7 +313,7 @@ fn show(win: &MainWindow) {
     s.set_settings_busy(true);
     refresh(win);
     let weak = win.as_weak();
-    // Device enumeration can take a while (or hang on a broken driver), so never on the UI thread.
+    // Device enumeration can be slow or hang on a broken driver.
     thread::spawn(move || {
         let devices = sharpcut_engine::audio::list_devices();
         let _ = slint::invoke_from_event_loop(move || {
@@ -342,11 +335,10 @@ fn edit(win: &MainWindow, f: impl FnOnce(&mut DialogModel)) {
     refresh(win);
 }
 
-/// A View menu item: changes one stored setting without the dialog.
 fn toggle(win: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Settings)) {
     let Some(win) = win.upgrade() else { return };
     with(|c| {
-        // Kept here too, so a second toggle does not wait for the Session's answer.
+        // So that a second toggle need not wait for the Session's answer.
         change(&mut c.latest);
         apply_panels(&win, &c.latest);
         if let Some(app) = &c.app {
@@ -377,7 +369,6 @@ fn apply_panels(win: &MainWindow, settings: &Settings) {
     }
 }
 
-/// The stored settings with the dialog's edits applied.
 fn edits() -> Option<Settings> {
     let keymap = super::shortcuts_settings::edited_overrides();
     let export = super::settings_export::edited();
@@ -397,8 +388,6 @@ fn edited() -> bool {
     edits().is_some_and(|next| with(|c| next != c.latest))
 }
 
-/// Reopening would ask about unsaved changes, drop files still on their way in, or give up an
-/// open that waits for the answer to a server's prompt.
 fn may_reopen(win: &MainWindow) -> bool {
     let s = win.global::<AppState>();
     !s.get_opening_waiting()
@@ -411,8 +400,7 @@ fn may_reopen(win: &MainWindow) -> bool {
         })
 }
 
-/// The waiting open goes on: what it brings was not the project of a held reopen, and it opens
-/// with the setting in force.
+/// The waiting open was not a held reopen's project, and it uses the setting in force.
 pub(super) fn prompt_answered() {
     with(|c| {
         if let Some(h) = &mut c.hold {
@@ -425,8 +413,7 @@ pub(super) fn reload_dropped() {
     with(|c| c.flow.cancel());
 }
 
-/// Sends nothing when the edits equal what the Session already has.
-/// True when the open project was also reopened, which a new decoder setting needs.
+/// True if the project was reopened too, which a new decoder setting needs.
 fn apply(win: &MainWindow) -> bool {
     let may_reopen = may_reopen(win);
     let opening = win.global::<AppState>().get_opening_waiting();
@@ -466,7 +453,6 @@ fn apply(win: &MainWindow) -> bool {
     false
 }
 
-/// A Reload click: with unsaved changes the question comes first, as for any open.
 fn manual_reload() {
     let waits = with(|c| {
         let waits = c.appending && !c.app.as_ref().is_some_and(AppHandle::unsaved);
@@ -480,7 +466,6 @@ fn manual_reload() {
     }
 }
 
-/// Runs a held reopen once nothing blocks it any more, if the project is still the one it was for.
 pub(super) fn resume_held(win: &MainWindow) {
     let Some(h) = with(|c| c.hold.clone()) else {
         return;
@@ -542,7 +527,7 @@ fn close(win: &MainWindow) {
 
 fn play_test_tone(settings: AudioSettings, released: bool) -> Result<(), MessageKey> {
     if released {
-        // Until the player has let go, the system may name another default device.
+        // Until the player lets go, the system may name another default device.
         thread::sleep(TEST_RELEASE);
     }
     let mut backend = CpalBackend::new();
@@ -673,7 +658,6 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
                 app.send(UiCommand::ClearCache);
             }
         });
-        // Both caches are cleared in the background.
         let w = w.clone();
         Timer::single_shot(Duration::from_millis(500), move || {
             if let Some(win) = w.upgrade() {
@@ -795,7 +779,6 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
     });
 }
 
-/// Strings bound by Rust (dropdown labels, hints) are rebuilt; `@tr` bindings re-evaluate on their own.
 fn apply_language(win: &MainWindow, settings: &Settings) {
     let next = language::effective(settings);
     if next != crate::message_text::language() || !with(|c| c.language_applied) {
@@ -808,7 +791,7 @@ fn apply_language(win: &MainWindow, settings: &Settings) {
         .set_ui_font_family(next.ui_font_family().into());
 }
 
-/// Only the keys the open and relink paths emit; other rejections (edits, saves) say nothing about a reload.
+/// Only open and relink keys: other rejections say nothing about a reload.
 fn opens_rejected(key: &sharpcut_engine::MessageKey) -> bool {
     use sharpcut_engine::MessageKey as K;
     matches!(
@@ -860,7 +843,7 @@ fn observe(win: &MainWindow, event: &SessionEvent) {
                 Appearance::Dark => 2,
             });
             crate::appearance::sync(win);
-            // Edits in the open dialog stay as they are; only the base they merge onto moved.
+            // Keep the dialog's edits; only the base they merge onto moved.
             return;
         }
         SessionEvent::Appending(on) => return with(|c| c.appending = *on),
@@ -1498,7 +1481,6 @@ mod tests {
         let sent = with_one_clip(&f);
         f.app.set_unsaved(true);
         switch_decoder_and_ok(&f);
-        // File > Open other, answered Save: the open goes out, then Unsaved(false), then ProjectState.
         f.app
             .deliver(UiCommand::OpenMedia(vec!["/v/b.mp4".into()]), true);
         let before = reopens(&sent);
@@ -1533,13 +1515,11 @@ mod tests {
         f.app.shutdown();
     }
 
-    /// In the order the window gives events to the two.
     fn delivered(win: &MainWindow, event: SessionEvent) {
         super::super::open_url::on_event(win, &event);
         on_event(win, &event);
     }
 
-    /// Project a.mp4 is open and the server of another address is being asked.
     fn server_asked(f: &Fixture) -> Arc<Mutex<Vec<UiCommand>>> {
         super::super::open_url::bind_open_url(&f.win, &f.app);
         let sent = with_one_clip(f);
@@ -1578,7 +1558,6 @@ mod tests {
                 ..
             })
         ));
-        // What the Session sends once the file opens.
         delivered(&f.win, SessionEvent::RemoteOpening(true));
         delivered(&f.win, project_state(Some("http://host/b.mp4")));
         delivered(&f.win, SessionEvent::RemoteOpening(false));
@@ -1612,7 +1591,6 @@ mod tests {
         f.app.shutdown();
     }
 
-    /// The prompt is up, the decoder was switched and the login has just been sent.
     fn login_answered(add: bool, download: bool) -> (Fixture, Arc<Mutex<Vec<UiCommand>>>) {
         let f = fixture();
         let sent = server_asked(&f);
@@ -1673,7 +1651,6 @@ mod tests {
         f.app.shutdown();
     }
 
-    /// Whichever button answers, the Session keeps what the first open asked for.
     fn login_that_adds(add: bool) {
         let (f, sent) = login_answered(add, false);
         delivered(&f.win, SessionEvent::RemoteOpening(true));
@@ -1706,7 +1683,6 @@ mod tests {
     fn a_decoder_change_survives_a_login_answered_with_a_download() {
         let (f, sent) = login_answered(false, true);
         assert_eq!(reopens(&sent), 0);
-        // All the Session says: the download is a job.
         delivered(&f.win, SessionEvent::RemoteOpening(false));
         assert_eq!(opened_media(&sent), [PathBuf::from("/v/a.mp4")]);
         f.app.shutdown();
@@ -1856,7 +1832,6 @@ mod tests {
         );
         on_event(&f.win, &SessionEvent::RemoteOpening(true));
         switch_decoder_and_ok(&f);
-        // The order the Session sends for an answered server.
         a.set_opening_waiting(true);
         on_event(&f.win, &project_state(Some("http://host/b.mp4")));
         on_event(&f.win, &SessionEvent::RemoteOpening(false));
@@ -1889,7 +1864,6 @@ mod tests {
         on_event(win, &SessionEvent::Player(Event::OpenStarted));
     }
 
-    /// Playing, five seconds into the open file.
     fn playing_at_five(win: &MainWindow) {
         on_event(
             win,
@@ -1900,7 +1874,6 @@ mod tests {
         );
     }
 
-    /// What the Session and the player send once a reopen is on its way.
     fn reopened(win: &MainWindow, path: &str) {
         on_event(win, &project_state(Some(path)));
         started(win);
@@ -1992,7 +1965,6 @@ mod tests {
         on_event(&f.win, &project_state(Some("/v/b.mp4")));
         on_event(&f.win, &SessionEvent::RemoteOpening(false));
         started(&f.win);
-        // The file is now open with the first choice; the second one differs from it.
         let mut now = with(|c| c.latest.clone());
         now.hardware_decode = !now.hardware_decode;
         on_event(&f.win, &SessionEvent::SettingsChanged(now));

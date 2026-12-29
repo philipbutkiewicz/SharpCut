@@ -1,5 +1,3 @@
-//! Zero-copy import of VAAPI frames: one Vulkan image per plane of the surface's dma-buf.
-
 use std::ffi::{CString, c_int};
 use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd};
 use std::ptr::NonNull;
@@ -23,8 +21,7 @@ const DRM_GR88: u32 = u32::from_le_bytes(*b"GR88");
 const DRM_R16: u32 = u32::from_le_bytes(*b"R16 ");
 const DRM_GR1616: u32 = u32::from_le_bytes(*b"GR32");
 
-/// The DRM render node of the adapter. A software adapter has none, even when it offers the
-/// dma-buf extensions (llvmpipe does).
+/// A software adapter has no render node, even if it offers the dma-buf extensions.
 fn render_node(adapter: &wgpu::Adapter) -> Option<CString> {
     // SAFETY: plain queries on a live physical device.
     unsafe {
@@ -43,7 +40,6 @@ fn render_node(adapter: &wgpu::Adapter) -> Option<CString> {
     }
 }
 
-/// Opens the device with what the importer needs. `None` when the adapter lacks some of it.
 pub fn open_device(adapter: &wgpu::Adapter) -> Option<(wgpu::Device, wgpu::Queue)> {
     if !adapter.features().contains(FEATURES) {
         return None;
@@ -54,8 +50,7 @@ pub fn open_device(adapter: &wgpu::Adapter) -> Option<(wgpu::Device, wgpu::Queue
         required_limits: adapter.limits(),
         ..Default::default()
     };
-    // SAFETY: the callback only adds an extension the adapter was checked to support, and the
-    // descriptor is the one the device was opened with.
+    // SAFETY: only adds an extension the adapter was checked to support.
     unsafe {
         let hal = adapter.as_hal::<Vulkan>()?;
         if !hal
@@ -76,8 +71,6 @@ pub fn open_device(adapter: &wgpu::Adapter) -> Option<(wgpu::Device, wgpu::Queue
     }
 }
 
-/// Registers the GPU with the decoders. `None` when it cannot decode what it draws: they then
-/// decode in software.
 pub fn create_importer(gpu: &Gpu) -> Option<VaapiImporter> {
     // SAFETY: plain query on a live device.
     let opened_here = unsafe {
@@ -94,7 +87,7 @@ pub fn create_importer(gpu: &Gpu) -> Option<VaapiImporter> {
         return None;
     }
     let shared = Arc::new(Shared::new(gpu)?);
-    // Weak: the registration lives as long as the process, and must not keep the GPU open at exit.
+    // Weak: the registration outlives everything and must not keep the GPU open at exit.
     let weak: Weak<Shared> = Arc::downgrade(&shared);
     sharpcut_media::hw::set_renderer(node, move |frame| {
         let Some(shared) = weak.upgrade() else {
@@ -122,7 +115,7 @@ fn vaapi_opens(node: &CString) -> bool {
     }
 }
 
-/// A reference-counted frame. The decoder writes its surface again once no reference is left.
+/// The decoder writes a surface again once no reference to its frame is left.
 struct HeldFrame(NonNull<ffi::AVFrame>);
 
 // SAFETY: the frame is only read, and its buffers are atomically reference counted.
@@ -144,13 +137,11 @@ impl Drop for HeldFrame {
     }
 }
 
-/// The dma-buf view of a surface. Dropping it closes the descriptors.
 struct DrmFrame(ff::frame::Video);
 
 impl DrmFrame {
     fn new(frame: &ff::frame::Video) -> Result<DrmFrame, String> {
-        // With READ FFmpeg calls vaSyncSurface first. Nothing else waits for the decoder: the
-        // GPU would read a surface that is still being written.
+        // READ makes FFmpeg call vaSyncSurface: nothing else waits for the decoder.
         const READ: c_int = 1;
         let mut out = ff::frame::Video::empty();
         // SAFETY: both frames are live, and the format tells the call what to map to.
@@ -170,7 +161,6 @@ impl DrmFrame {
     }
 }
 
-/// One plane of a surface as the driver laid it out.
 struct Plane<'a> {
     fd: BorrowedFd<'a>,
     modifier: u64,
@@ -200,7 +190,6 @@ fn plane(desc: &ffi::AVDRMFrameDescriptor, layer: usize) -> Result<Plane<'_>, St
     })
 }
 
-/// The part of a surface that is the picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Area {
     left: u32,
@@ -220,8 +209,7 @@ impl Area {
         }
     }
 
-    /// Even, for whole chroma samples. Not the size of the surface: filtering would blend the
-    /// rows and columns past the picture into its edge.
+    /// Even, for whole chroma samples; not the surface size, whose padding would bleed into the edge.
     fn textures(&self) -> (u32, u32) {
         (
             (self.left + self.width).next_multiple_of(2),
@@ -230,7 +218,7 @@ impl Area {
     }
 }
 
-/// An imported image. Goes only when wgpu is done with it, and the frame with it.
+/// Freed only when wgpu is done with it, and the frame with it.
 struct Import {
     device: ash::Device,
     image: vk::Image,
@@ -252,7 +240,6 @@ struct PlaneTextures {
     luma: wgpu::Texture,
     chroma: wgpu::Texture,
     ten_bit: bool,
-    /// Has to run before the textures are sampled.
     acquire: wgpu::CommandBuffer,
 }
 
@@ -291,7 +278,6 @@ impl Shared {
         })
     }
 
-    /// The planes as textures that alias the decoder's surface.
     fn planes(&self, frame: &ff::frame::Video, area: Area) -> Result<PlaneTextures, String> {
         use wgpu::TextureFormat as T;
         let mapped = DrmFrame::new(frame)?;
@@ -352,8 +338,8 @@ impl Shared {
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         };
-        // SAFETY: the image matches both descriptors, the callback frees it, and `acquire` puts
-        // it into the layout of RESOURCE before the first use.
+        // SAFETY: the image matches both descriptors, the callback frees it, and `acquire` sets
+        // its layout to RESOURCE before the first use.
         let texture = unsafe {
             let hal = self
                 .device
@@ -424,7 +410,7 @@ impl Shared {
             ));
         }
 
-        // vkCreateImage must not be asked with another number, such as without a compression plane.
+        // vkCreateImage must get this exact plane count, compression planes included.
         let planes = self.plane_count(format, plane.modifier);
         if planes != Some(plane.layouts.len() as u32) {
             return Err(format!(
@@ -472,8 +458,7 @@ impl Shared {
     }
 
     fn plane_count(&self, format: vk::Format, modifier: u64) -> Option<u32> {
-        // SAFETY: the instance is live. The first call gives the length, the second fills a list
-        // of that length.
+        // SAFETY: the instance is live; the first call gives the length, the second fills the list.
         let list = unsafe {
             let query = |list: &mut vk::DrmFormatModifierPropertiesListEXT| {
                 let mut props = vk::FormatProperties2::default().push_next(list);
@@ -537,8 +522,7 @@ impl Shared {
             .memory_type_index(types.trailing_zeros())
             .push_next(&mut import)
             .push_next(&mut dedicated);
-        // SAFETY: the driver owns the descriptor only once the allocation succeeded, so it is
-        // closed here otherwise. The memory is bound once, to the image it was allocated for.
+        // SAFETY: the driver owns the fd only if allocation succeeds; the memory is bound once.
         unsafe {
             let memory = self.raw.allocate_memory(&info, None).map_err(|e| {
                 libc::close(raw_fd);
@@ -552,8 +536,7 @@ impl Shared {
         }
     }
 
-    /// Takes the images over from the video decoder. wgpu has no such barrier, and it does not
-    /// allow raw commands in an encoder it records into itself.
+    /// A separate buffer: wgpu has no such barrier and takes no raw commands in its encoder.
     fn acquire(&self, images: [vk::Image; 2]) -> wgpu::CommandBuffer {
         let barriers = images.map(|image| {
             vk::ImageMemoryBarrier::default()
@@ -572,8 +555,7 @@ impl Shared {
                 .dst_access_mask(vk::AccessFlags::SHADER_READ)
         });
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        // SAFETY: the command buffer is recording, and the images outlive the submission: the
-        // conversion submitted with it uses their textures.
+        // SAFETY: the buffer is recording, and the images outlive the submission.
         unsafe {
             encoder.as_hal_mut::<Vulkan, _, _>(|hal| {
                 if let Some(hal) = hal {

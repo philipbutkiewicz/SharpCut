@@ -1,4 +1,3 @@
-/// Each step is a copy of the whole segment list.
 const LIMIT: usize = 1000;
 
 #[derive(Debug)]
@@ -23,7 +22,6 @@ impl<S> History<S> {
         !self.redo.is_empty()
     }
 
-    /// Call only for a successful edit, with the state from before it.
     pub(crate) fn record(&mut self, before: S) {
         if self.undo.len() == LIMIT {
             self.undo.remove(0);
@@ -32,7 +30,6 @@ impl<S> History<S> {
         self.redo.clear();
     }
 
-    /// Applies a change that is not an edit to every stored state.
     pub(crate) fn amend(&mut self, f: impl FnMut(&mut S)) {
         self.undo.iter_mut().chain(&mut self.redo).for_each(f);
     }

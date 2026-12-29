@@ -1,5 +1,3 @@
-//! What an export needs to know about every stream of a source.
-
 use std::path::Path;
 
 use ff::format::Pixel;
@@ -14,16 +12,13 @@ use crate::error::MediaError;
 use crate::probe::{has_alpha, open, pix_fmt_name, rational};
 use crate::time::Rational;
 
-/// How decoded pictures are to be shown, as far as the container says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DisplayParams {
     /// The 2x2 part of the display matrix: rotation and flips.
     pub rotation: [i32; 4],
-    /// Reduced; unknown is 1:1.
     pub sar: (i32, i32),
     /// Range, primaries, transfer and matrix.
     pub color: [i32; 4],
-    /// Mastering display, content light and Dolby Vision side data.
     pub hdr: Vec<u8>,
     /// Already taken off the stream's `width` and `height`.
     pub crop: ContainerCrop,
@@ -45,8 +40,7 @@ impl Default for DisplayParams {
 }
 
 impl DisplayParams {
-    /// Shown turned or mirrored. A matrix that only scales does neither, nor one that is empty or
-    /// off by up to one percent, as by rounding.
+    /// A matrix that only scales (or is empty, or off by rounding up to 1%) is neither.
     pub fn is_turned(&self) -> bool {
         let [a, b, c, d] = self.rotation.map(i64::from);
         let empty = a * d == b * c;
@@ -54,14 +48,12 @@ impl DisplayParams {
     }
 }
 
-/// What a video stream has beside the picture that every player shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Beside {
     #[default]
     Nothing,
-    /// Alpha that comes with the decoded pictures, in this pixel format.
     Alpha(String),
-    /// A second view, or alpha in a layer or a stream of its own: decoding leaves it out.
+    /// A second view, or alpha in its own layer or stream: decoding leaves it out.
     Undecoded,
 }
 
@@ -74,10 +66,9 @@ pub struct SourceStream {
     pub time_base: Rational,
     pub frame_rate: Rational,
     pub metadata: Vec<(String, String)>,
-    /// `AV_DISPOSITION_*` bits.
     pub disposition: i32,
     pub attached_pic: Option<Vec<u8>>,
-    /// As shown, before any rotation; `params` have the stored size.
+    /// As shown, before rotation; `params` have the stored size.
     pub width: u32,
     pub height: u32,
     pub pix_fmt: String,
@@ -89,7 +80,6 @@ pub struct SourceStream {
     pub beside: Beside,
 }
 
-// `CodecParameters` has no `Debug`.
 impl std::fmt::Debug for SourceStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SourceStream")
@@ -200,7 +190,6 @@ fn display(
     }
 }
 
-/// File tags worth carrying into an export: not the ones describing the old file itself.
 pub fn probe_metadata(path: &Path) -> Result<Vec<(String, String)>, MediaError> {
     const STALE: [&str; 6] = [
         "major_brand",
@@ -231,7 +220,6 @@ pub fn probe_streams(path: &Path) -> Result<Vec<SourceStream>, MediaError> {
     let mut ctx = open(path)?;
     let mut out = Vec::new();
     for s in ctx.streams() {
-        // A clone owns its copy, so it outlives the context.
         let params = s.parameters().clone();
         // SAFETY: `params` owns the pointed-to struct for as long as `p` is used.
         let p = unsafe { &*params.as_ptr() };
@@ -314,7 +302,7 @@ pub fn probe_streams(path: &Path) -> Result<Vec<SourceStream>, MediaError> {
 }
 
 fn beside(ctx: &mut ff::format::context::Input, s: &SourceStream) -> Beside {
-    // Its decoder gives every picture alpha, needed or not.
+    // The gif decoder gives every picture alpha, needed or not.
     if s.codec == "gif" {
         let clear = first_picture(ctx, s).is_some_and(|f| is_transparent(&f));
         return if clear {
@@ -348,7 +336,6 @@ fn first_picture(
     Some(frame)
 }
 
-/// Whether a BGRA picture has a pixel that is not opaque.
 fn is_transparent(f: &ff::frame::Video) -> bool {
     let row = f.width() as usize * 4;
     f.format() == Pixel::BGRA

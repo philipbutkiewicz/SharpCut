@@ -1,5 +1,3 @@
-//! Which encoders this machine has.
-
 use std::ffi::CString;
 use std::sync::OnceLock;
 
@@ -56,8 +54,7 @@ const HARDWARE: &[(&str, VideoCodec)] = &[
     ("av1_vaapi", VideoCodec::Av1),
 ];
 
-/// The encoders that open and return a packet. The first call of each kind
-/// encodes a frame with every candidate, so call it off the UI thread.
+/// Encodes a frame with every candidate on first use: call off the UI thread.
 pub fn detect_encoders(hardware: bool) -> Vec<EncoderInfo> {
     static SOFT: OnceLock<Vec<EncoderInfo>> = OnceLock::new();
     static HARD: OnceLock<Vec<EncoderInfo>> = OnceLock::new();
@@ -84,7 +81,7 @@ fn probe_with(
     hardware: bool,
     works: impl Fn(&str, bool) -> bool,
 ) -> Vec<EncoderInfo> {
-    // Linked software, so it needs no probe, and closing SVT-AV1 can abort the process.
+    // Linked software, so it needs no probe; closing SVT-AV1 can abort the process.
     let works = |name: &str, ten_bit| match name {
         "libsvtav1" => ff::encoder::find_by_name(name).is_some(),
         _ => works(name, ten_bit),
@@ -102,7 +99,7 @@ fn probe_with(
         .collect()
 }
 
-/// HDR to SDR needs a `zscale`, which only an FFmpeg with libzimg has.
+/// HDR to SDR needs `zscale`, which only an FFmpeg with libzimg has.
 pub fn can_tone_map() -> bool {
     crate::probe::init();
     ["zscale", "tonemap"]
@@ -110,14 +107,13 @@ pub fn can_tone_map() -> bool {
         .all(|f| ff::filter::find(f).is_some())
 }
 
-/// The encoder's own number for a 0 to 100 quality.
+/// `q` is 0 to 100.
 pub fn native_quality(encoder: &str, q: u8) -> u8 {
     let q = q.min(100);
     // q * 0.4, rounded
     let step = ((u16::from(q) * 2 + 2) / 5) as u8;
     match encoder {
-        // An HEVC QP means a higher quality than the same H.264 one. VideoToolbox and Media
-        // Foundation take no QP.
+        // An HEVC QP means higher quality than the same H.264 one. VideoToolbox and MF take no QP.
         "libx265" | "hevc_amf" | "hevc_nvenc" | "hevc_qsv" | "hevc_vaapi" => (56 - step).min(51),
         // Quantizer scale, 2 (best) to 31.
         "mpeg2video" | "mpeg4" | "mjpeg" => {
@@ -130,7 +126,6 @@ pub fn native_quality(encoder: &str, q: u8) -> u8 {
     }
 }
 
-/// Private and codec options to open `enc` with.
 pub(crate) fn settings_for(
     enc: &str,
     rate: &RateControl,
@@ -228,7 +223,6 @@ pub(crate) fn settings_for(
                     out.push(("b", "0".into()));
                 }
                 "vaapi" => {
-                    // To 255 for AV1, as for AMF.
                     let qp = u16::from(n) * if enc == "av1_vaapi" { 5 } else { 1 };
                     out.push(("rc_mode", "CQP".into()));
                     out.push(("global_quality", qp.to_string()));
@@ -246,7 +240,7 @@ pub(crate) fn settings_for(
     out
 }
 
-/// DVD-Video limits. 8 Mbit/s leaves room for four AC-3 tracks.
+/// 8 Mbit/s leaves room for four AC-3 tracks.
 fn mpeg2_settings(rate: &RateControl, out: &mut Vec<(&'static str, String)>) {
     const MAX: u64 = 8_000_000;
     let b = match *rate {
@@ -273,7 +267,6 @@ impl Drop for Dict {
     }
 }
 
-/// Whether a VAAPI encoder works on this render node.
 #[cfg(target_os = "linux")]
 pub(super) fn works_on(name: &str, ten_bit: bool, node: &std::ffi::CStr) -> bool {
     test_encode_on(
@@ -286,7 +279,7 @@ pub(super) fn works_on(name: &str, ten_bit: bool, node: &std::ffi::CStr) -> bool
     .is_ok()
 }
 
-/// Encodes one 640x360 frame. An option the encoder does not take is a failure.
+/// An option the encoder does not take is a failure.
 fn test_encode(name: &str, ten_bit: bool, rate: &RateControl, speed: Speed) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if super::vaapi::is_vaapi(name) {
@@ -296,7 +289,6 @@ fn test_encode(name: &str, ten_bit: bool, rate: &RateControl, speed: Speed) -> R
     test_encode_on(name, ten_bit, rate, speed, None)
 }
 
-/// `node` is the GPU of a VAAPI encoder.
 #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
 fn test_encode_on(
     name: &str,
@@ -426,7 +418,6 @@ mod tests {
         assert_eq!(found, Some(good));
     }
 
-    // Closing SVT-AV1 can abort the process, so detection must not open one.
     #[test]
     fn detection_lists_svt_av1_without_opening_it() {
         crate::probe::init();
@@ -450,7 +441,6 @@ mod tests {
         assert_eq!(value("libvpx-vp9", q, Speed::Medium, "b").unwrap(), "0");
     }
 
-    // HEVC at a QP means more than H.264 at it: hardware takes libx265's numbers.
     #[test]
     fn hardware_hevc_has_the_software_quantizer() {
         for (q, hevc) in [(0, 51), (10, 51), (50, 36), (70, 28), (100, 16)] {
@@ -538,7 +528,7 @@ mod tests {
         assert_eq!(value("av1_vaapi", rate, Speed::Medium, "rc_mode"), None);
     }
 
-    // T10 opens encoders with these: an option FFmpeg does not take would be ignored silently.
+    // An option FFmpeg does not take would be ignored silently.
     #[test]
     fn every_listed_encoder_takes_its_settings() {
         let rates = [

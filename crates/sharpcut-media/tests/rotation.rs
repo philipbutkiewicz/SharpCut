@@ -18,7 +18,6 @@ fn a_display_rotation_is_reported_and_turns_thumbnails() {
             .unwrap();
         assert!(status.success());
     };
-    // White on the left, black on the right.
     run(&[
         "-f",
         "lavfi",
@@ -56,7 +55,6 @@ fn a_display_rotation_is_reported_and_turns_thumbnails() {
         let (w, h, rgba) = decode_jpeg(&thumbs.jpeg(packet).unwrap()).unwrap();
         assert_eq!(w > h, rotation == 180, "{w}x{h} at {rotation}");
         let luma = |x: u32, y: u32| rgba[(y * w + x) as usize * 4];
-        // `white` and its mirror through the centre.
         let (x, y) = (
             white.0 * w / if w > h { 160 } else { 90 },
             white.1 * h / if w > h { 90 } else { 160 },

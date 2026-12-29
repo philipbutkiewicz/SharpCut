@@ -1,5 +1,5 @@
-//! A tiny detector for tests: 32x32 input, stride 16, classes "bright" and "other".
-//! One box covers the top left quarter; its objectness is the mean pixel over 255.
+//! 32x32 input, stride 16, classes "bright" and "other"; one box covers the top left quarter.
+//! Its objectness is the mean pixel over 255.
 
 use std::path::Path;
 
@@ -31,7 +31,7 @@ fn bytes(field: u64, data: &[u8]) -> Vec<u8> {
 
 fn tensor(name: &str, dims: &[u64], values: &[f32]) -> Vec<u8> {
     let mut out: Vec<u8> = dims.iter().flat_map(|&d| int(1, d)).collect();
-    out.extend(int(2, 1)); // float
+    out.extend(int(2, 1));
     out.extend(bytes(8, name.as_bytes()));
     let raw: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
     out.extend(bytes(9, &raw));
@@ -119,13 +119,11 @@ fn shaped(name: &str, dims: &[i64]) -> Vec<u8> {
     out
 }
 
-/// A model that always answers `values`. A negative input dimension is dynamic;
-/// `meta` becomes the model's custom metadata.
+/// A negative input dimension is dynamic; `meta` becomes the model's custom metadata.
 pub fn constant(input: &[i64], dims: &[u64], values: &[f32], meta: &[(&str, &str)]) -> Vec<u8> {
     constants(input, &[("output", dims, values)], meta)
 }
 
-/// [`constant`] with several outputs, each `(name, dims, values)`.
 pub fn constants(
     input: &[i64],
     outputs: &[(&str, &[u64], &[f32])],
@@ -156,7 +154,6 @@ pub fn constants(
     model
 }
 
-/// Writes `manifest.toml` and `model.onnx` into `dir`.
 pub fn write(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join("manifest.toml"), MANIFEST)?;

@@ -2,23 +2,15 @@ import { Theme } from "../theme.slint";
 import { DialogCard } from "dialog-card.slint";
 import { AppState } from "../state.slint";
 
-// Covers its parent: place it last so it draws above everything. While open it
-// owns the keyboard (Esc cancels, Enter accepts) and swallows pointer events,
-// which keeps both focus and clicks from reaching the content behind it.
-// Focus starts on the frame; a dialog that opens on a text field sets `body-focus`
-// and moves it itself on `focus-body`.
+// Place last, to draw above all. With `body-focus`, move the focus on `focus-body`.
 export component DialogFrame inherits Rectangle {
     in property <bool> open: true;
     in property <string> title;
     in property <length> card-width: 440px;
     in property <length> top: -1px;
-    // False while the dialog cannot be left: no X, Esc does nothing.
     in property <bool> closable: true;
-    // False where dragging by touch means something else than scrolling.
     in property <bool> touch-pan: true;
-    // Enter does what Esc does, unless it is the primary action's.
     in property <bool> enter-cancels;
-    // False keeps Enter from a destructive primary action.
     in property <bool> enter-accepts: true;
     in property <bool> body-focus;
     // Focus returns to the frame when this changes: the control that had it may be gone.

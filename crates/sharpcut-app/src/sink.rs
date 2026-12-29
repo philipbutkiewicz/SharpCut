@@ -17,7 +17,7 @@ impl VideoSink for SlintSink {
         let _ = self.try_present(frame);
     }
 
-    // Only a passing failure hands the frame back: any other would fail again every time.
+    // Only a passing failure hands the frame back: any other would fail every time.
     fn try_present(&self, frame: PresentedFrame) -> Option<PresentedFrame> {
         match self.presenter.present(&frame.picture, frame.rotation) {
             Err(PresentError::Busy | PresentError::Dropped) => Some(frame),

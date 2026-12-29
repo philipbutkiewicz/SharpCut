@@ -1,6 +1,3 @@
-//! The few passive-mode commands needed to read a file from an offset. One
-//! connection per request: a range is stopped by hanging up.
-
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -77,8 +74,7 @@ impl Control {
         self.reply()
     }
 
-    /// The data connection goes to the control connection's address whatever
-    /// the reply says, so a server cannot point it elsewhere.
+    /// The data goes to the control connection's address, so a server cannot point it elsewhere.
     fn data(&mut self) -> Result<TcpStream, RemoteError> {
         let (code, text) = self.ask("EPSV")?;
         let port = if code == 229 {

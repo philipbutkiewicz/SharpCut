@@ -157,7 +157,6 @@ fn run_in_background_ignores_later_progress() {
     progress_of(&b, 1, 0.5);
     assert!(!b.state().get_export_progress_open());
 
-    // The next export has the dialog, and the first one's end is only a toast.
     queued(&b, 2);
     progress_of(&b, 2, 0.25);
     done_of(&b, 1);
@@ -187,7 +186,6 @@ fn run_in_background_before_the_job_is_queued() {
 #[test]
 fn cancelling_a_second_start_is_not_taken_for_the_first() {
     let b = bound();
-    // The first is still reading its source when it goes to the background.
     b.state().set_export_progress_open(true);
     b.click("Run in Background");
     b.state().set_export_progress_open(true);
@@ -440,7 +438,6 @@ fn a_paused_export_says_so_until_resumed() {
         }
         event
     };
-    // A held queue reports the job before the export names it.
     on_event(&b.win, &paused(4));
     queued(&b, 4);
     assert!(b.find("Paused").is_some());

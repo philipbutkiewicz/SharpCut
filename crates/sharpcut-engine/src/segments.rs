@@ -15,9 +15,7 @@ pub struct ClipId(pub u64);
 
 pub const TIMELINE_BASE: Rational = Rational::new(1, 1_000_000);
 
-/// Where the clip after one starting at `offset` begins. The editor and the
-/// player both sum durations rounded to microseconds one by one, so their
-/// timelines agree to the microsecond.
+/// Editor and player both sum microsecond rounded durations one by one, so they agree.
 pub(crate) fn next_clip_offset(offset: Timestamp, duration: Timestamp) -> Timestamp {
     Timestamp::new(
         offset.pts + duration.rescale(TIMELINE_BASE).pts,
@@ -54,7 +52,6 @@ pub enum EditRejected {
 pub struct FrameIndex {
     pts: Vec<i64>,
     pub(crate) tb: Rational,
-    /// Set for a file that seeks directly: frame times are read when asked for.
     lazy: Option<Arc<LazyFrames>>,
 }
 
@@ -69,7 +66,6 @@ impl FrameIndex {
         }
     }
 
-    /// `start` is the container start, `tb` the video time base.
     pub fn lazy(path: &Path, start: Timestamp, tb: Rational) -> Self {
         FrameIndex {
             pts: Vec::new(),
@@ -78,15 +74,13 @@ impl FrameIndex {
         }
     }
 
-    /// False when snapping `t` would have to wait for the network. Only
-    /// meaningful on a thread set not to wait.
+    /// Only meaningful on a thread set not to wait.
     pub(crate) fn cached(&self, t: Timestamp) -> bool {
         sharpcut_media::remote::take_miss();
         self.around(t);
         !sharpcut_media::remote::take_miss()
     }
 
-    /// The listed frames, or those read around `t`.
     pub(crate) fn around(&self, t: Timestamp) -> Cow<'_, FrameIndex> {
         match &self.lazy {
             Some(lazy) => Cow::Owned(FrameIndex::new(lazy.around(t), self.tb)),
@@ -110,8 +104,7 @@ impl FrameIndex {
         near.pts.get(i).map(|&p| Timestamp::new(p, near.tb))
     }
 
-    /// `snap` without file reads, for the paths run on every playhead move: a file
-    /// read on demand keeps `t`, which for playback and stored cuts is a frame time.
+    /// No file reads, for every playhead move: an on demand file keeps `t`, already a frame time.
     fn snap_listed(&self, t: Timestamp) -> Timestamp {
         match self.lazy {
             Some(_) => t,
@@ -119,7 +112,7 @@ impl FrameIndex {
         }
     }
 
-    /// Nearest frame pts; a tie goes to the earlier frame. An empty index returns `t` unchanged.
+    /// A tie goes to the earlier frame; an empty index returns `t`.
     pub fn snap(&self, t: Timestamp) -> Timestamp {
         if self.lazy.is_some() {
             return self.around(t).snap(t);
@@ -176,7 +169,7 @@ const PALETTE: [Rgb; 8] = [
 
 #[derive(Clone, Debug)]
 struct State {
-    // An edit removed the last segment, so nothing may be seeded back.
+    // So nothing is seeded back.
     emptied: bool,
     segments: Vec<Segment>,
     selected: Option<SegmentId>,
@@ -185,7 +178,7 @@ struct State {
 
 #[derive(Debug)]
 pub struct Editor {
-    // Holds clips beyond `state.clip_count` after an undo of add_clip, so redo can restore them.
+    // Also holds clips past `state.clip_count` after an undo, for redo.
     clips: Vec<ClipInfo>,
     offsets: Vec<Timestamp>,
     state: State,
@@ -259,7 +252,7 @@ impl Editor {
         Timestamp::new(off.pts + l.pts, TIMELINE_BASE)
     }
 
-    /// Offset zero keeps `t` untouched, so a single clip never loses exactness to microsecond rounding.
+    /// Offset zero keeps `t` exact.
     fn local_in(&self, i: usize, t: Timestamp) -> Timestamp {
         let off = self.offsets[i];
         if off.pts == 0 {
@@ -300,7 +293,6 @@ impl Editor {
         ))
     }
 
-    /// The frames that snapping the timeline time `t` looks at, and `t` in their clip.
     pub(crate) fn frames_at(&self, t: Timestamp) -> Option<(FrameIndex, Timestamp)> {
         let (i, local) = self.locate(t)?;
         Some((self.clips[i].frames.clone(), local))
@@ -314,22 +306,21 @@ impl Editor {
         Ok((i, self.clips[i].frames.snap(l)))
     }
 
-    /// Like `add_clip`, but when the only existing clip has no segment yet it first gets a whole-file one, in the same undo step, so the segment list never omits a clip.
+    /// So the segment list never omits a clip.
     pub fn add_clip_seeding_first(&mut self, clip: ClipInfo) -> Option<SegmentId> {
         self.add_clip_inner(clip, true, &[])
     }
 
-    /// None for an id already in use or a clip with nothing in it.
     pub fn add_clip(&mut self, clip: ClipInfo) -> Option<SegmentId> {
         self.add_clip_inner(clip, false, &[])
     }
 
-    /// A clip that arrives while its folder is opening: not an edit, so undo and redo keep it. The first clip gets its whole-file segment with the second.
+    /// Not an edit, so undo and redo keep it. The first clip gets its segment with the second.
     pub fn append_opened(&mut self, clip: ClipInfo) -> bool {
         self.append_opened_with(clip, &[])
     }
 
-    /// `segments` replace the whole-file one; they must already fit the clip.
+    /// `segments` must already fit the clip.
     pub(crate) fn append_opened_with(&mut self, clip: ClipInfo, segments: &[Segment]) -> bool {
         if !self.accepts(&clip) {
             return false;
@@ -371,7 +362,6 @@ impl Editor {
         seg
     }
 
-    /// The whole file, or copies of `from` as segments of the clip.
     fn clip_segments(&mut self, index: usize, from: &[Segment]) -> Vec<Segment> {
         if from.is_empty() {
             return vec![self.whole_file(index)];
@@ -430,7 +420,7 @@ impl Editor {
         Some(seg_id)
     }
 
-    /// Replaces all segments WITHOUT validating them and drops undo history. Callers must check every invariant first; `Project::apply_to` is the validated entry point.
+    /// No validation, drops undo history; `Project::apply_to` is the validated entry.
     pub(crate) fn load_segments(
         &mut self,
         segs: Vec<(ClipId, Timestamp, Option<Timestamp>, String, Rgb)>,
@@ -494,7 +484,7 @@ impl Editor {
         }
     }
 
-    /// `f` must mutate only the `State` it is given, never `self.state`, or a rejection leaks changes.
+    /// `f` must mutate only the `State` given, never `self.state`, or a rejection leaks changes.
     fn edit<T>(
         &mut self,
         f: impl FnOnce(&mut Self, &mut State) -> Result<T, EditRejected>,
@@ -543,7 +533,6 @@ impl Editor {
         })
     }
 
-    /// Splits the selected segment if the playhead is inside it, else the inside one that starts last.
     pub fn split_cut(&mut self, playhead: Timestamp) -> Result<(), EditRejected> {
         self.edit(|e, st| {
             let (i, at) = e.locate_snapped(playhead)?;
@@ -599,8 +588,7 @@ impl Editor {
         })
     }
 
-    /// Replaces every segment, in one undo step, with the union of the ranges
-    /// (clip-local, with labels) when `keep`, else with what is left around it.
+    /// Clip-local ranges; `keep` takes their union, else what is left around it.
     pub fn create_segments(
         &mut self,
         ranges: &[(ClipId, Timestamp, Timestamp, String)],
@@ -686,7 +674,6 @@ impl Editor {
         })
     }
 
-    /// The Start button: moves the selected segment's start where it can, else inserts one.
     pub fn start_here(&mut self, playhead: Timestamp) -> Result<(), EditRejected> {
         let (i, at) = self.locate_snapped(playhead)?;
         let clip = self.clips[i].id;
@@ -700,7 +687,6 @@ impl Editor {
         }
     }
 
-    /// Moves the selected segment's start; past its end, starts a new open segment instead.
     pub fn set_start(&mut self, playhead: Timestamp) -> Result<(), EditRejected> {
         self.edit(|e, st| {
             let (i, start) = e.locate_snapped(playhead)?;
@@ -740,9 +726,9 @@ impl Editor {
             if e.clip_index_at(playhead).is_some_and(|at| at < i) {
                 return Err(EditRejected::PlayheadInEarlierClip);
             }
-            // Relative to the selected segment's clip, so a playhead past it clamps instead of landing in the next clip.
+            // Relative to the selected clip, so a playhead past it clamps.
             let p = e.clamp_in(i, e.local_in(i, playhead));
-            // The duration is not necessarily a frame pts, and the nearest frame may lie past it.
+            // The duration may not be a frame time, and the nearest frame may lie past it.
             let end = if p == duration {
                 duration
             } else {
@@ -756,9 +742,7 @@ impl Editor {
         })
     }
 
-    /// Both ends at once, as one undo step. A value equal to the stored one is kept
-    /// as it is; a new one is clamped into the clip and snapped to a frame, at least
-    /// one frame from the other end. False when nothing changed.
+    /// An unchanged value is kept; a new one is clamped and snapped, one frame from the other end.
     pub fn set_bounds(
         &mut self,
         id: SegmentId,
@@ -868,7 +852,7 @@ impl Editor {
         matches!((of(a), of(b)), (Some(a), Some(b)) if a.1 < b.2 && b.1 < a.2)
     }
 
-    /// Segments containing the frame at `playhead`, ends included, latest start first.
+    /// Ends included, latest start first.
     pub fn cuts_at(&self, playhead: Timestamp) -> Vec<SegmentId> {
         let Some(p) = self.snapped_micros(playhead) else {
             return Vec::new();
@@ -905,7 +889,6 @@ impl Editor {
         })
     }
 
-    /// An unknown id or an unchanged position is a no-op and records no undo step.
     pub fn reorder(&mut self, id: SegmentId, new_index: usize) {
         let _ = self.edit(|_, st| {
             let from = st
@@ -923,7 +906,7 @@ impl Editor {
         });
     }
 
-    /// A clip at offset zero keeps its exact clip-local value, so single-clip results lose nothing to rounding.
+    /// A clip at offset zero keeps its exact value.
     fn exact_timeline(&self, clip: ClipId, local: Timestamp) -> Timestamp {
         if self.clip_offset(clip).pts == 0 {
             local
@@ -948,7 +931,7 @@ impl Editor {
         playhead.max(zero).min(total)
     }
 
-    /// Boundaries as frame-snapped timeline microseconds, so equality means "the same displayed frame". A segment end is exclusive in export: the frame shown at the end time is the first one after the segment.
+    /// Frame snapped microseconds. An end is exclusive: that frame is the first after the segment.
     fn segment_bounds(&self) -> Vec<(SegmentId, i64, i64, Timestamp, Timestamp)> {
         self.state
             .segments
@@ -979,7 +962,6 @@ impl Editor {
             .collect()
     }
 
-    /// Where "go to segment start" (`end == false`) or "go to segment end" goes from `playhead`: inside a segment, its own boundary, or the neighbouring segment's when already on it. Segments are ordered by start for starts and by end for ends.
     pub fn segment_boundary(
         &self,
         playhead: Timestamp,

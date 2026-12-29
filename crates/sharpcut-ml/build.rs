@@ -1,6 +1,4 @@
-//! ort-sys watches `<target>/<profile>/deps/libwebgpu_dawn.so`, but puts it there only if that
-//! folder exists, which current Cargo no longer makes. A watched file that is missing builds
-//! ort and all that needs it again at every run.
+//! ort-sys watches `deps/libwebgpu_dawn.so`; while it is missing, every build rebuilds `ort`.
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -15,7 +13,6 @@ fn main() {
         };
         let deps = profile.join("deps");
         let library = "libwebgpu_dawn.so";
-        // Without the link the build only takes longer.
         let _ = std::fs::create_dir_all(&deps);
         let _ = std::os::unix::fs::symlink(
             std::path::Path::new("..").join(library),

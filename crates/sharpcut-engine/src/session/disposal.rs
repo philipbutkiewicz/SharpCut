@@ -1,5 +1,3 @@
-//! Sources of finished runs: listed or, after the user agreed, moved to the trash.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -13,7 +11,6 @@ use crate::jobs::{AfterMode, EndedRun};
 
 #[derive(Clone, Debug)]
 pub enum DisposalCommand {
-    /// Moves the files of a `Confirm` to the trash, or drops them.
     Answer { run: u64, delete: bool },
 }
 
@@ -22,15 +19,12 @@ pub struct Confirm {
     pub run: u64,
     pub title: String,
     pub files: Vec<Candidate>,
-    /// Kept, with the reason.
     pub kept: Vec<(PathBuf, Keep)>,
-    /// Files whose volume has no trash.
     pub permanent: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
 pub enum DisposalEvent {
-    /// Waiting for `Answer`.
     Confirm(Box<Confirm>),
     Listed {
         title: String,
@@ -42,7 +36,6 @@ pub enum DisposalEvent {
         title: String,
         error: String,
     },
-    /// Nothing qualified.
     NoneLeft {
         title: String,
         kept: Vec<(PathBuf, Keep)>,
@@ -85,7 +78,7 @@ impl Controller {
             .unwrap_or_else(|| Arc::new(SystemTrash))
     }
 
-    /// Files are looked at on a worker: a batch can list hundreds.
+    /// On a worker: a batch can list hundreds.
     pub(super) fn runs_ended(&mut self) {
         for ended in self.queue.take_ended_runs() {
             self.disposal_next += 1;

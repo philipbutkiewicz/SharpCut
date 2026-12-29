@@ -1,5 +1,3 @@
-//! Ranges that tools find in a file.
-
 use serde::{Deserialize, Serialize};
 use sharpcut_media::{Rational, Timestamp};
 
@@ -22,7 +20,6 @@ pub struct Marker {
     pub confidence: f32,
 }
 
-/// Times compare by value.
 impl PartialEq for Marker {
     fn eq(&self, other: &Marker) -> bool {
         let at = |r: Rational| Timestamp::new(1, r);

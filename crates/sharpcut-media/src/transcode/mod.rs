@@ -1,5 +1,3 @@
-//! Decode, filter, encode, mux.
-
 mod audio;
 mod concat;
 mod encoders;
@@ -88,7 +86,6 @@ pub enum RateControl {
         kbps: u32,
         two_pass: bool,
     },
-    /// The encoder's profile number, for ProRes and DNxHR.
     Profile(u8),
 }
 
@@ -109,11 +106,9 @@ pub struct VideoTarget {
     pub hdr: HdrMode,
     pub deinterlace: bool,
     pub filters: Filters,
-    /// Deinterlace only the pictures flagged as interlaced.
     pub auto_deinterlace: bool,
-    /// Shape the `size` raster is shown at, with pixels that are not square.
+    /// The shape the raster is shown at, for non square pixels.
     pub display: Option<(u32, u32)>,
-    /// Fill `size` whatever its shape, without black bars.
     pub stretch: bool,
 }
 
@@ -148,10 +143,10 @@ pub struct TranscodeJob {
     pub threads: usize,
     /// None: the first input's audio and subtitle tracks, matched by position.
     pub tracks: Option<Vec<JoinTrack>>,
-    /// The first input's attachments and cover art to carry; None: all.
+    /// None: all.
     pub extras: Option<Vec<usize>>,
-    /// The video stream of a single input whose size and rotation were planned, as its container
-    /// states them. None: the first, turned by what its pictures say too.
+    /// The video stream whose size and rotation were planned from the container; None: the first,
+    /// turned by what its pictures say too.
     pub planned: Option<usize>,
 }
 
@@ -159,7 +154,6 @@ pub struct TranscodeJob {
 pub struct TranscodeStats {
     pub frames: u64,
     pub duration_us: i64,
-    /// A source is damaged or cut off within the part asked for.
     pub source_short: bool,
 }
 

@@ -18,7 +18,7 @@ const SPEED_RANGE: std::ops::RangeInclusive<f64> = 0.25..=4.0;
 const VOLUME_INTERVAL: Duration = Duration::from_millis(30);
 
 thread_local! {
-    /// The track the project remembers, told before the file is open.
+    /// The project's remembered track, told before the file is open.
     static TRACK: Cell<Option<usize>> = const { Cell::new(None) };
     static SPEEDS: Cell<(f64, f64)> = const { Cell::new((1.0, 1.0)) };
 }
@@ -82,7 +82,7 @@ fn speed_command(v: f32) -> Option<UiCommand> {
     SPEED_RANGE.contains(&v).then_some(UiCommand::SetSpeed(v))
 }
 
-/// At most one send per interval; the newest value is held back and must be flushed by a timer.
+/// The held back value must be flushed by a timer.
 struct Throttle {
     interval: Duration,
     last_sent: Option<Instant>,

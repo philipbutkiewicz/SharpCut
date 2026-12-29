@@ -1,5 +1,3 @@
-//! Which files count as videos, and what the open dialog offers.
-
 use std::fs;
 
 use sharpcut_engine::folder::{MediaFilter, VIDEO_EXTENSIONS, list_videos, media_filters};

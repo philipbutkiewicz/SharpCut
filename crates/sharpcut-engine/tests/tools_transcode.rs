@@ -77,7 +77,6 @@ fn run_ffmpeg(args: &[&str], out: &Path) {
     );
 }
 
-/// A one second copy of a fixture in `dir`, remuxed with `args`.
 fn clip_of(kind: Kind, dir: &Path, name: &str, input_args: &[&str], args: &[&str]) -> PathBuf {
     let f = generate(kind, Cont::Mkv);
     let out = dir.join(name);
@@ -226,7 +225,6 @@ fn hardware_failure_offers_retry_and_retry_differs_only_in_encoder() {
     assert!(report.retry_software && report.outputs.is_empty());
     assert_eq!(names(d.path()), ["a.mkv"]);
 
-    // A retry is not offered a further retry.
     assert!(retry.software_retry().is_none());
     let ctx = JobCtx::new(CancelToken::new(), Box::new(|_| {}));
     let report = retry.run(&ctx, &Protected::default());
@@ -353,7 +351,6 @@ fn extra_video_data_and_attachments_are_listed() {
     assert_eq!(report.error, None);
     assert_eq!(probe_streams(&report.outputs[0]).unwrap().len(), 3);
 
-    // MKV holds the font.
     let o = TranscodeOptions {
         container: Container::Mkv,
         ..options()
@@ -880,7 +877,6 @@ fn cancelled_or_changed_leaves_nothing() {
     assert_eq!(names(d.path()), ["a.mkv"]);
 }
 
-/// An interlaced DVD-like source: anamorphic NTSC.
 fn dvd_rip(dir: &Path) -> PathBuf {
     let out = dir.join("rip.mkv");
     run_ffmpeg(
@@ -1041,7 +1037,6 @@ fn editing_and_gif_presets_encode() {
         let s = video_stream(&report.outputs[0]);
         assert_eq!(s.codec, codec, "{name}");
         match name {
-            // Nothing is scaled or deinterlaced.
             "FFV1 MKV" | "ProRes 422 HQ" => assert!(interlaced(&s), "{name}"),
             "GIF 480p" => assert_eq!((s.width, s.height), (854, 480)),
             _ => assert_eq!((s.width, s.height), (720, 480), "{name}"),
@@ -1137,7 +1132,6 @@ fn a_second_view_or_transparency_the_result_will_not_have_is_warned_about() {
             assert_eq!(warned(path, to(target)), *lost, "{path:?} {:?}", target.0);
         }
     }
-    // A filter on the way can drop it as well.
     let mut denoised = to(targets[0]);
     denoised.filters.denoise = Some(Denoise {
         method: DenoiseMethod::Hqdn3d,

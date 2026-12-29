@@ -25,7 +25,6 @@ use tempfile::TempDir;
 
 const WAIT: Duration = Duration::from_secs(20);
 
-/// Six seconds, black from 1 to 2 and silent from 3 to 4.5.
 fn programme() -> &'static Path {
     static FILE: OnceLock<(TempDir, PathBuf)> = OnceLock::new();
     let (_, path) = FILE.get_or_init(|| {
@@ -377,7 +376,6 @@ fn project_files(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Black, white from 2 s to 5 s, black until 7 s: what the test model finds.
 fn white_part(dir: &Path) -> PathBuf {
     let video = dir.join("white.mkv");
     let source = "color=black:s=64x64:r=10:d=2[a];color=white:s=64x64:r=10:d=3[b];\
@@ -454,7 +452,6 @@ fn detected_boxes_are_saved_in_the_project_come_back_and_clear() {
         matches!(e, SessionEvent::SegmentsChanged(..)).then_some(())
     });
 
-    // Deleting the only marker takes its boxes with it.
     let mark = again.mark();
     again.session.send(UiCommand::RemoveMarker(0));
     let gone = again.wait(mark, |e| match e {

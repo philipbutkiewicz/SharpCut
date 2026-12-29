@@ -67,12 +67,11 @@ fn assert_translated(win: &MainWindow, lang: &str) {
     state.set_media_open(false);
 }
 
-// One test: the language is process-wide, so the steps must not interleave with another test.
+// One test: the language is process-wide.
 #[test]
 fn language_switches_at_runtime_and_the_dialog_sends_only_that_field() {
     i_slint_backend_testing::init_no_event_loop();
     let win = MainWindow::new().unwrap();
-    // The dropdown entry picks the same font as the Chinese UI.
     let theme = win.global::<Theme>();
     let chinese = Language::ZhHans;
     assert_eq!(

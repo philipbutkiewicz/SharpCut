@@ -4,7 +4,6 @@ fn px(data: &[u8], w: u32, x: u32, y: u32) -> u8 {
     data[((y * w + x) * 4) as usize]
 }
 
-/// Left half 0, right half 200.
 fn halves(w: u32, h: u32) -> Vec<u8> {
     (0..w * h)
         .flat_map(|i| {

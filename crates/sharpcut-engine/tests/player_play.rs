@@ -194,7 +194,6 @@ fn video_only_uses_the_system_clock_without_notice() {
     assert!((18..=23).contains(&n), "got {n} frames");
 }
 
-/// The default output would be replaced without a word.
 fn on_a_chosen_output() -> PlayerSettings {
     PlayerSettings {
         audio: AudioSettings {

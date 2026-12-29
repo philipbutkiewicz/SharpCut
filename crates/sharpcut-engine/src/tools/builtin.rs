@@ -1,12 +1,9 @@
-//! The presets that come with the app. Never written to `presets.ron`.
-
 use sharpcut_media::Rational;
 use sharpcut_media::export::Container;
 use sharpcut_media::transcode::{AudioCodec, AudioTarget, RateControl, Speed, VideoCodec};
 
 use super::TranscodeOptions;
 
-/// In the order listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
     Everyday,
@@ -22,7 +19,6 @@ pub enum Group {
     Dvd,
 }
 
-/// What the app adds to the name, in the user's language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tag {
     None,
@@ -156,7 +152,7 @@ pub fn builtins() -> Vec<BuiltIn> {
         }
     }
 
-    // Source size and rate, so that nothing is scaled or made up.
+    // Source size and rate, so nothing is scaled or made up.
     for (name, o) in [
         (
             "TV/DVD H.264",

@@ -1,5 +1,3 @@
-//! The Detect dialog, the markers list and the markers lane.
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -45,7 +43,6 @@ struct View {
     spans: Vec<MarkerSpan>,
     rules: Rc<VecModel<DetectRuleRow>>,
     clips: Vec<PathBuf>,
-    /// The batch list is filled once per opening.
     listed: bool,
 }
 
@@ -91,7 +88,7 @@ fn number(text: &SharedString) -> Option<f32> {
 fn threshold(row: &DetectRuleRow) -> Option<f32> {
     let range = match row.kind {
         QUIET => -120.0..=0.0,
-        // Below half of the picture alike is not a blank one.
+        // Percent of the picture alike; below half is not blank.
         BLANK => 50.0..=100.0,
         _ => 0.0..=100.0,
     };
@@ -102,8 +99,7 @@ fn minimum(row: &DetectRuleRow) -> Option<f32> {
     number(&row.minimum).filter(|n| (0.001..=3600.0).contains(n))
 }
 
-/// The ticked rules, or `None` if there is none or one cannot be read. The
-/// simple view hides the numbers, so it runs with the defaults.
+/// `None` with no rule ticked or one unreadable; the simple view uses the default numbers.
 fn options(advanced: bool) -> Option<DetectOptions> {
     VIEW.with_borrow(|v| {
         let mut options = DetectOptions::none();
@@ -261,7 +257,6 @@ fn show_rows(win: &MainWindow) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Places the lane for the visible part of the timeline.
 pub(super) fn view_changed(win: &MainWindow) {
     let shown = super::timeline::shown();
     let mut kinds: Vec<i32> = Vec::new();
@@ -283,7 +278,7 @@ pub(super) fn view_changed(win: &MainWindow) {
             }
             let kind = kind_index(s.marker.kind);
             rects.push(MarkerRect {
-                // Clipped, so that the label stays in view when zoomed.
+                // Clipped so that the label stays in view when zoomed.
                 start: start.max(0.0),
                 end: end.min(1.0),
                 row: kinds.iter().position(|&k| k == kind).unwrap_or(0) as i32,
@@ -339,11 +334,10 @@ pub fn bind(win: &MainWindow, app: &AppHandle) {
     m.on_create(move |keep_markers| a.send(UiCommand::CreateSegments { keep_markers }));
 }
 
-/// UI thread only.
 pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     match event {
         SessionEvent::MarkersChanged(spans) => {
-            // New markers open the list; edits to it leave it as the user has it.
+            // New markers open the list; edits leave it as the user has it.
             let first = VIEW.with_borrow_mut(|v| {
                 let first = v.spans.is_empty() && !spans.is_empty();
                 v.spans.clone_from(spans);

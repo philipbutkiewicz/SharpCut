@@ -1,5 +1,3 @@
-//! Exact rational time: integer pts plus a time base, never f64 seconds.
-
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
@@ -15,11 +13,8 @@ impl Rational {
     }
 }
 
-/// Equality, ordering and hashing are by exact value across time bases.
-///
-/// Degenerate time bases never panic. A zero numerator or zero denominator is
-/// treated as exactly zero seconds (equal to, and hashing with, every other
-/// zero). A negative denominator is allowed and flips the sign.
+/// Compared and hashed by exact value across time bases. Never panics: a zero numerator or
+/// denominator is zero seconds; a negative denominator flips the sign.
 #[derive(Clone, Copy, Debug)]
 pub struct Timestamp {
     pub pts: i64,
@@ -45,7 +40,7 @@ impl Timestamp {
         (n / g, d / g)
     }
 
-    /// NaN gives 0; out of range values saturate; a degenerate time base gives pts 0.
+    /// NaN gives 0; out of range saturates; a degenerate time base gives 0.
     pub fn from_seconds_floor(secs: f64, tb: Rational) -> Timestamp {
         if tb.num == 0 || tb.den == 0 {
             return Timestamp::new(0, tb);
@@ -61,9 +56,7 @@ impl Timestamp {
         self.pts as f64 * self.tb.num as f64 / self.tb.den as f64
     }
 
-    /// Converts to another time base, rounding to nearest with ties away from
-    /// zero. Saturates at the i64 range. A degenerate source or target time
-    /// base gives pts 0.
+    /// Ties away from zero; saturates; a degenerate base gives 0.
     pub fn rescale(self, tb: Rational) -> Timestamp {
         if tb.num == 0 || tb.den == 0 || self.tb.num == 0 || self.tb.den == 0 {
             return Timestamp::new(0, tb);
@@ -99,7 +92,7 @@ impl Timestamp {
         format!("{sign}{h:02}{sep}{m:02}{sep}{s:02}.{milli:03}")
     }
 
-    /// Milliseconds are truncated; negative values get a leading `-`.
+    /// Milliseconds are truncated.
     pub fn display(self) -> String {
         self.format_with(':')
     }
@@ -134,7 +127,7 @@ impl Ord for Timestamp {
     fn cmp(&self, other: &Self) -> Ordering {
         let (an, ad) = self.canonical();
         let (bn, bd) = other.canonical();
-        // Magnitudes stay below 2^95 and 2^31, so the products fit in i128.
+        // Magnitudes are below 2^95 and 2^31, so the products fit in i128.
         (an * bd).cmp(&(bn * ad))
     }
 }

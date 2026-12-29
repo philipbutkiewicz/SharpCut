@@ -1,15 +1,12 @@
-//! libav writes the Dolby Vision box only for `.mp4`. This adds it to a MOV, in
-//! the video sample entry.
+//! libav writes the Dolby Vision box only for `.mp4`: this adds it to a MOV.
 
 use std::fs::OpenOptions;
 use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::path::Path;
 
-/// `AVDOVIDecoderConfigurationRecord`, one byte per field.
 pub(super) type Record = [u8; 9];
 
-/// (type, whole box, payload) of each box in `range` of `data`.
 fn boxes(data: &[u8], range: Range<usize>) -> Vec<([u8; 4], Range<usize>, Range<usize>)> {
     let mut out = Vec::new();
     let mut at = range.start;
@@ -57,7 +54,6 @@ fn config_box(r: &Record) -> Vec<u8> {
     out
 }
 
-/// The boxes from `trak` down to the HEVC sample entry, outermost first.
 fn hevc_entry(data: &[u8], trak: (Range<usize>, Range<usize>)) -> Option<Vec<Range<usize>>> {
     let mut chain = vec![trak.0];
     let mut payload = trak.1;
@@ -76,15 +72,13 @@ fn hevc_entry(data: &[u8], trak: (Range<usize>, Range<usize>)) -> Option<Vec<Ran
     })
 }
 
-/// A newer libav may write the box itself. 78 bytes of a video sample entry
-/// come before its child boxes.
+/// A newer libav may write the box itself; 78 bytes of a sample entry precede its child boxes.
 fn has_config(data: &[u8], entry: &Range<usize>) -> bool {
     boxes(data, (entry.start + 86).min(entry.end)..entry.end)
         .iter()
         .any(|b| matches!(&b.0, b"dvcC" | b"dvvC" | b"dvwC"))
 }
 
-/// `moov` with `records[n]` added to its `n`th HEVC track.
 fn patched(mut moov: Vec<u8>, records: &[Option<Record>]) -> Option<Vec<u8>> {
     let mut tracks = Vec::new();
     for (kind, whole, payload) in boxes(&moov, 8..moov.len()) {
@@ -116,7 +110,7 @@ fn patched(mut moov: Vec<u8>, records: &[Option<Record>]) -> Option<Vec<u8>> {
     Some(moov)
 }
 
-/// Adds the boxes to a finished file whose `moov` is last, so that no sample moves.
+/// `moov` must be last, so that no sample moves.
 pub(super) fn add_records(path: &Path, records: &[Option<Record>]) -> Result<()> {
     let bad = || Error::from(ErrorKind::InvalidData);
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;

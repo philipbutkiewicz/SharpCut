@@ -6,7 +6,7 @@ use crate::adec::{AudioChunk, AudioFormat};
 use crate::error::MediaError;
 use crate::time::{Rational, Timestamp};
 
-/// Speeds are held as integers in millionths so source positions stay exact.
+/// Speeds are integers in millionths so source positions stay exact.
 const SCALE: i64 = 1_000_000;
 const MIN_SPEED: f64 = 0.25;
 const MAX_SPEED: f64 = 4.0;
@@ -26,8 +26,7 @@ fn tenth_micro(v: i64) -> String {
     format!("{}.{:07}", v / 10_000_000, v % 10_000_000)
 }
 
-/// One atempo stage covers 0.5 to 2.0 at full quality, so the range is split
-/// into at most two stages. Values are in 1e-7 units.
+/// One atempo stage covers 0.5 to 2.0 at full quality. `num` is in 1e-7 units.
 fn stages(num: i64) -> Vec<String> {
     let n = num * 10;
     if num < SCALE / 2 {
@@ -143,8 +142,7 @@ pub struct TempoFilter {
     format: AudioFormat,
     num: i64,
     active: Option<Active>,
-    /// Source position of the next output sample, in source samples times
-    /// `SCALE`. `None` until the first input chunk after a flush.
+    /// In source samples times `SCALE`; `None` until the first input after a flush.
     position: Option<i128>,
     pending: Vec<AudioChunk>,
 }
@@ -189,8 +187,6 @@ impl TempoFilter {
         Ok(out)
     }
 
-    /// Output already buffered under the old speed is kept, and the new speed
-    /// continues from the exact source position reached.
     pub fn set_speed(&mut self, speed: f64) -> Result<(), MediaError> {
         let num = quantize(speed)?;
         if num == self.num {

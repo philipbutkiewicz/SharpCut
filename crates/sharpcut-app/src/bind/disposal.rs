@@ -1,5 +1,3 @@
-//! Questions and results about the source files of finished runs.
-
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -123,7 +121,6 @@ fn report_of(event: &DisposalEvent) -> Option<Report> {
     })
 }
 
-/// A report that says nothing a toast does not.
 fn plain(report: &Report) -> bool {
     report.rows.iter().all(|r| r.status == MOVED) && report.kind != 2
 }

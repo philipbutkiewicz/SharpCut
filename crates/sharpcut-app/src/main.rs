@@ -25,7 +25,6 @@ use slint::{ComponentHandle, LogicalSize};
 const DEFAULT_SIZE: (f32, f32) = (1440.0, 900.0);
 const MIN_SIZE: (f32, f32) = (960.0, 460.0);
 
-/// The last thing before the process ends: window size, autosave and view.
 fn finish(window: &MainWindow, app: &AppHandle, stored: Option<(u32, u32)>) {
     let scale = window.window().scale_factor();
     let size = window.window().size();
@@ -42,19 +41,17 @@ fn finish(window: &MainWindow, app: &AppHandle, stored: Option<(u32, u32)>) {
     app.shutdown();
 }
 
-/// The loop ends in an error when the compositor or the GPU goes away; the last edits are saved then too.
+/// The loop errors when the compositor or GPU goes away; edits are saved then too.
 fn run_then_finish<E>(run: impl FnOnce() -> Result<(), E>, finish: impl FnOnce()) -> Result<(), E> {
     let ended = run();
     finish();
     ended
 }
 
-/// The window's minimum height on a screen: `full`, or what a lower screen has.
 fn floor_height(screen: f32, full: f32) -> f32 {
     full.min(screen - 80.0).max(MIN_SIZE.1)
 }
 
-/// Stored size if any, else the default, shrunk to fit the monitor but never below the window minimum.
 fn initial_size(stored: Option<(u32, u32)>, monitor: Option<(f32, f32)>, full: f32) -> (f32, f32) {
     let (w, h) = stored.map_or(DEFAULT_SIZE, |(w, h)| (w as f32, h as f32));
     let (mw, mh) = monitor.map_or((f32::MAX, f32::MAX), |(mw, mh)| (mw, mh - 80.0));
@@ -62,8 +59,7 @@ fn initial_size(stored: Option<(u32, u32)>, monitor: Option<(f32, f32)>, full: f
     (w.min(mw).max(MIN_SIZE.0), h.min(mh).max(floor))
 }
 
-/// The size on one of these monitors, when it is not known which: a stored size is cut only if it
-/// fits none of them, the default so that it fits them all.
+/// For an unknown monitor: cuts a stored size only if it fits none, the default to fit all.
 fn size_on_any(stored: Option<(u32, u32)>, monitors: &[(f32, f32)], full: f32) -> (f32, f32) {
     let sizes = monitors
         .iter()
@@ -76,8 +72,7 @@ fn size_on_any(stored: Option<(u32, u32)>, monitors: &[(f32, f32)], full: f32) -
     size.unwrap_or_else(|| initial_size(stored, None, full))
 }
 
-/// Wayland rounds a monitor's fractional scale up. The window knows the real one of its own
-/// monitor; for the others this assumes the lowest, so that no stored size is cut by mistake.
+/// Wayland rounds a fractional scale up; other monitors get the lowest, so no size is cut.
 fn monitor_size((w, h): (u32, u32), scale: f64, window_scale: f64) -> (f32, f32) {
     let scale = if scale == window_scale || scale == window_scale.ceil() {
         window_scale
@@ -89,8 +84,7 @@ fn monitor_size((w, h): (u32, u32), scale: f64, window_scale: f64) -> (f32, f32)
     ((f64::from(w) / scale) as f32, (f64::from(h) / scale) as f32)
 }
 
-/// The screen the window is on, and whether the window has confirmed its scale. Until then the
-/// reported, rounded up one counts: a minimum height too large for the screen does not fit.
+/// The flag says the scale is confirmed; until then the rounded up one is assumed.
 fn window_screen((w, h): (u32, u32), scale: f64, window_scale: f64) -> ((f32, f32), bool) {
     let confirmed = scale == window_scale || scale == window_scale.ceil();
     let scale = if confirmed { window_scale } else { scale };
@@ -98,8 +92,7 @@ fn window_screen((w, h): (u32, u32), scale: f64, window_scale: f64) -> ((f32, f3
     (size, confirmed)
 }
 
-/// Sets the minimum height and the start size. True once the screen is known and its scale
-/// confirmed; a `late` call before that leaves the size alone.
+/// True once screen and scale are known; a `late` call before that leaves the size alone.
 fn fit(window: &MainWindow, created: &WinitWindow, stored: Option<(u32, u32)>, late: bool) -> bool {
     let scale = created.scale_factor();
     let full = window.get_full_height();
@@ -109,7 +102,6 @@ fn fit(window: &MainWindow, created: &WinitWindow, stored: Option<(u32, u32)>, l
     let screen = here.and_then(|(size, confirmed)| confirmed.then_some(size));
     let floor = match here {
         Some((size, _)) => floor_height(size.1, full),
-        // Wayland: the lowest screen it may be on.
         None => created
             .available_monitors()
             .map(|m| {
@@ -140,9 +132,7 @@ fn fit(window: &MainWindow, created: &WinitWindow, stored: Option<(u32, u32)>, l
     screen.is_some()
 }
 
-/// Slint creates the window once the event loop runs, so there is no monitor to ask before. On
-/// Wayland the new window is on none yet either, and its scale may still change. Followed only
-/// until both are known: the window is never resized after that.
+/// Slint creates the window only once the loop runs, and Wayland gives it no monitor at first.
 fn follow_screen(window: &MainWindow, stored: Option<(u32, u32)>) {
     let weak = window.as_weak();
     let _ = slint::spawn_local(async move {
@@ -261,7 +251,6 @@ fn usage_error(error: &str) -> ! {
     std::process::exit(2);
 }
 
-/// The plain argument is the output folder.
 fn export(project: PathBuf, folder: Option<PathBuf>, mut options: cli::Options) -> ! {
     if let Some(folder) = folder {
         options.place = cli::Place::Folder(folder);
@@ -300,8 +289,7 @@ fn export(project: PathBuf, folder: Option<PathBuf>, mut options: cli::Options) 
     std::process::exit(code);
 }
 
-/// A windowed program has no console of its own: print into the one it was started from.
-/// Output that is redirected stays where it was sent.
+/// A windowed program has no console: print into the parent's, unless output is redirected.
 #[cfg(windows)]
 fn use_parent_console() {
     use windows::Win32::System::Console::{
@@ -327,7 +315,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(folder) = args.export_smoke {
         export_smoke(args.media, folder);
     }
-    // The shared D3D11 device is registered here, before any media can be opened.
+    // Decides how video is decoded, so before any media can be opened.
     let stored = sharpcut_engine::settings::Settings::load(
         &sharpcut_engine::settings::settings_path(&AppDirs::from_environment().config),
     );
@@ -387,7 +375,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::spawn(sharpcut_engine::leftovers::remove);
     }
     if let Some(path) = args.media {
-        // Like a dropped file, so projects and folders open too.
+        // Like a dropped file, so that projects and folders open too.
         bind::drop_files(vec![path]);
     }
     let _quit_timer = args.quit_after.map(|after| {
@@ -411,7 +399,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     window.window().set_size(LogicalSize::new(w, h));
     follow_screen(&window, stored.window);
 
-    // Timed runs are automated; they stay offline.
     if args.quit_after.is_none() {
         bind::update::on_start(&window, &stored, &config_dir());
     }
@@ -466,8 +453,6 @@ mod tests {
         fn present(&self, _: PresentedFrame) {}
     }
 
-    /// Quits with an unsaved segment after another copy of the app has turned autosave on: the
-    /// segments in the project file, and the settings file.
     fn quit_beside_another(discard: bool) -> (usize, Settings) {
         let window = MainWindow::new().unwrap();
         let tmp = tempfile::tempdir().unwrap();
@@ -559,7 +544,6 @@ mod tests {
         assert_eq!(size(Some((1000, 700)), None), (1000.0, 700.0));
         assert_eq!(size(None, Some((1280.0, 800.0))), (1280.0, 720.0));
         assert_eq!(size(None, Some((800.0, 500.0))), (960.0, 460.0));
-        // 1080p at 200 percent: the top bar and the title bar fit too.
         let small = Some((960.0, 540.0));
         assert_eq!(size(None, small), (960.0, 460.0));
         assert_eq!(size(Some((1440, 900)), small), (960.0, 460.0));
@@ -594,10 +578,8 @@ mod tests {
     #[test]
     fn a_minimum_never_counts_on_an_unconfirmed_scale() {
         let panel = (1920, 1080);
-        // 200 percent before the window knows it.
         assert_eq!(window_screen(panel, 2.0, 1.0), ((960.0, 540.0), false));
         assert_eq!(window_screen(panel, 2.0, 2.0), ((960.0, 540.0), true));
-        // 150 percent: Wayland reports 2 for the monitor.
         assert_eq!(window_screen(panel, 2.0, 1.5), ((1280.0, 720.0), true));
         assert_eq!(window_screen(panel, 1.5, 1.5), ((1280.0, 720.0), true));
         assert_eq!(window_screen(panel, 1.0, 1.0), ((1920.0, 1080.0), true));
@@ -607,13 +589,10 @@ mod tests {
     fn a_monitor_has_its_own_scale() {
         let (panel, big) = ((1920, 1080), (3840, 2160));
         assert_eq!(monitor_size(big, 1.0, 1.0), (3840.0, 2160.0));
-        // The window's monitor: 150 percent, reported as 2.
         assert_eq!(monitor_size(panel, 2.0, 1.5), (1280.0, 720.0));
         assert_eq!(monitor_size(panel, 2.0, 2.0), (960.0, 540.0));
         assert_eq!(monitor_size(panel, 1.0, 1.5), (1920.0, 1080.0));
-        // Another one, anywhere above 1.
         assert_eq!(monitor_size(big, 2.0, 1.0), (3840.0, 2160.0));
-        // X11 reports it as it is.
         assert_eq!(monitor_size(panel, 1.5, 1.5), (1280.0, 720.0));
         assert_eq!(monitor_size(panel, 1.25, 1.5), (1536.0, 864.0));
     }

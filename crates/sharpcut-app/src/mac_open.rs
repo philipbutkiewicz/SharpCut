@@ -1,5 +1,5 @@
-//! Files opened from Finder arrive as `application:openURLs:`, not as arguments. winit owns the
-//! application delegate and panics if it is replaced, so methods are added to its class.
+//! Finder opens arrive as `application:openURLs:`. winit owns the delegate and panics if it
+//! is replaced, so methods are added to its class.
 
 use std::cell::RefCell;
 use std::ffi::CStr;
@@ -53,7 +53,7 @@ extern "C-unwind" fn should_terminate(_: &AnyObject, _: Sel, _: &AnyObject) -> u
     })
 }
 
-/// Call after the window exists (winit has set its delegate) and before the event loop runs.
+/// Call after the window exists (winit's delegate is set) and before the event loop runs.
 pub fn install(may_quit: impl Fn() -> bool + 'static, flush: impl FnMut() + 'static) {
     type Method = extern "C-unwind" fn(&AnyObject, Sel, &AnyObject, &AnyObject);
     type Reply = extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> usize;

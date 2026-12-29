@@ -249,8 +249,8 @@ fn zooming_publishes_and_stores_the_view_and_a_new_open_keeps_a_restored_one() {
     app.shutdown();
 }
 
-/// femtovg draws a rounded clip into a layer as large as the element, and wgpu panics
-/// past its texture limit.
+/// femtovg draws a rounded clip into a layer as large as the element, and wgpu panics past
+/// its texture limit.
 #[test]
 fn nothing_drawn_outgrows_a_texture_at_max_zoom() {
     i_slint_backend_testing::init_no_event_loop();

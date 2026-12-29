@@ -6,8 +6,8 @@ import { DialogFrame } from "controls/dialog-frame.slint";
 import { ProgressStrip } from "controls/progress-strip.slint";
 import { ScrollArea } from "controls/scroll-area.slint";
 
-// Rust cannot reach @tr, so rows carry a method code plus the actual start; and while
-// running, export-progress-text is "i / n" and export-summary is a phase code.
+// Rust cannot reach @tr: rows carry codes, and while running the progress text is "i / n"
+// and `export-summary` a phase code.
 component ResultRow inherits VerticalLayout {
     in property <ExportResultRow> entry;
 
@@ -68,7 +68,6 @@ export component ExportProgressDialog inherits Rectangle {
     if AppState.export-progress-open: DialogFrame {
         title: AppState.export-done ? @tr("Export result") : @tr("Exporting");
         card-width: 520px;
-        // Closing an unfinished export leaves it running. Enter closes the result.
         closable: !AppState.export-cancelling;
         enter-cancels: AppState.export-done;
         refocus-on: AppState.export-done ? 1 : 0;

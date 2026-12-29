@@ -1,5 +1,3 @@
-//! Stream copy into another container.
-
 use std::path::Path;
 
 use ff::packet::Ref as _;
@@ -19,10 +17,8 @@ use crate::time::{Rational, Timestamp};
 
 const US: Rational = Rational::new(1, 1_000_000);
 
-/// `drop` holds stream indexes. The caller owns `out` as a part file.
-/// Every other stream must fit `container`, else `Unsupported`; so are a
-/// rotation or pixel aspect the container would lose. The chapter track of an
-/// MP4 or MOV source counts as its chapters, not as a stream.
+/// The caller owns `out` as a part file; streams or rotations that do not fit are `Unsupported`.
+/// The chapter track of an MP4 or MOV source counts as its chapters, not as a stream.
 pub fn remux(
     src: &Path,
     out: &Path,
@@ -34,7 +30,6 @@ pub fn remux(
     remux_reshaped(src, out, container, drop, None, progress, cancel)
 }
 
-/// As [`remux`], with the video stream of this index turned or cropped.
 pub fn remux_reshaped(
     src: &Path,
     out: &Path,
@@ -59,7 +54,6 @@ pub fn remux_reshaped(
     {
         return Err(MediaError::Unsupported);
     }
-    // Per source index: the kind of each stream that has packets to copy.
     let mut copied = vec![None; count];
     for s in &streams {
         if !matches!(s.kind, StreamType::AttachedPic | StreamType::Attachment) {
@@ -167,8 +161,7 @@ pub fn remux_reshaped(
 }
 
 fn spec(mut s: SourceStream, container: Container) -> Result<OutputStreamSpec, MediaError> {
-    // The muxer names covers `cover.jpg`; passing a named one on as a plain
-    // attachment keeps its own file name.
+    // The muxer names covers `cover.jpg`; a named one passed as plain attachment keeps its name.
     let named = s.metadata.iter().any(|(k, _)| k == "filename");
     if let (true, Container::Mkv, Some(data)) = (named, container, &s.attached_pic) {
         // SAFETY: `params` is an owned clone, so replacing its extradata is safe.
@@ -192,8 +185,7 @@ fn spec(mut s: SourceStream, container: Container) -> Result<OutputStreamSpec, M
     })
 }
 
-/// The mov demuxer shows its chapter list as a discarded text track as well,
-/// which the muxer writes anew from the chapters.
+/// The mov demuxer also shows chapters as a discarded text track; the muxer writes it anew.
 fn is_chapter_track(ctx: &Input, s: &SourceStream) -> bool {
     s.kind == StreamType::Data
         && s.codec == "bin_data"
@@ -212,7 +204,7 @@ fn loses_picture_shape(ctx: &Input, s: &SourceStream, container: Container) -> b
     if container.loses_rotation() && s.display.is_turned() {
         return true;
     }
-    // TS keeps only the pixel aspect in the video bitstream.
+    // TS keeps the pixel aspect only in the video bitstream.
     if container != Container::MpegTs {
         return false;
     }
@@ -232,7 +224,6 @@ fn loses_picture_shape(ctx: &Input, s: &SourceStream, container: Container) -> b
     (shown - kept).abs().saturating_mul(100) > kept
 }
 
-/// Chapters on the output's timeline, which starts at `start` microseconds.
 fn chapters(ctx: &Input, start: i64) -> Vec<Chapter> {
     ctx.chapters()
         .map(|c| {
@@ -248,15 +239,12 @@ fn chapters(ctx: &Input, start: i64) -> Vec<Chapter> {
         .collect()
 }
 
-/// Where a video track stops being shown. An edit list can hide pictures at its end, which others
-/// need for decoding; the muxer runs its own edit to the last packet and would show them.
+/// An edit list can hide pictures at the end; the muxer's own edit would show them.
 struct ShownEnd {
     stream: usize,
-    /// `tkhd` id in the output.
     track: u32,
-    /// Of all packets, hidden ones too: the muxer starts its edit there.
+    /// Hidden packets too: the muxer starts its edit there.
     first: Option<i64>,
-    /// Of the ones shown.
     last: Option<i64>,
     hidden: Vec<i64>,
 }
@@ -283,7 +271,6 @@ impl ShownEnd {
         }
     }
 
-    /// From the start of the edit to the first picture hidden after the last. `None` if none is.
     fn length(&self) -> Option<i64> {
         let (first, last) = (self.first?, self.last?);
         let end = self.hidden.iter().copied().filter(|&t| t > last).min()?;
@@ -291,15 +278,11 @@ impl ShownEnd {
     }
 }
 
-/// Moves packets so the file starts at zero, with one shift for all streams.
-/// A transport stream whose clock restarts is carried on from where it was,
-/// or the muxer would squash the rest into consecutive ticks.
+/// A restarted transport stream clock is carried on, else the muxer squashes the rest.
 struct Clock {
     start: i64,
     discontinuous: bool,
-    /// Microseconds added after a clock restart.
     offset: i64,
-    /// Per stream: its offset, and the end of its latest packet.
     streams: Vec<(i64, Option<i64>)>,
 }
 
@@ -359,7 +342,6 @@ fn io_position(ctx: &Input) -> i64 {
     }
 }
 
-/// A failed read that the demuxer reported as the end of the file.
 fn io_failed(ctx: &Input) -> bool {
     // SAFETY: as above.
     unsafe {

@@ -195,7 +195,7 @@ fn prev_next_cut_location() {
     assert_eq!(e.next_cut_location(secs(8)), None);
 }
 
-/// v1 gave every new section an end at the media duration and stepped to it. An open end here is "not set yet", so it is no cut location; an end the user set at the duration is one.
+/// An open end is "not set yet", so no cut location; a set end at the duration is one.
 #[test]
 fn an_open_end_is_not_a_cut_location_but_an_end_at_the_duration_is() {
     let mut e = editor();
@@ -237,7 +237,6 @@ fn select_at_picks_last_containing_inclusive() {
     assert_eq!(e.select_at(secs(5)), Some(b));
     assert_eq!(e.select_at(secs(3)), Some(a));
     assert_eq!(e.select_at(secs(2)), Some(a));
-    // The selected one wins where both hold the time.
     assert_eq!(e.select_at(secs(6)), Some(a));
     assert_eq!(e.select_at(secs(10)), Some(b));
     assert_eq!(e.select_at(secs(1)), None);
@@ -332,7 +331,6 @@ fn variable_frame_rate_snaps_to_real_pts() {
     assert_eq!(idx.snap(t(490)), t(500));
     assert_eq!(idx.snap(t(9999)), t(520));
     assert_eq!(idx.snap(t(-5)), t(0));
-    // Other time base: 0.2 s is exactly frame pts 200.
     assert_eq!(idx.snap(Timestamp::new(1, Rational::new(1, 5))), t(200));
     let mut e = Editor::new(Timestamp::new(600, tb), idx);
     e.set_start(t(190)).unwrap();
@@ -497,7 +495,7 @@ fn snap_ties_are_exact_across_time_bases() {
     let one = Rational::new(1, 1);
     let idx = FrameIndex::new(vec![0, 1], one);
     let t = |p, tb| Timestamp::new(p, tb);
-    // 0.5 s expressed in a coarser base rounds up if rescaled first; it is a tie and goes earlier.
+    // 0.5 s in a coarser base rounds up if rescaled first; it is a tie and goes earlier.
     assert_eq!(idx.snap(t(1, Rational::new(1, 2))), t(0, one));
     assert_eq!(idx.snap(t(500, Rational::new(1, 1000))), t(0, one));
     assert_eq!(idx.snap(t(501, Rational::new(1, 1000))), t(1, one));
@@ -816,7 +814,6 @@ fn set_bounds_without_a_change_records_nothing() {
     assert_eq!(e.set_bounds(a, secs(1), Some(secs(3))), Ok(false));
     assert_eq!(e.selected(), Some(a));
     assert!(e.undo());
-    // Undid the last real edit, not an empty step.
     assert_ne!(e.segments(), before);
     assert_eq!(e.selected(), Some(b));
 }
@@ -853,12 +850,10 @@ fn the_start_button_moves_the_selected_start_or_inserts() {
     e.start_here(secs(2)).unwrap();
     assert_eq!(only(&e), (secs(2), Some(secs(10))));
     e.set_end(secs(4)).unwrap();
-    // Over the selected segment, and before it: both move its start.
     e.start_here(secs(3)).unwrap();
     assert_eq!(only(&e), (secs(3), Some(secs(4))));
     e.start_here(secs(1)).unwrap();
     assert_eq!(only(&e), (secs(1), Some(secs(4))));
-    // Past its end there is no start to move.
     e.start_here(secs(6)).unwrap();
     assert_eq!(e.segments().len(), 2);
     assert_eq!(e.segments()[1].end, Some(secs(10)));

@@ -10,19 +10,16 @@ use super::seek::GoalKind;
 use super::sync::Pop;
 use super::{ClipRt, Item, MICROS, Pipeline};
 
-/// Played audio kept so a pause can resume at the exact position: the device
-/// ring is discarded on pause.
+/// The device ring is discarded on pause; this lets a resume continue at the exact position.
 const HISTORY_US: i64 = 300_000;
 const RING_AHEAD_US: i64 = 500_000;
 const DECODE_AHEAD_US: i64 = 900_000;
 const IDLE: Duration = Duration::from_millis(10);
 const POP_WAIT: Duration = Duration::from_millis(5);
 const SECOND_US: i64 = 1_000_000;
-/// Between clips, a gap this small is not worth silence: the next clip's audio
-/// follows the previous tail directly, and the clock steps over the gap.
+/// A smaller gap between clips is not filled with silence: the clock steps over it.
 const JOIN_SLACK_US: i64 = 40_000;
-/// The device plays what it is given at once, so a chunk that does not follow
-/// the previous one waits until its time is near.
+/// The device plays at once, so a chunk not following the last waits until its time is near.
 const PUSH_LEAD_US: i64 = 10_000;
 
 pub(super) struct Context {
@@ -38,32 +35,25 @@ struct Chunk {
 struct Worker {
     p: Arc<Pipeline>,
     format: AudioFormat,
-    /// The clip and stream the decoder belongs to. A packet of another clip
-    /// replaces it with a fresh decoder resampling to the same output format;
-    /// the tempo filter below stays, so speed carries across the boundary.
+    /// Another clip gets a fresh decoder, but the tempo filter stays, so speed carries across.
     dec: Option<(usize, AudioDecoder)>,
     dec_rt: Option<Arc<ClipRt>>,
     stream: Option<usize>,
     tempo: Option<TempoFilter>,
     speed: f64,
-    /// Decoded at source speed and kept for pause history; only what is pushed
-    /// goes through the tempo filter, so a speed change can re-push from here.
+    /// Decoded at source speed, so a speed change can push again from here.
     ahead: VecDeque<Chunk>,
     out: VecDeque<Chunk>,
     tempo_drained: bool,
     flushes: u64,
     pushed: usize,
-    /// Where the last chunk handed to the device ends, since the last epoch change.
     pushed_end_us: Option<i64>,
     need_trim: bool,
     generation: u64,
     epoch: u64,
-    /// The clip whose end was reached; later clips may still follow.
     eof_clip: Option<usize>,
     tail_us: Option<i64>,
-    /// The first chunk of a new clip is stitched to this tail.
     join_us: Option<i64>,
-    /// Scrubbing shows pictures only: its audio is never decoded.
     scrub: bool,
 }
 
@@ -78,8 +68,7 @@ impl Chunk {
     }
 }
 
-/// The queue is not closed on exit: the audio path can be reopened, and the
-/// demuxer drops audio packets while the link is disabled.
+/// The queue is not closed on exit: the path can be reopened.
 pub(super) fn run(ctx: Context) {
     Worker::new(ctx).run();
 }
@@ -193,8 +182,6 @@ impl Worker {
         (us as f64 * self.p.speed().max(1.0)) as i64
     }
 
-    /// Everything pushed so far was dropped by the ring, so push again from the
-    /// decoded history, at the current speed.
     fn restart_push(&mut self) {
         self.pushed = 0;
         self.pushed_end_us = None;
@@ -216,7 +203,6 @@ impl Worker {
         self.tempo = TempoFilter::new(self.format, self.speed).ok();
     }
 
-    /// The audio track or the device changed: nothing decoded so far is valid.
     fn discard_all(&mut self) {
         if let Some((_, d)) = self.dec.as_mut() {
             d.flush();
@@ -238,9 +224,7 @@ impl Worker {
         any
     }
 
-    /// Where the sound to push starts: the clock, or the end of what the device already has when
-    /// that goes on. Counting the lead from the clock alone would leave a device with a long
-    /// latency without sound after slowing down.
+    /// Lead from the clock alone would leave a long latency device silent after slowing down.
     fn push_from(&self, now: i64) -> i64 {
         let played = self
             .p
@@ -299,7 +283,7 @@ impl Worker {
                     any = true;
                     continue;
                 }
-                // The chunk itself stays whole: a pause can go back to before `now`.
+                // The chunk stays whole: a pause can go back to before `now`.
                 if start_us < now {
                     let skip = ((now - start_us) * rate / SECOND_US) as usize;
                     samples = &samples[(skip * channels).min(samples.len())..];
@@ -407,8 +391,7 @@ impl Worker {
         true
     }
 
-    /// The decoder is for this clip, not another file that took its index
-    /// after an undo and a new append.
+    /// Not another file that took its index after an undo and append.
     fn same_clip(&self, clip: usize) -> bool {
         self.dec.as_ref().is_some_and(|(c, _)| *c == clip)
             && self
@@ -417,10 +400,6 @@ impl Worker {
                 .is_some_and(|rt| self.p.is_current(clip, rt))
     }
 
-    /// A packet of a clip or stream the decoder is not for: another clip
-    /// continues after the previous one's tail, another stream of the same clip
-    /// (a track switch) invalidates everything decoded. False when no decoder
-    /// can be opened: the device is given up.
     fn start_stream(&mut self, clip: usize, stream: usize, tb: sharpcut_media::Rational) -> bool {
         if self.same_clip(clip) {
             self.flushes = self.p.audio_flushes();
@@ -472,8 +451,7 @@ impl Worker {
                 start_us: rt.timeline(pts).rescale(MICROS).pts,
                 samples,
             };
-            // Encoder padding past the clip's end is silence that would
-            // otherwise sit between this clip and the next.
+            // Encoder padding past the clip's end is silence that would sit between the clips.
             let end = rt.end().rescale(MICROS).pts;
             if rt.duration.pts > 0 && chunk.end_us(self.format) > end {
                 let keep = ((end - chunk.start_us).max(0) * rate / SECOND_US) as usize;
@@ -520,7 +498,6 @@ mod tests {
     use super::*;
     use crate::audio::{AudioFeed, Renderer, Shared};
 
-    /// A worker with `chunks` of 20 ms decoded from the start, and the device it feeds.
     fn rig(path: &std::path::Path, chunks: i64) -> (Arc<Pipeline>, Renderer, Worker) {
         let mut p = super::super::test_pipeline(path, &Demuxer::open(path, None).unwrap());
         let format = AudioFormat {
@@ -547,7 +524,6 @@ mod tests {
     fn a_speed_change_goes_on_after_the_last_sound_and_a_pause_goes_back() {
         let s = generate(Sample::AvH264);
         let (p, mut device, mut w) = rig(&s.path, 40);
-        // The clock stands at zero throughout, behind what the device was given.
         let mut play = |w: &mut Worker| {
             w.epoch = w.p.gate.snapshot().epoch;
             w.restart_push();
@@ -568,7 +544,6 @@ mod tests {
     fn slowing_down_is_not_silent_on_a_device_far_ahead_of_the_clock() {
         let s = generate(Sample::AvH264);
         let (p, mut device, mut w) = rig(&s.path, 250);
-        // The clock stands at zero while the device takes 300 ms at 4x.
         let mut play = |w: &mut Worker, ms: usize| {
             w.epoch = w.p.gate.snapshot().epoch;
             w.restart_push();
@@ -590,14 +565,12 @@ mod tests {
     fn a_pause_after_a_speed_change_goes_back_to_whole_sound() {
         let s = generate(Sample::AvH264);
         let (p, mut device, mut w) = rig(&s.path, 40);
-        // Every sample tells its time.
         let tone = |frame: usize| 0.1 + frame as f32 / 100_000.0;
         for (i, chunk) in w.ahead.iter_mut().enumerate() {
             for (k, s) in chunk.samples.iter_mut().enumerate() {
                 *s = tone(i * 960 + k / 2);
             }
         }
-        // The clock stands at zero while the device goes on to the middle of a chunk.
         let mut play = |w: &mut Worker, ms: usize| {
             w.epoch = w.p.gate.snapshot().epoch;
             w.restart_push();

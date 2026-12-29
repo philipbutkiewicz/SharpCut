@@ -1,5 +1,3 @@
-//! GPU surfaces for the VAAPI encoders, which take nothing else.
-
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::sync::Mutex;
@@ -13,8 +11,7 @@ pub(super) fn is_vaapi(encoder: &str) -> bool {
     encoder.ends_with("_vaapi")
 }
 
-/// The DRM render node to encode on: the first one where the encoder works in this depth. It is
-/// kept, so that a job runs on the GPU the encoder was found on.
+/// Kept, so that a job runs on the GPU the encoder was found on.
 pub(super) fn node_for(encoder: &str, ten_bit: bool) -> Option<CString> {
     static FOUND: Mutex<Option<HashMap<(String, bool), CString>>> = Mutex::new(None);
     let key = (encoder.to_string(), ten_bit);
@@ -35,7 +32,6 @@ pub(super) fn first_working(nodes: Vec<CString>, works: impl Fn(&CStr) -> bool) 
     nodes.into_iter().find(|n| works(n))
 }
 
-/// Copies pictures of one size and format to the GPU.
 pub(super) struct Upload(*mut ffi::AVBufferRef);
 
 // SAFETY: AVBufferRef is reference counted with atomic counts, and FFmpeg locks the pool behind it.
@@ -49,11 +45,9 @@ impl Drop for Upload {
 }
 
 impl Upload {
-    /// `format` is what the pictures have in memory: NV12 or P010.
     pub fn new(node: &CStr, format: Pixel, width: u32, height: u32) -> Result<Upload, ff::Error> {
         let mut device = std::ptr::null_mut();
-        // SAFETY: `device` is a valid out pointer and `node` a string; null options are allowed.
-        // The frames context takes its own reference to the device.
+        // SAFETY: valid out pointer and string; the frames context takes its own device reference.
         let frames = unsafe {
             let r = ffi::av_hwdevice_ctx_create(
                 &mut device,
@@ -87,7 +81,6 @@ impl Upload {
         if r < 0 { Err(r.into()) } else { Ok(upload) }
     }
 
-    /// For an encoder that is not open yet.
     pub fn attach(&self, video: &mut ff::codec::encoder::video::Video) {
         video.set_format(Pixel::VAAPI);
         // SAFETY: the context is valid and takes its own reference.
@@ -113,17 +106,15 @@ impl Upload {
     }
 }
 
-/// What the driver writes in front of the first picture. It need not be what
-/// FFmpeg puts in `extradata`: AMD changes the HEVC parameter sets, and MP4
-/// keeps only the ones from `extradata`.
+/// AMD changes the HEVC parameter sets against `extradata`, and MP4 keeps only the latter.
 pub(super) struct Headers {
     extradata: Vec<u8>,
-    /// Coded AV1 size: AMD rounds it up, and AV1 has no cropping of its own.
+    /// AMD rounds the coded AV1 size up, and AV1 has no cropping of its own.
     pub size: Option<(i32, i32)>,
 }
 
 impl Headers {
-    /// `packet` is a key frame from `video`. None if it carries no headers.
+    /// `None` if the key frame carries no headers.
     pub fn read(video: &ff::codec::encoder::video::Video, packet: &ff::Packet) -> Option<Headers> {
         // SAFETY: the context is open.
         let codec = unsafe { (*video.as_ptr()).codec_id };
@@ -132,8 +123,7 @@ impl Headers {
             _ => None,
         };
         let mut bsf = std::ptr::null_mut();
-        // SAFETY: the filter is allocated, set up, used and freed here; the
-        // side data is copied before its packet goes.
+        // SAFETY: the filter is allocated and freed here; side data is copied before its packet.
         let extradata = unsafe {
             let filter = ffi::av_bsf_get_by_name(c"extract_extradata".as_ptr());
             if filter.is_null() || ffi::av_bsf_alloc(filter, &mut bsf) < 0 {
@@ -163,10 +153,8 @@ impl Headers {
         Some(Headers { extradata, size })
     }
 
-    /// False when out of memory.
     pub fn apply(&self, video: &mut ff::codec::encoder::video::Video) -> bool {
-        // SAFETY: the context is open and owns its extradata; the new buffer is zeroed
-        // past the end, as FFmpeg asks.
+        // SAFETY: the context is open and owns extradata; the new buffer is zero padded.
         unsafe {
             let c = &mut *video.as_mut_ptr();
             let len = self.extradata.len();

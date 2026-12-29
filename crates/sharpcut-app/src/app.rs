@@ -25,7 +25,6 @@ pub struct AppDirs {
 }
 
 impl AppDirs {
-    /// `SHARPCUT_DATA_DIR` overrides the OS data directory, like `SHARPCUT_CONFIG_DIR` does for config.
     pub fn from_environment() -> AppDirs {
         let data = std::env::var_os("SHARPCUT_DATA_DIR")
             .map(PathBuf::from)
@@ -41,7 +40,6 @@ impl AppDirs {
     }
 }
 
-/// The only handle UI components hold. Commands after `shutdown` are dropped.
 #[derive(Clone)]
 pub struct AppHandle {
     session: Arc<Mutex<Option<Session>>>,
@@ -50,18 +48,16 @@ pub struct AppHandle {
     unsaved: Arc<AtomicBool>,
     /// Counts the commands that replace or close the project.
     replaced: Arc<AtomicU64>,
-    /// The address of the last answer to a server's prompt, until it is delivered.
     answer: Arc<Mutex<Option<PathBuf>>>,
-    /// An answer was delivered and the Session has not been heard from about it.
+    /// Set from delivering an answer until the Session reports on it.
     answering: Arc<AtomicBool>,
-    /// A command that waits for the answer about unsaved changes.
+    /// Held until the question about unsaved changes is answered.
     held: Arc<Mutex<Option<UiCommand>>>,
     ask: Arc<Mutex<Option<Ask>>>,
 }
 
 type Ask = Arc<dyn Fn() + Send + Sync>;
 
-/// Commands that drop the open project.
 fn replaces(cmd: &UiCommand) -> bool {
     match cmd {
         UiCommand::OpenMedia(_)
@@ -113,7 +109,6 @@ impl AppHandle {
         *self.tap.lock().unwrap() = Some(Arc::new(tap));
     }
 
-    /// Puts the Save / Discard / Cancel question on screen.
     pub fn set_ask(&self, ask: impl Fn() + Send + Sync + 'static) {
         *self.ask.lock().unwrap() = Some(Arc::new(ask));
     }
@@ -134,8 +129,7 @@ impl AppHandle {
         self.answering.store(false, Ordering::Relaxed);
     }
 
-    /// `send` for an open that answers a server's prompt: it goes on with the open already
-    /// waiting, so it does not count as another one.
+    /// Goes on with the open already waiting, so it does not count as another one.
     pub fn send_answer(&self, cmd: UiCommand) {
         if let UiCommand::OpenUrl { url, .. } = &cmd {
             *self.answer.lock().unwrap() = Some(url.clone());
@@ -147,7 +141,6 @@ impl AppHandle {
         self.unsaved.load(Ordering::Relaxed)
     }
 
-    /// True when `send` would ask about unsaved changes first.
     pub fn would_hold(&self, cmd: &UiCommand) -> bool {
         self.unsaved() && replaces(cmd) && self.ask.lock().unwrap().is_some()
     }
@@ -169,7 +162,7 @@ impl AppHandle {
         self.deliver(cmd, false);
     }
 
-    /// Sends without asking; `save` writes the project first and drops `cmd` if that fails.
+    /// `save` writes the project first and drops `cmd` if that fails.
     pub fn deliver(&self, cmd: UiCommand, save: bool) {
         self.pass_on(cmd, |cmd| {
             if save {
@@ -180,7 +173,7 @@ impl AppHandle {
         });
     }
 
-    /// `deliver` after a Discard: the session drops the changes only if `cmd` drops the project.
+    /// The session drops the changes only if `cmd` drops the project.
     pub fn deliver_discarding(&self, cmd: UiCommand) {
         self.pass_on(cmd, |cmd| UiCommand::DiscardThen {
             cmd: Box::new(cmd),
@@ -201,7 +194,6 @@ impl AppHandle {
         let tapped = tap.as_ref().map(|_| cmd.clone());
         let cmd = wrap(cmd);
         if let (Some(tap), Some(tapped)) = (tap, tapped) {
-            // The tests see a discard, not the save before an open.
             tap(if matches!(cmd, UiCommand::DiscardThen { .. }) {
                 &cmd
             } else {
@@ -213,14 +205,12 @@ impl AppHandle {
         }
     }
 
-    /// Flushes autosave and joins every Session thread. Later calls do nothing.
     pub fn shutdown(&self) {
         let session = self.session.lock().unwrap().take();
         drop(session);
     }
 }
 
-/// Longest silence accepted from the session during a smoke run.
 const SMOKE_PATIENCE: Duration = Duration::from_secs(120);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -274,21 +264,15 @@ fn wait<T>(
     }
 }
 
-/// What `--export` wrote.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Exported {
     pub result: SmokeResult,
     pub outputs: Vec<PathBuf>,
-    /// What happened to the sources, when asked to do something with them.
     pub after: Option<String>,
-    /// A source is damaged or cut off.
     pub damaged: Option<String>,
-    /// The crop and rotation that the copy loses.
     pub losses: Vec<String>,
 }
 
-/// `--export`: opens `project` without a window and exports its segments with the saved
-/// export settings, changed by `options`.
 pub fn run_export(dirs: AppDirs, project: &Path, options: &Options) -> Result<Exported, String> {
     let folder = match &options.place {
         Place::Folder(folder) => Some(folder.as_path()),
@@ -404,7 +388,6 @@ fn export_project(
     exported
 }
 
-/// What happened to the sources.
 fn dispose(app: &AppHandle, events: &Receiver<SessionEvent>) -> Result<String, String> {
     let kept = |kept: Vec<(PathBuf, Keep)>| -> Vec<String> {
         kept.iter()
@@ -413,7 +396,6 @@ fn dispose(app: &AppHandle, events: &Receiver<SessionEvent>) -> Result<String, S
     };
     wait(events, |e| match e {
         SessionEvent::Disposal(DisposalEvent::Confirm(c)) => {
-            // `--yes` was required to get here.
             app.send(UiCommand::Disposal(DisposalCommand::Answer {
                 run: c.run,
                 delete: true,
@@ -488,8 +470,6 @@ fn finished(events: &Receiver<SessionEvent>, mut queued: impl FnMut()) -> Result
     })
 }
 
-/// `--export-smoke`: opens `media` without a window and exports its segments, or the
-/// whole clip when it has none, as separate keyframe cuts into `folder`.
 pub fn run_smoke(dirs: AppDirs, media: &Path, folder: &Path) -> Result<SmokeResult, String> {
     let media = std::path::absolute(media).map_err(|e| e.to_string())?;
     let folder = std::path::absolute(folder).map_err(|e| e.to_string())?;
@@ -531,7 +511,6 @@ fn smoke(
             None
         }
         SessionEvent::Player(Event::Error(k)) => Some(Err(message_text(&k).into())),
-        // Refused before the player was even asked.
         SessionEvent::Rejected(k) if !started => Some(Err(message_text(&k).into())),
         SessionEvent::SegmentsChanged(s, _) if opened => Some(Ok(s)),
         _ => None,

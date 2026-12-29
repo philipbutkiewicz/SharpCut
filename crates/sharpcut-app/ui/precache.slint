@@ -10,16 +10,14 @@ export global PrecacheState {
     in property <bool> shown;
     in property <string> folder;
     in-out property <bool> subfolders;
-    // Index into 1, 2, 4, 8 files at once.
     in-out property <int> parallel: 0;
     in property <bool> running;
     in property <bool> finished;
-    // Videos found, finished and failed. No total yet while the folder is being listed.
+    // No total yet while the folder is being listed.
     in property <int> total;
     in property <int> done;
     in property <int> failed;
     in property <string> current;
-    // Earlier previews had to go to make room.
     in property <bool> overflowed;
 
     callback pick();

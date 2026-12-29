@@ -1,5 +1,3 @@
-//! Installed models: one folder each under the store.
-
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -40,8 +38,6 @@ fn digest(path: &Path) -> Result<String, MlError> {
     }
 }
 
-/// A folder in the store that is removed unless kept. Its name starts with a
-/// dot, which `list` skips.
 pub(crate) struct Staging(pub PathBuf);
 
 impl Drop for Staging {
@@ -50,15 +46,13 @@ impl Drop for Staging {
     }
 }
 
-/// Windows reports a folder held by another process as a sharing violation
-/// (os error 32) as well as access denied.
+/// Windows also reports a folder held by another process as os error 32.
 fn held(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::PermissionDenied
         || (cfg!(windows) && e.raw_os_error() == Some(32))
 }
 
-/// Suspected, not confirmed: Windows refuses to rename or remove a folder for a moment while a
-/// scanner or indexer has a file in it open. Retries for about a second, then gives up.
+/// Suspected: Windows refuses the rename while a scanner has a file open. Retries about 1 s.
 fn settle(mut rename: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
     let mut tries = 0;
     loop {
@@ -87,7 +81,6 @@ impl ModelStore {
         Ok(Staging(path))
     }
 
-    /// The folder of an installed model. Only a direct child of the store.
     pub fn path(&self, id: &str) -> Result<PathBuf, MlError> {
         let plain = !id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\', ':']);
         let path = self.dir.join(id);
@@ -121,7 +114,6 @@ impl ModelStore {
         out
     }
 
-    /// `source` is the model folder or either of its two files.
     pub fn import(&self, source: &Path) -> Result<String, MlError> {
         let folder = if source.is_dir() {
             source
@@ -148,8 +140,6 @@ impl ModelStore {
         Ok(id)
     }
 
-    /// Adds a bare `.onnx` file described by `manifest`. A taken name gets a
-    /// numbered folder.
     pub fn install(&self, model: &Path, mut manifest: Manifest) -> Result<String, MlError> {
         manifest.check().map_err(|e| MlError::Manifest(e.into()))?;
         let base = manifest.id();
@@ -169,8 +159,6 @@ impl ModelStore {
         Ok(id)
     }
 
-    /// Rewrites a model's manifest if the model runs with it. The folder, and so
-    /// the id, stays.
     pub fn update(&self, id: &str, manifest: Manifest) -> Result<(), MlError> {
         manifest.check().map_err(|e| MlError::Manifest(e.into()))?;
         let folder = self.path(id)?;
@@ -181,7 +169,6 @@ impl ModelStore {
         Ok(())
     }
 
-    /// Class names the user does not want looked for.
     pub fn excluded(&self, id: &str) -> Vec<String> {
         let read = self.path(id).map(|p| fs::read_to_string(p.join(EXCLUDED)));
         read.ok()
@@ -208,7 +195,6 @@ impl ModelStore {
         Ok(())
     }
 
-    /// Checks the manifest and digest, then loads the model and runs it once.
     pub fn verify(&self, id: &str) -> Result<(), MlError> {
         let folder = self.path(id)?;
         let manifest = Manifest::read(&folder.join(MANIFEST_FILE))?;

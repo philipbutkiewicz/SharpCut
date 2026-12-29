@@ -1,7 +1,5 @@
-//! Whether reading a file brought all that its header and index promise.
-//!
-//! libav reads a file that was cut off, or that has a damaged stretch, to a clean end. What was
-//! read is compared with what the file says about itself; a file that says nothing is not judged.
+//! libav reads a cut or damaged file to a clean end, so what was read is compared with what the
+//! file says about itself.
 
 use ffmpeg_next as ff;
 
@@ -13,14 +11,13 @@ use crate::time::{Rational, Timestamp};
 
 const US: Rational = Rational::new(1, 1_000_000);
 
-/// Less than this missing is not judged. Stated and real ends of whole files differ by up to a
-/// few frames (encoder delay, a last packet without a duration, rounding).
+/// Whole files differ from their stated end by up to a few frames.
 const MARGIN_US: i64 = 1_000_000;
 
 /// More unread bytes than this between two packets are no headers or padding.
 const SKIPPED_BYTES: i64 = 16 * 1024;
 
-/// Far from the limits, so that sums of a damaged file's times do not overflow.
+/// Clamped so that sums of a damaged file's times do not overflow.
 fn us(t: i64, tb: Rational) -> i64 {
     let us = Timestamp::new(t, tb).rescale(US).pts;
     us.clamp(-(i64::MAX / 4), i64::MAX / 4)
@@ -36,29 +33,24 @@ enum Kind {
 #[derive(Clone, Copy)]
 struct Track {
     kind: Kind,
-    /// Largest decode time, in the stream's ticks.
     last: i64,
-    /// Where its packets end, in microseconds.
     end: i64,
 }
 
-/// What has been read since the file was opened or [`Seen::forget`] was called.
 #[derive(Default)]
 pub(crate) struct Seen {
     tracks: Vec<Option<Track>>,
-    /// The end of the file was reached.
     ended: bool,
     /// The position the latest packets carry, and their payload.
     at: i64,
     payload: i64,
-    /// The video's end when something could not be read. Pictures from before it may still follow.
+    /// The video's end at a failed read; pictures from before it may still follow.
     unread: Option<i64>,
-    /// Lost stretches of the video, in microseconds.
+    /// Microseconds.
     holes: Vec<(i64, i64)>,
 }
 
 impl Seen {
-    /// After a seek: what lies before is not known to be missing.
     pub(crate) fn forget(&mut self) {
         *self = Seen::default();
     }
@@ -67,7 +59,6 @@ impl Seen {
         self.ended = true;
     }
 
-    /// The demuxer reported damage and goes on.
     pub(crate) fn damaged(&mut self) {
         self.unread = self.end_of(Kind::Video);
     }
@@ -116,8 +107,7 @@ impl Seen {
         }
     }
 
-    /// Demuxers skip what they cannot parse without a word, so the bytes between two packets tell.
-    /// In Matroska all packets of a cluster carry its position.
+    /// Demuxers silently skip the unparsable; the gap shows it. An mkv cluster has one position.
     fn position(&mut self, packet: &ff::Packet) {
         // SAFETY: the packet is valid; only a field is read.
         let at = unsafe { (*packet.as_ptr()).pos };
@@ -142,7 +132,6 @@ impl Seen {
         self.of(kind).map(|(_, t)| t.end).max()
     }
 
-    /// True once the video or audio is there: what follows is of no interest up to `to`.
     fn reached(&self, to: i64) -> bool {
         let streams = [self.end_of(Kind::Video), self.end_of(Kind::Audio)];
         streams.into_iter().flatten().any(|e| e + MARGIN_US >= to)
@@ -152,7 +141,7 @@ impl Seen {
         !self.ended && !self.reached(to)
     }
 
-    /// True when part of the file, or of `range` (microseconds on the file's clock), was lost.
+    /// `range` is in microseconds on the file's clock.
     pub(crate) fn short(
         &self,
         ctx: &ff::format::context::Input,
@@ -163,7 +152,6 @@ impl Seen {
             || (self.ended && self.breaks_off(ctx, from, to))
     }
 
-    /// The file was read to its end. `from` and `to` are the limits of the asked for part.
     fn breaks_off(&self, ctx: &ff::format::context::Input, from: i64, to: i64) -> bool {
         let name = ctx.format().name().to_string();
         let mov = name.starts_with("mov");
@@ -184,22 +172,21 @@ impl Seen {
             let end = [video, audio, self.end_of(Kind::Other)];
             return end.into_iter().flatten().max().is_some_and(missing);
         }
-        // These do not say how long the last picture lasts, only the file's length counts it.
-        // Both streams breaking off together is no such picture.
+        // These do not give the last picture's length, only the file length counts it;
+        // both streams breaking off together is no such picture.
         video
             .zip(audio)
             .is_some_and(|(v, a)| (v - a).abs() <= MARGIN_US && missing(v.max(a)))
     }
 
-    /// MP4 and MOV list every sample up front, with an edit list already applied.
+    /// MP4 and MOV list every sample up front, edit list applied.
     fn index_goes_on(&self, ctx: &ff::format::context::Input, from: i64, to: i64) -> bool {
         ctx.streams()
             .filter(|s| kind(s) != Kind::Other)
             .any(|stream| {
                 let tb = rational(stream.time_base());
                 let read = self.tracks.get(stream.index()).copied().flatten();
-                // SAFETY: the stream belongs to the open context and each entry is read before
-                // anything can change the index.
+                // SAFETY: stream of the open context; each entry is read before the index changes.
                 unsafe {
                     let st = stream.as_ptr();
                     if (*st).discard == ffi::AVDiscard::AVDISCARD_ALL {
@@ -211,7 +198,7 @@ impl Seen {
                     };
                     let count = ffi::avformat_index_get_entries_count(st);
                     let last = (0..count).rev().filter_map(at).find(|&t| t < to);
-                    // Of a stream that lies behind the end of the file, nothing was read.
+                    // Nothing was read of a stream lying behind the end of the file.
                     let end = match read {
                         Some(t) => Some(us(t.last, tb)),
                         None => at(0).map(|first| first.max(from)),
@@ -229,8 +216,7 @@ fn jumps(ctx: &ff::format::context::Input) -> bool {
     unsafe { (*(*ctx.as_ptr()).iformat).flags & ffi::AVFMT_TS_DISCONT != 0 }
 }
 
-/// The length an AVI or WMV header states when it also states more bytes than the file has. libav
-/// then takes the length from what is left.
+/// libav takes an AVI or WMV length from what is left when the header states more bytes.
 fn cut_off_end(ctx: &ff::format::context::Input) -> Option<i64> {
     let name = ctx.format().name().to_string();
     if name != "avi" && name != "asf" {
@@ -239,8 +225,7 @@ fn cut_off_end(ctx: &ff::format::context::Input) -> Option<i64> {
     // Not the binding's own: its type may differ between systems.
     const SEEK_SET: i32 = 0;
     let mut head = vec![0u8; 64 * 1024];
-    // SAFETY: the context is open and was read to its end; `pb` is checked for null and the
-    // buffer holds the bytes asked for.
+    // SAFETY: context open and read to its end; `pb` checked, buffer holds the bytes asked for.
     let size = unsafe {
         let pb = (*ctx.as_ptr()).pb;
         if pb.is_null() || ffi::avio_seek(pb, 0, SEEK_SET) < 0 {
@@ -279,7 +264,7 @@ fn avi_header(b: &[u8]) -> Option<(i64, i64)> {
     ))
 }
 
-/// Bytes of the file, and its play time without the preroll, from the File Properties object.
+/// Play time without the preroll.
 fn asf_header(b: &[u8]) -> Option<(i64, i64)> {
     const FILE_PROPERTIES: [u8; 16] = [
         0xa1, 0xdc, 0xab, 0x8c, 0x47, 0xa9, 0xcf, 0x11, 0x8e, 0xe4, 0x00, 0xc0, 0x0c, 0x20, 0x53,
@@ -307,8 +292,7 @@ fn kind(stream: &ff::Stream) -> Kind {
     }
 }
 
-/// Where the file says it ends, on its own clock. `None` when the length was not read from the
-/// file but measured (MPEG-TS and PS) or guessed.
+/// `None` when the length was measured (MPEG-TS and PS) or guessed, not read from the file.
 fn stated_end(ctx: &ff::format::context::Input) -> Option<i64> {
     // SAFETY: the context is open; only fields are read.
     let (duration, start, method) = unsafe {
@@ -318,7 +302,7 @@ fn stated_end(ctx: &ff::format::context::Input) -> Option<i64> {
     if duration <= 0 || method != ffi::AVDurationEstimationMethod::AVFMT_DURATION_FROM_STREAM {
         return None;
     }
-    // Some writers count the length from zero, some from the first packet: the earlier end.
+    // Some writers count the length from zero, some from the first packet: take the earlier end.
     let start = if start == ffi::AV_NOPTS_VALUE {
         0
     } else {
@@ -337,7 +321,6 @@ mod tests {
     use super::*;
     use crate::probe::{open, read_packet};
 
-    /// Runs `ffmpeg` with these words in `dir`; the last one is the output.
     fn make(dir: &Path, words: &str) -> PathBuf {
         let args: Vec<&str> = words.split_whitespace().collect();
         let done = Command::new(ffmpeg_bin())
@@ -360,7 +343,6 @@ mod tests {
     const PICTURES: &str = "-f lavfi -i testsrc2=size=320x180:rate=25:duration";
     const H264: &str = "-c:v libx264 -pix_fmt yuv420p -g 25";
 
-    /// 10 s of picture and sound.
     fn plain(dir: &Path) {
         make(
             dir,
@@ -384,9 +366,7 @@ mod tests {
             "1\n00:00:05,000 --> 00:00:19,000\nlate\n",
         )
         .unwrap();
-        // Each picture lasts 4 s.
         let slides = "-f lavfi -i testsrc2=size=320x180:rate=1/4:duration=20";
-        // 4 s without picture and sound, as a recorder that was paused leaves them.
         let pause = "-vf select='lt(t,4)+gte(t,8)' -af aselect='lt(t,4)+gte(t,8)' -fps_mode vfr";
         let vfr = "-vf select='not(eq(mod(n,7),3))*not(between(t,3,6))' -fps_mode vfr";
         let held = "-c copy -bsf:v setts=duration='if(eq(N,74),6*12800,DURATION)'";
@@ -404,7 +384,6 @@ mod tests {
             "-i av.mkv -c copy -movflags +frag_keyframe+empty_moov frag.mp4".into(),
             "-i av.mkv -c copy -movflags +frag_keyframe+default_base_moof+global_sidx dash.mp4"
                 .into(),
-            // Streams that end at different times.
             format!("{} {} {av} short-audio.mp4", v(10), a(4)),
             "-i short-audio.mp4 -c copy short-audio.mkv".into(),
             "-i short-audio.mp4 -c copy short-audio.flv".into(),
@@ -417,7 +396,6 @@ mod tests {
             format!("-i long-audio.mp4 {AVI} long-audio.avi"),
             "-i av.mkv -i late.srt -map 0 -map 1 -c copy subtitle.mkv".into(),
             "-i av.mkv -i late.srt -map 0 -map 1 -c copy -c:s mov_text subtitle.mp4".into(),
-            // Streams or files that start late.
             "-itsoffset 3 -i av.mp4 -i long-audio.mp4 -map 0:v -map 1:a -c copy late-video.mp4"
                 .into(),
             "-i late-video.mp4 -c copy late-video.mkv".into(),
@@ -427,12 +405,10 @@ mod tests {
             "-i av.mkv -c copy -output_ts_offset 3 offset.mkv".into(),
             "-i av.mkv -c copy -output_ts_offset 3 offset.mp4".into(),
             "-i av.mkv -c copy -output_ts_offset 3 offset.flv".into(),
-            // Edit lists.
             "-ss 3.3 -i av.mp4 -t 4 -c copy cut.mp4".into(),
             "-ss 3.3 -i av.mp4 -t 4 -c copy cut.mov".into(),
             "-i cut.mp4 -c copy cut.mkv".into(),
             format!("{} {H264} -timecode 01:00:00:00 timecode.mov", v(10)),
-            // Variable frame rate.
             format!("{} {vfr} {H264} vfr.mkv", v(10)),
             "-i vfr.mkv -c copy vfr.mp4".into(),
             "-i vfr.mkv -c copy vfr.flv".into(),
@@ -446,7 +422,6 @@ mod tests {
             "-i slides.mp4 -c copy slides.flv".into(),
             "-i slides.mp4 -c:v wmv2 slides.wmv".into(),
             "-i slides.mp4 -c:v mpeg4 slides.avi".into(),
-            // The last picture lasts 6 s.
             format!("{} {H264} -bf 0 steady.mp4", v(3)),
             format!("-i steady.mp4 {held} held.mp4"),
             "-i held.mp4 -c copy held.mkv".into(),
@@ -458,7 +433,6 @@ mod tests {
             let path = make(dir, &words);
             assert!(!short(&path, None), "{words}");
         }
-        // The end cut away by an edit list only, as a trim on a phone does.
         let trimmed = dir.join("trimmed.mp4");
         std::fs::copy(dir.join("av.mp4"), &trimmed).unwrap();
         let end = Timestamp::new(6_000_000, US);
@@ -473,7 +447,6 @@ mod tests {
         plain(dir);
         let fast = "-movflags +faststart";
         let files = [
-            // One keyframe.
             format!("-i av.mkv -an {H264} -g 1000 long-gop.mkv"),
             "-i av.mkv -an -c copy silent.mkv".into(),
             "-i av.mkv -c copy -cues_to_front 1 front.mkv".into(),
@@ -512,7 +485,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         plain(dir);
-        // The sound begins after the last picture.
         let late = "-t 3 -i av.mkv -itsoffset 6 -i av.mkv -map 0:v -map 1:a -c copy";
         let path = make(dir, &format!("{late} -movflags +faststart late.mp4"));
         assert!(!short(&path, None));

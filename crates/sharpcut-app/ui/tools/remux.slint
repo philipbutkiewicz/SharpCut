@@ -12,7 +12,6 @@ import { TemplateField } from "../controls/template-field.slint";
 import { InputList } from "inputs.slint";
 
 export struct RemuxRow {
-    // Input id.
     id: int,
     // -1 is the file's own row.
     stream: int,
@@ -20,7 +19,6 @@ export struct RemuxRow {
     // 0 video, 1 audio, 2 subtitles, 3 data, 4 cover image, 5 attachment.
     kind: int,
     codec: string,
-    // Skip the file, or drop the stream.
     on: bool,
 }
 
@@ -31,13 +29,10 @@ export struct RemuxIssue {
 
 export global RemuxState {
     in property <bool> shown;
-    // MP4, MOV, MKV, WebM, MPEG-TS.
     in-out property <int> container;
-    // 0 next to source, 1 folder.
     in-out property <int> location;
     in property <bool> remote;
     in property <string> folder;
-    // 0 add a number, 1 overwrite.
     in-out property <int> on-exists;
     in-out property <bool> write-log;
     in-out property <int> after;

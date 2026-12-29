@@ -17,7 +17,6 @@ use crate::bind::state;
 use crate::message_text::message_text;
 use crate::{BatchRow, BatchState, JobsState, MainWindow, TemplateIssueRow};
 
-// Dropdown order in batch.slint; 0 is the source's own.
 const DEBOUNCE: Duration = Duration::from_millis(200);
 
 #[derive(Default)]
@@ -25,14 +24,12 @@ struct View {
     app: Option<AppHandle>,
     settings: Settings,
     projects: Vec<PathBuf>,
-    /// The projects of the rows, in row order.
     shown: Vec<PathBuf>,
-    /// The answer to the last check, if it has arrived.
     plan: Option<BatchPlan>,
-    /// The last check has not said all it will: its videos may still be read.
+    /// More of the check may follow while its videos are still being read.
     pending: bool,
     request_id: u64,
-    // Bumped on opening and Clear, so a late folder or file dialog adds nothing.
+    // Bumped on opening and Clear, so that a late file dialog adds nothing.
     list: u64,
     listing: u32,
 }
@@ -198,7 +195,6 @@ fn check_template(win: &MainWindow) {
     s.set_name_changes(batch::changes_every_run(&template));
 }
 
-/// Forgets the answer: Start stays off until the next one.
 fn invalidate(win: &MainWindow) {
     with(|v| {
         v.request_id += 1;
@@ -264,7 +260,6 @@ fn send_check(win: &MainWindow) {
     });
 }
 
-/// Project files are taken as they are, folders are searched.
 fn add(win: &MainWindow, paths: impl Iterator<Item = PathBuf>) {
     let s = win.global::<BatchState>();
     if !s.get_shown() {
@@ -376,7 +371,6 @@ fn set_folder(win: &MainWindow, path: SharedString) {
     }
 }
 
-/// Runs a file dialog; its answer is dropped if the dialog has moved on.
 fn pick<F>(win: &MainWindow, task: F, then: impl FnOnce(&MainWindow, Vec<PathBuf>) + 'static)
 where
     F: std::future::Future<Output = Option<Vec<rfd::FileHandle>>> + 'static,
@@ -437,7 +431,6 @@ fn update_start(win: &MainWindow) {
     );
 }
 
-/// The folder all projects are in, which the list need not repeat.
 fn common_folder(plan: &BatchPlan) -> PathBuf {
     let mut folders = plan.items.iter().filter_map(|i| i.project.parent());
     let Some(first) = folders.next() else {

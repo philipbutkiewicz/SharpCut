@@ -1,5 +1,4 @@
-//! Opening and scrubbing while previews are being made. `SHARPCUT_BENCH_MEDIA`
-//! measures a real file instead of the generated one.
+//! `SHARPCUT_BENCH_MEDIA` measures a real file instead of the generated one.
 
 mod support;
 
@@ -16,20 +15,16 @@ use support::{MICROS, RecordingSink, SharedNull, ms};
 
 const ROUNDS: usize = 9;
 const BATCH: usize = 200;
-/// How long generation may take to show itself on a loaded machine.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// Previews in the making for hard links to one file: each name has a cache key
-/// of its own, so each is made from scratch and takes next to no disk space.
+/// Hard links to one file: each name has its own cache key, so is made from scratch.
 struct Generation {
     service: PreviewService,
     source: PathBuf,
     length: Timestamp,
     audio: bool,
     linked: usize,
-    /// What was made when the current step began.
     mark: (usize, usize),
-    /// Steps of this phase in which thumbnails and the waveform got further.
     moved: (usize, usize),
 }
 
@@ -47,8 +42,7 @@ impl Generation {
         self.service.set_files(&files, None);
     }
 
-    /// New files once either worker is half way, leaving it half a batch for
-    /// the next step. A step that gets through more than that fails the test.
+    /// Leaves a worker half a batch for the next step; a step getting further fails the test.
     fn top_up(&mut self) {
         let half = BATCH / 2;
         if self.service.thumbnail_progress(half).0 > 0 || self.service.waveform_finished(half) {
@@ -56,7 +50,6 @@ impl Generation {
         }
     }
 
-    /// Thumbnails, and ten second stretches of waveform, made of the batch.
     fn made(&self) -> (usize, usize) {
         let ten_seconds = 10_000_000;
         let thumbs = (0..BATCH)
@@ -73,7 +66,6 @@ impl Generation {
         (thumbs, stretches)
     }
 
-    /// The workers start cold: nothing is timed before both have made something.
     fn wait_for_start(&self) {
         let began = Instant::now();
         loop {
@@ -97,8 +89,7 @@ impl Generation {
         self.moved.1 += usize::from(made.1 > self.mark.1);
     }
 
-    /// Two steps at least: work already in hand when a pause begins still
-    /// shows up in one.
+    /// Two steps at least: work in hand when a pause begins still shows up in one.
     fn has_moved(&self) -> bool {
         self.moved.0 >= 2 && (self.moved.1 >= 2 || !self.audio)
     }
@@ -167,12 +158,10 @@ fn median(mut v: Vec<Duration>) -> Duration {
     v[v.len() / 2]
 }
 
-/// A phase goes past its rounds while generation has yet to show itself in it.
 fn another(done: usize, rounds: usize, previews: Option<&Generation>, began: Instant) -> bool {
     done < rounds || previews.is_some_and(|g| !g.has_moved() && began.elapsed() < PATIENCE)
 }
 
-/// Median times from `Open` to the first frame and from a scrub to its frame.
 fn measure(path: &Path, mut previews: Option<&mut Generation>) -> (Duration, Duration) {
     let sink = RecordingSink::new();
     let (tx, rx) = mpsc::channel();

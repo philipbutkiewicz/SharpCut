@@ -1,5 +1,3 @@
-//! The working folder: the project's own, else the global default, else none.
-
 use std::path::{Path, PathBuf};
 
 use crate::fs_detect::system_probe;
@@ -39,7 +37,6 @@ pub fn resolve(project: Option<&Path>, global: Option<&Path>) -> WorkingFolder {
     }
 }
 
-/// The folder exists, or can be made below one that does, and can be written to.
 pub fn validate(path: &Path) -> Result<(), MessageKey> {
     let mut at = path;
     let existing = loop {

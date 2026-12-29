@@ -1,5 +1,3 @@
-//! Only a Matroska file without Cues is read whole; anything else is usable at once.
-
 #[path = "../../sharpcut-media/tests/support/mod.rs"]
 mod samples;
 mod support;
@@ -166,7 +164,6 @@ fn indexed_files_take_edits_at_once_without_being_read_whole() {
         });
         session.send(UiCommand::InsertCut);
         let cut = segments(&rx);
-        // MPEG-TS starts its frames at the container start too.
         assert!(
             (millis(cut[0].start) - 30_040.0).abs() < 1.0,
             "{path:?} {cut:?}"

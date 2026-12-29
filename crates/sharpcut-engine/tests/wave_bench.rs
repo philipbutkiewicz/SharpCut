@@ -1,4 +1,4 @@
-//! Waveform timing on real files, the service first so that it meets a cold file: `SHARPCUT_BENCH_WAVE` lists them, separated by `;`.
+//! `SHARPCUT_BENCH_WAVE` lists the files, separated by `;`. The service runs first, on a cold file.
 //! `cargo test -p sharpcut-engine --release --test wave_bench -- --ignored --nocapture`
 
 #![cfg(unix)]
@@ -24,7 +24,6 @@ fn cpu() -> Duration {
     t(u.ru_utime) + t(u.ru_stime)
 }
 
-/// Seconds and CPU seconds of a closure.
 fn timed<T>(f: impl FnOnce() -> T) -> (T, f64, f64) {
     let (c, t) = (cpu(), Instant::now());
     let r = f();
@@ -74,7 +73,6 @@ fn demux_decode(path: &Path) -> u64 {
     samples
 }
 
-/// Seconds to the first visible peaks and to the whole waveform, with the CPU spent.
 fn service(path: &Path, idle: bool) -> (f64, f64, f64) {
     let scratch = std::env::var_os("SHARPCUT_SCRATCH").map(std::path::PathBuf::from);
     let dir = match scratch {

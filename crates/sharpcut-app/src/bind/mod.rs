@@ -1,7 +1,3 @@
-//! One file per UI area: `bind_*` wires that area's AppState callbacks to Session
-//! commands, `on_event` writes its AppState properties from Session events. A new
-//! feature adds code to its own area's file and nothing else here.
-
 use slint::private_unstable_api::re_exports::WindowInner;
 use std::time::Duration;
 
@@ -11,7 +7,6 @@ use slint::ComponentHandle;
 use crate::MainWindow;
 use crate::app::AppHandle;
 
-/// Hooks a callback of the state global `$s` to the window, which it holds only weakly.
 macro_rules! on {
     ($win:ident, $s:ident, $hook:ident, |$w:ident $(, $arg:ident)*| $body:expr) => {{
         let weak = $win.as_weak();
@@ -23,7 +18,7 @@ macro_rules! on {
     }};
 }
 
-/// The containers of the export dropdowns, in the order of their Slint lists.
+/// In the order of the dropdowns' Slint lists.
 pub(crate) const CONTAINERS: [sharpcut_media::export::Container; 5] = {
     use sharpcut_media::export::Container::*;
     [Mp4, Mov, Mkv, WebM, MpegTs]
@@ -58,7 +53,6 @@ pub use status::bind_status;
 pub use timeline::bind_timeline;
 pub use transport::bind_transport;
 
-/// The extensions of a filter in an open dialog.
 fn filter_extensions(extensions: &[&str]) -> Vec<String> {
     #[cfg(target_os = "linux")]
     return extensions
@@ -69,7 +63,6 @@ fn filter_extensions(extensions: &[&str]) -> Vec<String> {
     extensions.iter().map(|e| e.to_string()).collect()
 }
 
-/// The open dialog now holds something that closing it would lose.
 fn mark_edited(win: &MainWindow) {
     state(win).set_dialog_edited(true);
 }
@@ -98,8 +91,7 @@ pub fn bind_all(win: &MainWindow, app: &AppHandle) {
     watch_focus(win);
 }
 
-/// Slint drops the focus with a focused item that goes away, and then Esc and every
-/// shortcut are dead. Nothing reports it, so it is polled.
+/// Slint loses the focus with a focused item that goes away, silently, so poll.
 pub fn watch_focus(win: &MainWindow) {
     thread_local!(static TIMER: slint::Timer = slint::Timer::default());
     let weak = win.as_weak();
@@ -121,7 +113,6 @@ pub fn watch_focus(win: &MainWindow) {
     });
 }
 
-/// Text that was built in one language and stays on screen is rebuilt in the new one.
 fn retranslate(win: &MainWindow) {
     status::retranslate(win);
     tools::retranslate_jobs();
@@ -129,7 +120,6 @@ fn retranslate(win: &MainWindow) {
     settings_export::retranslate(win);
 }
 
-/// UI thread only.
 pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     transport::on_event(win, event);
     timeline::on_event(win, event);

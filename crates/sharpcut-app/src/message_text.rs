@@ -1,6 +1,4 @@
-//! Engine messages are not Slint `@tr` strings: their msgids live in `messages.rs` and the
-//! catalogs under `i18n/`. The catalogs are embedded and looked up at runtime, with the
-//! English msgid as the fallback so a missing entry never yields an empty string.
+//! Engine messages are looked up in the embedded `i18n/` catalogs, not through `@tr`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -44,8 +42,7 @@ fn unquote(s: &str) -> String {
     out
 }
 
-/// Maps each msgid to its msgstr forms. Fuzzy and empty entries are skipped, and so are
-/// those with a msgctxt: they belong to `@tr`, and engine messages have no context.
+/// Skips fuzzy, empty and msgctxt entries: those with a context belong to `@tr`.
 fn parse(po: &str) -> Catalog {
     enum Field {
         Id,
@@ -184,7 +181,6 @@ pub fn language() -> Language {
         .unwrap_or(Language::En)
 }
 
-/// Sets the language from the system before the stored setting is known.
 pub fn select_ui_language() {
     crate::language::apply(crate::language::detect());
 }
@@ -193,7 +189,7 @@ pub fn message_text(key: &MessageKey) -> SharedString {
     message_text_in(language().code(), key).into()
 }
 
-/// 1-based character column of byte offset `byte` in a name template.
+/// 1-based character column of byte offset `byte`.
 pub fn template_column(template: &str, byte: usize) -> i32 {
     let before = template.char_indices().take_while(|(i, _)| *i < byte);
     before.count() as i32 + 1
@@ -467,7 +463,7 @@ mod tests {
         ]
     }
 
-    // Adding a MessageKey variant breaks this match, which is the reminder to extend all_keys().
+    // A new MessageKey variant breaks this match: extend `all_keys()` then.
     fn variant_slot(k: &MessageKey) -> usize {
         use MessageKey::*;
         match k {

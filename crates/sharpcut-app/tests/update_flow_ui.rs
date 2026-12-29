@@ -1,4 +1,4 @@
-//! The whole path with a real event loop, against a local server. One test per process.
+//! A real event loop against a local server. One test per process.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -36,7 +36,6 @@ fn serve() -> (String, Arc<AtomicUsize>) {
     (url, count)
 }
 
-/// Runs the event loop until the update dialog is up, or for a while if none is expected.
 fn run(win: &MainWindow, expect_dialog: bool) -> bool {
     let timer = Timer::default();
     let weak = win.as_weak();
@@ -81,7 +80,6 @@ fn checks_on_request_and_at_start_once_a_day_unless_off() {
     assert!(!run(&win, false));
     assert_eq!(requests.load(Ordering::SeqCst), 1);
 
-    // Asking by hand ignores both the setting and the daily limit.
     win.global::<AppState>().invoke_check_for_updates();
     assert!(run(&win, true));
     assert_eq!(requests.load(Ordering::SeqCst), 2);

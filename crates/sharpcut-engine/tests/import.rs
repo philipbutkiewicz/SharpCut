@@ -193,13 +193,13 @@ fn ntsc_frames_snap_to_nearest() {
     let p = probe_with(tb, 3000, Timestamp::new(3000, tb));
     let j = r#"{"cutSegments":[{"start":1.0,"end":2.0},{"start":0.0166,"end":0.0168}],"mediaFileName":"a.mp4"}"#;
     let got = import_v1(j, Some(&p)).unwrap();
-    // 1.0 s is frame 29.97 -> 30; 2.0 s is frame 59.94 -> 60
+    // 1.0 s is frame 29.97 -> 30; 2.0 s is frame 59.94 -> 60.
     assert_eq!(got.project.segments[0].start, Timestamp::new(30, tb));
     assert_eq!(
         got.project.segments[0].end,
         EndSpec::At(Timestamp::new(60, tb))
     );
-    // frame 0 at 0 s, frame 1 at 0.03337 s; 0.0166 is closer to 0, 0.0168 to frame 1
+    // Frame 1 is at 0.03337 s; 0.0166 is closer to frame 0, 0.0168 to frame 1.
     assert_eq!(got.project.segments[1].start, Timestamp::new(0, tb));
     assert_eq!(
         got.project.segments[1].end,
@@ -296,7 +296,7 @@ fn one_end(json_end: &str, p: &MediaProbe) -> (EndSpec, Vec<ImportNotice>) {
 #[test]
 fn end_at_duration_matches_absent_end() {
     let p = probe_short();
-    // frames are 0..2499, duration is 2500 (100 s)
+    // Frames are 0..2499, duration is 2500 (100 s).
     assert_eq!(one_end("100", &p), (EndSpec::At(ts(2500)), vec![]));
     assert_eq!(one_end("99.98", &p), (EndSpec::At(ts(2500)), vec![]));
     assert_eq!(one_end("99.96", &p), (EndSpec::At(ts(2499)), vec![]));

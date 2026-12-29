@@ -1,5 +1,3 @@
-//! Each tool end to end through a real Session, and the plan's Review Focus.
-
 mod support;
 
 use std::collections::BTreeMap;
@@ -178,7 +176,6 @@ impl Rig {
         self.path("out")
     }
 
-    /// Everything in the output folder, part files too.
     fn written(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(self.out())
             .unwrap()
@@ -275,7 +272,6 @@ impl Rig {
         v.error.expect("error")
     }
 
-    /// Returns once the running job reports work in the given stage.
     fn reached(&self, id: JobId, stage: Stage) {
         self.log.wait(0, |e| {
             let v = job_of(e, id)?;
@@ -542,8 +538,6 @@ fn quitting_during_a_two_pass_encode_removes_part_and_stats() {
     assert_eq!(pass_dirs(), 0);
 }
 
-/// The file is already cached; the server accepts the job's check for changes
-/// and then says nothing.
 fn stalled(r: &Rig, server: &Server) -> JobId {
     server.put("/s.mp4", big().to_vec());
     r.inspect(1, Path::new(&server.url("/s.mp4")));
@@ -583,7 +577,6 @@ fn quit_with_a_stalled_url_job_is_prompt() {
     assert!(at.elapsed() < Duration::from_secs(3), "{:?}", at.elapsed());
 }
 
-/// Starts a job on a slowly served 20 MB file and returns once it downloads.
 fn downloading(r: &Rig, server: &Server, spec: ToolSpec) -> JobId {
     for n in ids(&spec) {
         let name = format!("/m{n}.mp4");
@@ -751,7 +744,6 @@ fn four_queued_jobs_one_failing() {
     }
 }
 
-/// Two seconds of video with a sine per language.
 fn tracks(r: &Rig, name: &str, languages: &[&str]) -> PathBuf {
     let video = generate(Kind::ClosedGop, Cont::Mp4);
     let out = r.path(name);
@@ -848,7 +840,6 @@ fn overwrite_never_reaches_a_queued_input_or_the_open_project() {
     }
     let (r, server) = (rig(), Server::http());
     let ahead = downloading(&r, &server, remux());
-    // Both sit in the output folder, so that a job can be aimed at them.
     let queued = r.clip("out/queued.mkv");
     let open = r.clip("out/open.mkv");
     let mark = r.log.mark();
@@ -956,7 +947,6 @@ fn a_url_dialog_reads_only_the_headers() {
     assert!(sent < big().len() as u64, "{sent} bytes for two dialogs");
 }
 
-/// An HDR10 file, with a turned copy as a phone would tag it.
 fn hdr(r: &Rig) -> [PathBuf; 2] {
     let flat = r.copy(&generate(Kind::Hdr10Hevc10, Cont::Mp4).path, "hdr.mp4");
     let turned = r.path("turned.mp4");

@@ -1,5 +1,4 @@
-//! The one HTTP client setup: ring, the system's certificate verification, a generic
-//! User-Agent, a redirect limit and finite timeouts. Nothing identifying is ever sent.
+//! Nothing identifying is ever sent: generic User-Agent.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +17,7 @@ pub fn user_agent() -> String {
 }
 
 pub fn tls() -> TlsConfig {
-    // Deprecated for lacking post-quantum exchange; the other provider needs NASM and CMake on Windows.
+    // ring: aws-lc-rs, the other provider, needs NASM and CMake on Windows.
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
     TlsConfig::builder()
@@ -28,7 +27,6 @@ pub fn tls() -> TlsConfig {
         .build()
 }
 
-/// The shared settings, for callers that adjust some (status handling, scheme limits).
 pub fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .tls_config(tls())

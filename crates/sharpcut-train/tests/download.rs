@@ -292,8 +292,7 @@ fn nothing_is_listening_means_offline() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
-    // Windows answers a refused connection only after about two seconds of its own retries, so the
-    // connect limit must be longer than that or the refusal is reported as a timeout.
+    // Windows refuses a connection only after about 2 s, so the connect limit must be longer.
     let limits = Limits {
         stall: Duration::from_secs(15),
         ..quick(2)

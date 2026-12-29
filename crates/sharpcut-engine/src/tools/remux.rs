@@ -1,5 +1,3 @@
-//! Remux planner.
-
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
@@ -23,7 +21,6 @@ use crate::job::JobCtx;
 use crate::jobs::{After, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work};
 use crate::messages::{MessageKey, SOURCE_SHORT};
 
-/// `inputs` may hold more than the request lists.
 pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     let mut preview = ToolPreview {
         request_id: req.request_id,
@@ -171,7 +168,6 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     Planned { preview, jobs }
 }
 
-/// Copies one file. `change` turns or crops the video stream of that index.
 pub(super) fn job(
     req: &ToolRequest,
     input: &InputInfo,
@@ -212,9 +208,7 @@ pub(super) fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
         && input.media.container.contains("mov")
 }
 
-/// Whether `container` would lose the rotation or a container-only pixel aspect. The
-/// bitstream's aspect is not in `SourceStream`, so `remux` is asked: it checks the video before
-/// it creates the output, and an empty path cannot be created.
+/// `remux` is asked, as it checks before creating the output and an empty path cannot be made.
 fn loses_shape(input: &InputInfo, video: usize, container: Container) -> bool {
     let others: Vec<usize> = input
         .streams
@@ -276,7 +270,6 @@ impl Work for RemuxWork {
 }
 
 impl RemuxWork {
-    /// The output, and whether the source is damaged or cut off.
     fn write(
         &self,
         ctx: &JobCtx<TaskProgress>,
@@ -340,7 +333,6 @@ impl RemuxWork {
     }
 }
 
-/// `<output>.log`, never over an existing file.
 fn log(work: &RemuxWork, output: &Path, protected: &Protected) -> io::Result<()> {
     let src = &work.input.path;
     let source = if remote::is_remote(src) {
@@ -368,7 +360,6 @@ fn log(work: &RemuxWork, output: &Path, protected: &Protected) -> io::Result<()>
         None => {}
     }
     for stream in &work.drop {
-        // Writing into a String cannot fail.
         let _ = writeln!(text, "Dropped stream: #{stream}");
     }
     for n in 0..1000 {

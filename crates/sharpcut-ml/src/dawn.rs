@@ -1,7 +1,5 @@
-//! Dawn, which ONNX Runtime's WebGPU provider draws with, loaded only when detection asks for the
-//! GPU. Linked as usual the program would not start without the file; instead every symbol ONNX
-//! Runtime takes from it is defined here and jumps to what `dlopen` found. The list is that of the
-//! pinned `ort` build: a missing name brings the link dependency back, which packaging rejects.
+//! Forwards Dawn's symbols to a `dlopen`, so the program starts without the file.
+//! The list must match the pinned `ort` build.
 
 use std::ffi::{CString, c_char, c_void};
 use std::os::unix::ffi::OsStringExt;
@@ -114,15 +112,12 @@ forward!(
     "wgpuSurfaceRelease"
 );
 
-/// Whether detection may run on the GPU: Dawn loads and the adapter it would take is a Vulkan
-/// device that is not a software driver such as llvmpipe.
 pub(crate) fn usable() -> bool {
     static USABLE: OnceLock<bool> = OnceLock::new();
     *USABLE.get_or_init(|| load() && adapter().is_some_and(hardware))
 }
 
-/// The packaged copy beside the program, so that no other Dawn of the system is taken. The bare
-/// name, for `cargo run` and `cargo test`, only where there is no such file.
+/// A bare name (for cargo run) only with no packaged copy, else a system Dawn could be taken.
 fn library(program: Option<&Path>) -> PathBuf {
     program
         .and_then(Path::parent)
@@ -138,7 +133,6 @@ fn open() -> Option<*mut c_void> {
     (!handle.is_null()).then_some(handle)
 }
 
-/// Points every forwarded symbol at the library; returns those it does not have.
 fn forward_to(library: *mut c_void) -> Vec<&'static str> {
     let mut missing = Vec::new();
     for (name, slot) in NAMES.iter().zip(&SLOTS) {
@@ -215,7 +209,6 @@ unsafe extern "C" {
     fn wgpuAdapterRelease(adapter: *mut c_void);
 }
 
-/// Backend and type of the adapter ONNX Runtime gets: asked for with its options.
 fn adapter() -> Option<(u32, u32)> {
     static FOUND: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
     extern "C" fn found(
@@ -239,7 +232,7 @@ fn adapter() -> Option<(u32, u32)> {
         callback: found,
         userdata: [0; 2],
     };
-    // Only after `load`: the symbols lead nowhere before. Dawn answers within the request.
+    // Only after `load`: before it the symbols lead nowhere.
     unsafe {
         let instance = wgpuCreateInstance(std::ptr::null());
         if instance.is_null() {
@@ -269,8 +262,6 @@ fn hardware((backend, kind): (u32, u32)) -> bool {
 mod tests {
     use super::*;
 
-    /// Loading needs no driver, so this also runs where there is no GPU. Without it a renamed
-    /// symbol would only mean that detection quietly stays on the CPU.
     #[test]
     fn every_forwarded_symbol_is_in_the_library() {
         let library = open().expect("cargo puts Dawn on the library path");

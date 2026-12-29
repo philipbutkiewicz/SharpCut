@@ -8,7 +8,6 @@ use crate::messages::MessageKey;
 
 #[derive(Clone, Debug)]
 pub enum BatchCommand {
-    /// The project files of a folder; `token` comes back with them.
     ListFolder {
         token: u64,
         dir: PathBuf,
@@ -19,9 +18,7 @@ pub enum BatchCommand {
         projects: Vec<PathBuf>,
         options: BatchOptions,
     },
-    /// Nothing of the last check is wanted any more.
     CancelCheck,
-    /// Queues the ready projects of a checked list.
     Start(Box<BatchPlan>),
 }
 
@@ -30,19 +27,15 @@ pub enum BatchEvent {
     Listed {
         token: u64,
         projects: Vec<PathBuf>,
-        /// Something could not be read, so projects may be missing.
         incomplete: bool,
     },
     Checked {
         request_id: u64,
         plan: Box<BatchPlan>,
-        /// `LossesRead` follows.
         reading: bool,
     },
-    /// The videos have been read.
     LossesRead {
         request_id: u64,
-        /// What copies will lose, once each.
         warnings: Vec<MessageKey>,
     },
 }

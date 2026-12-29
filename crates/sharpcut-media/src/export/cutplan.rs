@@ -1,5 +1,4 @@
-//! Every `Timestamp` passed in or returned is segment time: raw stream time minus
-//! `origin`, the clip's `MediaInfo::start`. `PacketIndex` values stay raw.
+//! Every `Timestamp` here is segment time: raw minus `origin`. `PacketIndex` values stay raw.
 
 use super::index::{PacketMeta, StreamIndex};
 use super::{CutMode, SnapMode, UnsupportedReason, VideoMethod};
@@ -9,7 +8,6 @@ use crate::time::{Rational, Timestamp};
 pub struct VideoCut {
     pub method: VideoMethod,
     pub first_pos: usize,
-    /// Exclusive, decode order.
     pub end_pos: usize,
     pub actual_start: Timestamp,
     pub display_end: Timestamp,
@@ -24,7 +22,7 @@ pub struct AudioCut {
     pub offset_us: i64,
 }
 
-/// `t` as `(a, b)` ticks of `tb`, `a / b`, with `b > 0`. Degenerate bases give 0.
+/// `a / b` ticks of `tb`, `b > 0`; degenerate bases give 0.
 fn ticks_frac(t: Timestamp, tb: Rational) -> (i128, i128) {
     let (mut n, mut d) = (
         t.pts as i128 * t.tb.num as i128 * tb.den as i128,
@@ -44,12 +42,11 @@ fn clamp(v: i128) -> i64 {
     v.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
-/// `origin` in ticks of `tb`, rounded the same way as the engine's frame index.
+/// Must round like the engine's frame index.
 fn origin_ticks(origin: Timestamp, tb: Rational) -> i64 {
     origin.rescale(tb).pts
 }
 
-/// Segment time `t` as raw stream ticks `a / b`.
 fn raw_frac(t: Timestamp, origin: i64, tb: Rational) -> (i128, i128) {
     let (n, d) = ticks_frac(t, tb);
     (n + origin as i128 * d, d)
@@ -65,9 +62,7 @@ fn ceil_ticks(t: Timestamp, origin: i64, tb: Rational) -> i64 {
     clamp(-((-n).div_euclid(d)))
 }
 
-/// Exclusive end of the decode-order span from `from` that holds every packet
-/// shown before `bound`: stops at the next keyframe at or after `bound`, but
-/// keeps going through that key's leading pictures.
+/// Runs through the leading pictures of the first keyframe at or after `bound`.
 fn window(v: &StreamIndex, from: usize, bound: i64) -> usize {
     let mut last = None;
     let mut lead_of: Option<i64> = None;

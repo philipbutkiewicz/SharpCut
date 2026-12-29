@@ -24,7 +24,6 @@ pub struct Packet {
 }
 
 impl Packet {
-    /// Bytes of payload.
     pub fn size(&self) -> usize {
         self.inner.size()
     }
@@ -51,9 +50,7 @@ pub struct Demuxer {
 }
 
 impl Demuxer {
-    /// `audio_track` indexes `MediaInfo::audio_tracks`; `None` or a track the file
-    /// lacks picks the stream flagged default, else the first audio stream.
-    /// `usize::MAX` selects no audio.
+    /// `None` or an unknown track picks the default, else the first; `usize::MAX` selects no audio.
     pub fn open(path: &Path, audio_track: Option<usize>) -> Result<Demuxer, MediaError> {
         let ctx = open(path)?;
         let info = info_from(&ctx)?;
@@ -94,7 +91,7 @@ impl Demuxer {
             .parameters()
     }
 
-    /// Lets the container skip every other stream, which MP4 does without reading them.
+    /// MP4 then skips the other streams without reading them.
     pub fn keep_only(&mut self, kind: StreamKind) {
         let keep = match kind {
             StreamKind::Video => Some(self.video_index),
@@ -121,7 +118,6 @@ impl Demuxer {
         self.ctx.stream(t.index).map(|s| (t.index, s.parameters()))
     }
 
-    /// Whether the file says which channels a track has, not only how many.
     pub fn states_channel_layout(&self, track: usize) -> bool {
         self.audio_track_parameters(track).is_some_and(|(_, p)| {
             // SAFETY: the parameters are valid.
@@ -130,7 +126,6 @@ impl Demuxer {
         })
     }
 
-    /// Out of range indices leave the selection unchanged.
     pub fn set_audio_track(&mut self, index: usize) {
         if let Some(t) = self.info.audio_tracks.get(index) {
             self.audio_index = Some(t.index);
@@ -174,8 +169,7 @@ impl Demuxer {
         }
     }
 
-    /// False when a seek would read the file up to the target: Matroska without
-    /// Cues. Moves the read position to the start.
+    /// False when a seek would read up to the target (Matroska without Cues). Rewinds.
     pub fn has_seek_index(&mut self) -> bool {
         if !self.info.container.starts_with("matroska") {
             return true;
@@ -195,8 +189,7 @@ impl Demuxer {
         })
     }
 
-    /// Keyframe times (container) from the index alone, empty when it does not
-    /// cover the file. `None` without any video packet. Moves the read position.
+    /// Container times from the index alone; empty if it does not cover the file. Seeks.
     pub fn indexed_keyframes(&mut self) -> Option<Vec<Timestamp>> {
         self.has_seek_index();
         let first = loop {
@@ -220,10 +213,8 @@ impl Demuxer {
         )
     }
 
-    /// The video keyframe positions libav knows so far.
     pub fn seek_index(&self) -> Vec<IndexEntry> {
-        // SAFETY: the context is open, the stream index is valid, and each
-        // returned pointer is read before anything can change the index.
+        // SAFETY: context open and stream valid; each pointer is read before the index can change.
         unsafe {
             let st = *(*self.ctx.as_ptr()).streams.add(self.video_index);
             (0..ff::ffi::avformat_index_get_entries_count(st))
@@ -239,7 +230,6 @@ impl Demuxer {
         }
     }
 
-    /// Takes entries read from another demuxer of the same file.
     pub fn add_seek_index(&mut self, entries: &[IndexEntry]) {
         // SAFETY: the context is open and the stream index is valid.
         unsafe {
@@ -257,7 +247,6 @@ impl Demuxer {
         }
     }
 
-    /// Bytes read so far, for progress.
     pub fn position(&self) -> u64 {
         // SAFETY: the context is open; `pb` is checked for null.
         unsafe {
@@ -269,7 +258,7 @@ impl Demuxer {
         }
     }
 
-    /// True when the input failed, which some containers report as the end.
+    /// Some containers report a failed input as the end.
     pub fn io_failed(&self) -> bool {
         // SAFETY: the context is open; `pb` is checked for null.
         unsafe {
@@ -283,8 +272,7 @@ impl Demuxer {
         self.seek_stream(self.video_index, ts)
     }
 
-    /// To the first audio packet. It can lie before the start, for the encoder delay, where a
-    /// seek by time passes over it. An error where only a newly opened file is that far back.
+    /// The first audio packet can lie before the start (encoder delay); a time seek passes it.
     pub fn seek_to_audio_start(&mut self) -> Result<(), MediaError> {
         if self.info.container.starts_with("mpegts") {
             return self.rewind();
@@ -293,8 +281,7 @@ impl Demuxer {
             .audio_index
             .filter(|_| self.info.container.starts_with("mov"))
             .and_then(|i| {
-                // SAFETY: the context is open, the stream index is valid and the entry is read
-                // before anything can change the index.
+                // SAFETY: context open, stream valid; the entry is read before the index changes.
                 unsafe {
                     let st = *(*self.ctx.as_ptr()).streams.add(i);
                     let e = ff::ffi::avformat_index_get_entry(st, 0).as_ref()?;
@@ -324,14 +311,12 @@ impl Demuxer {
         if r < 0 { Err(MediaError::Seek) } else { Ok(()) }
     }
 
-    /// See [`first_byte`].
     pub fn rewind(&mut self) -> Result<(), MediaError> {
         first_byte(&mut self.ctx)
     }
 }
 
-/// Back to the first byte, for a stream (MPEG-TS) whose seek by time cannot reach its first
-/// group of frames: it lands on a packet after it.
+/// MPEG-TS seeks by time land after the first group of frames: seek to the first byte.
 pub(crate) fn first_byte(ctx: &mut Input) -> Result<(), MediaError> {
     // SAFETY: the context is open, `pb` is checked for null.
     let r = unsafe {

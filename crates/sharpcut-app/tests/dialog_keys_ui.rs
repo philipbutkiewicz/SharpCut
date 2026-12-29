@@ -25,7 +25,6 @@ fn tick() {
     slint::platform::update_timers_and_animations();
 }
 
-/// Tab stops needed to reach the "Write log" checkbox, found by pressing Space after each.
 fn reaches_write_log(
     win: &MainWindow,
     open: impl Fn(&MainWindow),

@@ -1,5 +1,3 @@
-//! Export through the real app: window, binders, Session and files on disk.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,7 +32,6 @@ struct Rig {
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        // Its last write must not come after the folder is gone.
         self.app.shutdown();
     }
 }
@@ -87,7 +84,6 @@ impl Rig {
         self.win.global::<AppState>()
     }
 
-    /// Hands events to the binders until one matches.
     fn until(&self, mut done: impl FnMut(&SessionEvent) -> bool) -> SessionEvent {
         loop {
             let e = self
@@ -111,7 +107,6 @@ impl Rig {
         self.until(|e| matches!(e, SessionEvent::UndoState { .. }));
     }
 
-    /// 1..3 s and 5.5..7 s.
     fn mark_two_segments(&self) {
         self.edit(1000, UiCommand::InsertCut);
         self.edit(3000, UiCommand::SetEnd);
@@ -146,7 +141,6 @@ impl Rig {
         slint::platform::update_timers_and_animations();
     }
 
-    /// Waits for the answer to the dialog's latest request.
     fn planned(&self) {
         self.until(|e| matches!(e, SessionEvent::ExportPlan(_)));
     }
@@ -229,7 +223,6 @@ fn export_dialog_to_files_on_disk_keyframe_separate() {
     );
     assert_eq!(rig.part_files(), 0);
 
-    // The keyboard is back with the main window once the result is closed.
     rig.press(Key::Escape);
     assert!(!rig.state().get_export_progress_open());
     rig.mod_e();
@@ -333,14 +326,12 @@ fn cancel_from_progress_dialog_leaves_no_part_files() {
                 .expect("event"),
             SessionEvent::ExportProgress(..)
         ) {}
-        // What the Cancel button calls.
         rig.state().invoke_export_cancel();
         assert!(rig.state().get_export_cancelling());
         let report = rig.done();
         if report.cancelled {
             break report;
         }
-        // Done before the cancel arrived: again.
         attempts += 1;
         assert!(attempts < 20, "never cancelled in time");
         assert_eq!(rig.part_files(), 0);

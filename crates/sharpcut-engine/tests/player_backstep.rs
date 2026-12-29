@@ -26,16 +26,13 @@ struct Shown {
     ms: i64,
     generation: u64,
     at: Instant,
-    /// Absent for hardware frames.
     pixels: Option<u64>,
 }
 
 #[derive(Default)]
 struct Sink {
     frames: Mutex<Vec<Shown>>,
-    /// Makes `present` take long enough that the next command overtakes it.
     slow: AtomicBool,
-    /// Holds `present` after it stored the frame, until cleared: the frame is in but not answered.
     latch: AtomicBool,
     entered: AtomicBool,
 }
@@ -87,7 +84,6 @@ impl Rig {
         rig
     }
 
-    /// Opens with the frame scan held back: steps run without a frame list until `release`.
     fn open_without_list(clips: &[&Path]) -> Rig {
         Rig::start(clips, false, true)
     }
@@ -175,7 +171,6 @@ fn encode(dir: &Path, name: &str, seconds: u32, extra: &[&str]) -> PathBuf {
     path
 }
 
-/// Pixels of every frame, from one straight decode of the whole file.
 fn reference(path: &Path) -> BTreeMap<i64, u64> {
     let mut demuxer = Demuxer::open(path, Some(usize::MAX)).unwrap();
     let tb = demuxer.info().video.as_ref().unwrap().time_base;
@@ -300,7 +295,6 @@ fn back_steps_cross_a_clip_boundary() {
 }
 
 impl Rig {
-    /// Steps and plays at once, and returns the frame playback started from.
     fn play_right_after_a_step(&self, forward: bool) -> i64 {
         self.sink.slow.store(true, Ordering::SeqCst);
         let n = self.len();
@@ -349,14 +343,12 @@ fn wait_until(what: &str, cond: impl Fn() -> bool) {
     }
 }
 
-/// Consecutive repeats of one frame collapsed.
 fn dedup(run: Vec<i64>) -> Vec<i64> {
     let mut run = run;
     run.dedup();
     run
 }
 
-/// Where a run begins: the frames shown and the frames dropped as late before it.
 #[derive(Clone, Copy)]
 struct Start {
     n: usize,
@@ -371,8 +363,7 @@ impl Rig {
         }
     }
 
-    /// Of the frames shown since `start`, `count` play on from `from` in real time. A busy machine
-    /// shows some too late to be of use: only those may be missing.
+    /// A busy machine shows some frames too late to be of use: only those may be missing.
     fn plays_on_from(&self, start: Start, from: i64, count: usize) {
         let shown = self.sink.frames.lock().unwrap()[start.n..].to_vec();
         let run: Vec<i64> = shown.iter().map(|f| f.ms).collect();
@@ -410,7 +401,6 @@ impl Rig {
         assert!(missing as u64 <= late, "{late} were late: {run:?}");
     }
 
-    /// Holds `present` after it stored the next frame, so that frame is not yet answered.
     fn hold_next_frame(&self) {
         self.sink.entered.store(false, Ordering::SeqCst);
         self.sink.latch.store(true, Ordering::SeqCst);
@@ -422,7 +412,6 @@ impl Rig {
         });
     }
 
-    /// Seeks with the frame stored but not answered.
     fn seek_unanswered(&self, target_ms: i64) {
         self.hold_next_frame();
         self.player.send(Cmd::Seek {
@@ -432,7 +421,6 @@ impl Rig {
         self.wait_held();
     }
 
-    /// Lets the held frame go and waits for `count` more frames than the held one.
     fn release_and_play(&self, n: usize, count: usize) {
         self.sink.latch.store(false, Ordering::SeqCst);
         wait_until("playback did not advance", || self.len() >= n + 1 + count);
@@ -440,14 +428,12 @@ impl Rig {
         self.player.frame_on_screen().unwrap();
     }
 
-    /// The frames shown after the held frame, which is frame `n`.
     fn run_after(&self, n: usize) -> Vec<i64> {
         let shown = self.sink.frames.lock().unwrap()[n + 1..].to_vec();
         dedup(shown.iter().map(|f| f.ms).collect())
     }
 
-    /// The control thread has taken every command sent before, without changing the state: a
-    /// mute is passed on to the backend even when nothing changes.
+    /// A mute is passed on to the backend even when nothing changes.
     fn acked(&self) {
         let before = self.audio.mute_calls().len();
         self.player.send(Cmd::SetMuted(false));
@@ -456,7 +442,7 @@ impl Rig {
         });
     }
 
-    /// The control thread has taken what was sent before: a pause shows in the clock epoch.
+    /// A pause shows in the clock epoch.
     fn processed(&self) {
         let before = self.player.clock().generation();
         self.player.send(Cmd::Pause);
@@ -466,8 +452,6 @@ impl Rig {
     }
 }
 
-/// Steps and plays while the seek is held unanswered; returns where that starts, at the held
-/// frame, and the run shown after it.
 fn held_seek_steps_then_play(r: &Rig, target_ms: i64, steps: &[bool]) -> (Start, Vec<i64>) {
     let start = r.mark();
     r.seek_unanswered(target_ms);
@@ -661,7 +645,6 @@ fn encode_timed(
 }
 
 impl Rig {
-    /// The frame a step brings up, if one does.
     fn try_step(&self, forward: bool) -> Option<Shown> {
         let n = self.len();
         self.player.send(Cmd::Step { forward });
@@ -675,8 +658,7 @@ impl Rig {
         None
     }
 
-    /// Steps from the frame on screen through `route` (indexes into `times`, each one step from
-    /// the one before), checking time and pixels.
+    /// `route` indexes `times`, each one step from the one before.
     fn walk(
         &self,
         label: &str,
@@ -723,7 +705,6 @@ fn truth_of(path: &Path) -> Truth {
     }
 }
 
-/// Steps over the last `tail` and the first `head` frames, in both directions.
 fn edges(r: &Rig, label: &str, t: &Truth, head: usize, tail: usize) {
     let last = t.times.len() - 1;
     assert_eq!(
@@ -827,7 +808,6 @@ fn steps_across_a_variable_frame_rate_clip_edge_skip_and_repeat_nothing() {
     );
     let (ta, tb) = (truth_of(&a), truth_of(&b));
     let r = Rig::open(&[&a, &b], false);
-    // The timeline of the clips, from stepping through them with the list.
     let mut seen = vec![r.seek(0).ms];
     while let Some(f) = r.try_step(true) {
         seen.push(f.ms);
@@ -949,7 +929,6 @@ fn median(mut v: Vec<f64>) -> f64 {
 }
 
 impl Rig {
-    /// Milliseconds a step takes to show its frame.
     fn timed_step(&self, forward: bool) -> f64 {
         let started = Instant::now();
         self.try_step(forward).expect("a frame");
@@ -957,7 +936,7 @@ impl Rig {
     }
 }
 
-/// Run with `--ignored --nocapture`: prints how long steps take, with and without the frame list.
+/// Run with `--ignored --nocapture`.
 #[test]
 #[ignore]
 fn step_timings() {
@@ -1031,8 +1010,7 @@ fn step_timings() {
     }
 }
 
-/// Run with `--ignored --nocapture` and `SHARPCUT_TEST_MEDIA_DIR` set to a folder for the media:
-/// steps over a clip join with no frame list, one 250-frame group of 1080p frames per clip.
+/// Run with `--ignored --nocapture` and `SHARPCUT_TEST_MEDIA_DIR` set.
 #[test]
 #[ignore]
 fn long_gop_join_timings() {
@@ -1118,8 +1096,7 @@ fn a_step_off_the_last_picture_of_a_clip_with_longer_audio_skips_nothing() {
     r.release();
 }
 
-/// Run with `--ignored --nocapture` and `SHARPCUT_TEST_MEDIA_DIR` set: back steps through one
-/// 250-frame group of 1080p frames, each step timed, with and without the frame list.
+/// Run with `--ignored --nocapture` and `SHARPCUT_TEST_MEDIA_DIR` set.
 #[test]
 #[ignore]
 fn deep_back_step_timings() {

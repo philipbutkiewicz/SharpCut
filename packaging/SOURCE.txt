@@ -6,4 +6,4 @@ Source code
 
 SharpCut: https://github.com/philipbutkiewicz/SharpCut
 FFmpeg and the other libraries shipped here: LIBRARY-SOURCES.txt (exact versions and sources).
-If it names scripts/build-ffmpeg-macos.sh, that script in the SharpCut source rebuilds them.
+If it names a scripts/build-ffmpeg-*.sh, that script in the SharpCut source rebuilds them.

@@ -41,7 +41,6 @@ pub struct VideoParams {
     pub extradata: Vec<u8>,
     pub hdr: bool,
     pub display: DisplayParams,
-    /// Boundary encoder for this stream, from `splice::choose_encoder`.
     pub encoder: Result<String, UnsupportedReason>,
     pub unsupported_in: Vec<Container>,
 }
@@ -70,7 +69,6 @@ pub struct StreamParams {
     pub other: Vec<OtherParams>,
 }
 
-/// The value of `unsupported_in` for a stream.
 pub fn unsupported_containers(kind: StreamType, params: &CodecParameters) -> Vec<Container> {
     all_containers()
         .iter()
@@ -79,7 +77,6 @@ pub fn unsupported_containers(kind: StreamType, params: &CodecParameters) -> Vec
         .collect()
 }
 
-/// Why `b`, the streams of `clip`, cannot be joined onto `a`.
 pub fn merge_compat(a: &StreamParams, b: &StreamParams, clip: &str) -> Vec<MessageKey> {
     let clip = || clip.to_string();
     let mut video = Vec::new();
@@ -187,8 +184,7 @@ pub fn merge_compat(a: &StreamParams, b: &StreamParams, clip: &str) -> Vec<Messa
     out
 }
 
-/// What a copy of this video into `container` loses, as warnings. A crop inside the video stream is
-/// not in `display`, and stays.
+/// A crop inside the video stream is not in `display`, and stays.
 pub(crate) fn copy_losses(container: Container, video: &VideoParams) -> Vec<MessageKey> {
     let label = || String::from(container.label());
     let mut out = Vec::new();
@@ -222,7 +218,6 @@ fn kept(req: &ExportRequest, clip: &ClipInput) -> StreamParams {
     p
 }
 
-/// `options`: set when re-encoding, which needs no matching codec.
 fn stream_plans(
     req: &ExportRequest,
     clip: &ClipInput,
@@ -299,7 +294,7 @@ fn warn(out: &mut ExportPlan, message: MessageKey) {
 
 struct Selected<'a> {
     segment: &'a Segment,
-    /// 1-based position in the whole list.
+    /// 1-based.
     number: usize,
     end: Timestamp,
     clip: &'a ClipInput,
@@ -390,7 +385,6 @@ fn video_index(clip: &ClipInput) -> Option<(&StreamIndex, &VideoParams)> {
     Some((index, v))
 }
 
-/// The exact cut names no encoder; this does, and reports what the user has to decide.
 fn choose_method(
     req: &ExportRequest,
     sel: &Selected,
@@ -465,8 +459,6 @@ fn unsupported_message(reason: UnsupportedReason, name: String) -> MessageKey {
     }
 }
 
-/// The file's average bitrate over `[start, end)`, less the dropped streams'
-/// share of the packets that were indexed.
 fn span_bytes(clip: &ClipInput, kept: &StreamParams, start: Timestamp, end: Timestamp) -> u64 {
     let secs = |t: Timestamp| t.pts as f64 * t.tb.num as f64 / t.tb.den as f64;
     let duration = clip.info.duration.map(secs).filter(|&d| d > 0.0);
@@ -558,7 +550,6 @@ fn plan_part(
     })
 }
 
-/// Every frame is encoded anew, so the cut is where it was asked for.
 fn plan_reencoded_part(
     req: &ExportRequest,
     sel: &Selected,
@@ -610,7 +601,6 @@ fn plan_reencoded_part(
     })
 }
 
-/// What the Transcode checks read, narrowed to the streams the user keeps.
 fn input_info(req: &ExportRequest, clip: &ClipInput) -> InputInfo {
     let mut media = clip.info.clone();
     // Export writes its own chapters.
@@ -633,11 +623,8 @@ fn input_info(req: &ExportRequest, clip: &ClipInput) -> InputInfo {
     }
 }
 
-/// What the re-encode needs beyond the request.
 struct Encoding {
-    /// With the encoder that will be used and an even size.
     options: TranscodeOptions,
-    /// None if no encoder will do, which blocks.
     target: Option<VideoTarget>,
     inputs: Vec<(ClipId, InputInfo)>,
     lost: Vec<StreamKey>,
@@ -707,7 +694,6 @@ fn dropped(name: &str, stream: usize, codec: &str) -> MessageKey {
     }
 }
 
-/// Whether the packets of both decode with one set of parameters.
 fn same_audio_setup(a: &SourceStream, b: &SourceStream) -> bool {
     // SAFETY: both parameters own their structs; extradata holds `extradata_size` bytes.
     unsafe {
@@ -726,8 +712,6 @@ fn same_audio_setup(a: &SourceStream, b: &SourceStream) -> bool {
     }
 }
 
-/// A re-encoded join takes the first file's tracks and picture format.
-/// Everything a later file loses or has changed is listed.
 fn check_join(encoding: &mut Encoding, out: &mut ExportPlan) {
     let Some(((_, first), rest)) = encoding.inputs.split_first() else {
         return;
@@ -936,7 +920,6 @@ fn protected_paths(inp: &PlanInputs) -> Vec<PathBuf> {
         .collect()
 }
 
-/// `lost`: what re-encoding drops on its own.
 fn source_plan(req: &ExportRequest, clip: &ClipInput, lost: &[StreamKey]) -> Option<SourcePlan> {
     let video = clip.params.video.as_ref()?;
     let video_stream = video.stream;
@@ -964,9 +947,7 @@ fn source_plan(req: &ExportRequest, clip: &ClipInput, lost: &[StreamKey]) -> Opt
     })
 }
 
-/// An H.264 part copied from a non-IDR keyframe onto another one decodes out
-/// of order and loses frames; so does an HEVC one whose keyframe has pictures
-/// shown before it. A re-encoded start does not have the problem.
+/// Copying a part that starts on open GOP onto another loses frames; a re-encoded start does not.
 fn block_open_gop_joins(parts: &[(Selected, PartPlan)], out: &mut ExportPlan) {
     for (sel, part) in parts.iter().skip(1) {
         let copied = matches!(
@@ -990,7 +971,6 @@ fn block_open_gop_joins(parts: &[(Selected, PartPlan)], out: &mut ExportPlan) {
     }
 }
 
-/// One entry of `parts` per name item.
 fn name_parts(
     req: &ExportRequest,
     inp: &PlanInputs,

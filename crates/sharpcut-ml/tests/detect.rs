@@ -24,7 +24,6 @@ fn tensor_is_planar_bgr_at_the_top_left_and_padded() {
 
 #[test]
 fn decoded_boxes_are_fractions_of_the_picture() {
-    // A 64x32 picture fills the top half of the input.
     let mut out = vec![0.0f32; 4 * 7];
     out[..7].copy_from_slice(&[8.0, 8.0, 16.0, 16.0, 0.9, 1.0, 0.0]);
     let d = decode(
@@ -87,7 +86,6 @@ fn nonsense_values_are_dropped() {
     );
 }
 
-/// Two cells of four boxes, as YOLOv8 exports: [attributes, boxes].
 #[test]
 fn yolov8_columns_are_decoded_and_suppressed() {
     let boxes: [[f32; 6]; 4] = [
@@ -100,7 +98,6 @@ fn yolov8_columns_are_decoded_and_suppressed() {
     let d = decode(&[&out], &manifest("yolov8"), (32, 32), 0.5, 0.45, None);
     let got: Vec<_> = d.iter().map(|d| (d.class, d.score, d.x, d.y)).collect();
     assert_eq!(got, [(0, 0.9, 0.0, 0.0), (1, 0.7, 0.5, 0.5)]);
-    // A looser overlap limit keeps the near twin.
     assert_eq!(
         decode(&[&out], &manifest("yolov8"), (32, 32), 0.5, 0.95, None).len(),
         3
@@ -126,7 +123,6 @@ fn end_to_end_rows_are_corners_score_and_class() {
     assert_eq!((d[0].class, d[0].w, d[0].h), (1, 0.5, 0.5));
 }
 
-/// Rows of `[cx, cy, w, h]` and of class logits with a trailing "no object".
 #[test]
 fn detr_takes_the_softmax_without_the_no_object_column() {
     let boxes = [0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 0.5, 0.5];
@@ -140,7 +136,6 @@ fn detr_takes_the_softmax_without_the_no_object_column() {
 
 #[test]
 fn detr_boxes_cover_the_input_so_the_padding_is_removed() {
-    // The picture fills the top half.
     let boxes = [0.5, 0.25, 0.5, 0.5];
     let m = Manifest::parse(&MANIFEST.replace(
         "layout = \"yolox-decoded\"",
@@ -152,7 +147,6 @@ fn detr_boxes_cover_the_input_so_the_padding_is_removed() {
     assert_eq!((d[0].x, d[0].y, d[0].w, d[0].h), (0.25, 0.0, 0.5, 1.0));
 }
 
-/// Column 0 is the background, boxes are corners as fractions.
 #[test]
 fn ssd_rows_are_suppressed() {
     let boxes = [

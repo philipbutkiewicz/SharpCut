@@ -1,5 +1,3 @@
-//! Small JPEG pictures from single key frame packets.
-
 use ff::format::Pixel;
 use ff::software::scaling;
 use ffmpeg_next as ff;
@@ -21,7 +19,7 @@ fn even(v: u32) -> u32 {
 }
 
 impl ThumbDecoder {
-    /// Decodes on the calling thread only, so it never competes with playback for cores.
+    /// On the calling thread only, so it never competes with playback for cores.
     pub fn new(params: ff::codec::Parameters, height: u32) -> Result<ThumbDecoder, MediaError> {
         crate::probe::init();
         let rotation = crate::probe::rotation(&params);
@@ -51,7 +49,7 @@ impl ThumbDecoder {
     }
 }
 
-/// Turns a YUV420 picture of even sides clockwise by 90, 180 or 270 degrees.
+/// Even sides only.
 fn rotate(src: &ff::frame::Video, rotation: u16) -> ff::frame::Video {
     let (w, h) = (src.width(), src.height());
     let (ow, oh) = if rotation == 180 { (w, h) } else { (h, w) };
@@ -130,7 +128,6 @@ fn encode(frame: &ff::frame::Video, height: u32, rotation: u16) -> Result<Vec<u8
     out.data().map(<[u8]>::to_vec).ok_or(MediaError::Decode)
 }
 
-/// Width, height and RGBA pixels of a JPEG.
 pub fn decode_jpeg(data: &[u8]) -> Result<(u32, u32, Vec<u8>), MediaError> {
     crate::probe::init();
     let fail = |_| MediaError::Decode;

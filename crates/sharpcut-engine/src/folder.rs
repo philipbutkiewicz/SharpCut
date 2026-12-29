@@ -9,14 +9,13 @@ pub const VIDEO_EXTENSIONS: &[&str] = &[
     "ogv", "ogm", "mxf",
 ];
 
-/// A choice in the open dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaFilter {
     Video(&'static [&'static str]),
     All,
 }
 
-/// macOS derives the allowed types from the filters: any filter greys out the other files and `*` hides them all, so it gets none and every file can be picked. Elsewhere Video comes first and All files after it.
+/// Any filter on macOS greys out other files and `*` hides them all, so it gets none.
 pub fn media_filters(macos: bool) -> &'static [MediaFilter] {
     const OTHER: &[MediaFilter] = &[MediaFilter::Video(VIDEO_EXTENSIONS), MediaFilter::All];
     if macos { &[] } else { OTHER }
@@ -25,12 +24,10 @@ pub fn media_filters(macos: bool) -> &'static [MediaFilter] {
 #[derive(Debug, Default)]
 pub struct FolderListing {
     pub videos: Vec<PathBuf>,
-    /// Visible files that are not videos.
     pub skipped: usize,
 }
 
-/// The videos of `dir`, and of the folders below it when `recursive`. Linked and hidden folders
-/// are not entered, and one that cannot be read is passed over.
+/// Linked and hidden folders are not entered, unreadable ones are passed over.
 pub fn videos_under(dir: &Path, recursive: bool) -> io::Result<Vec<PathBuf>> {
     let mut videos = list_videos(dir)?.videos;
     if recursive {
@@ -47,7 +44,7 @@ pub fn videos_under(dir: &Path, recursive: bool) -> io::Result<Vec<PathBuf>> {
     Ok(videos)
 }
 
-/// The videos directly in `dir`, in natural name order. Subfolders, hidden files and project files are not counted as skipped.
+/// Subfolders, hidden files and project files are not counted as skipped.
 pub fn list_videos(dir: &Path) -> io::Result<FolderListing> {
     let mut out = FolderListing::default();
     // One bad entry must not hide the folder's other videos.
@@ -93,7 +90,6 @@ pub(crate) fn is_hidden(entry: &fs::DirEntry) -> bool {
     entry.file_name().to_string_lossy().starts_with('.')
 }
 
-/// Case-insensitive, with runs of digits compared as numbers.
 pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (la, lb) = (a.to_lowercase(), b.to_lowercase());
     let (mut x, mut y) = (la.as_str(), lb.as_str());

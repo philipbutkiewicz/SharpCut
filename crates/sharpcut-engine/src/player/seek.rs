@@ -8,34 +8,26 @@ const MICROS: Rational = Rational::new(1, 1_000_000);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum GoalKind {
     Exact,
-    /// The first frame decoded after the keyframe at or before the target.
     Scrub,
-    /// The last frame before the target, for stepping back without an index.
     Before,
 }
 
-/// What the video thread must present for the current seek generation.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Goal {
     pub generation: u64,
-    /// Timeline time.
     pub target: Timestamp,
     pub kind: GoalKind,
     /// Bumped when a forward step moves the target inside one generation.
     pub serial: u64,
-    /// How far before the target the demuxer was sent, in microseconds.
+    /// In microseconds.
     pub back: i64,
-    /// The video thread holds the frame at `target` already.
     pub cached: bool,
-    /// A step without a frame list: no frame where it leads means the clip ended or began,
-    /// whatever the average frame period says. `Some(forward)` is the direction of the step.
+    /// A step without a frame list: no frame there means the clip ended or began. True is forward.
     pub step: Option<bool>,
 }
 
-/// Queues are cleared before the generation changes. The other order lets the
-/// demuxer push the first item of the new generation, which the clear then
-/// throws away. Stale items that land after the clear are dropped by the
-/// generation check instead.
+/// Queues are cleared before the generation changes, else the clear eats the new generation's
+/// first item. Stale items after the clear are dropped by the generation check.
 pub(super) fn publish_seek<R>(
     video_q: &Queue<Item>,
     audio_q: &Queue<Item>,
@@ -50,26 +42,21 @@ pub(super) fn publish_seek<R>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StepPlan {
     Nothing,
-    /// Present the first frame at or after this time.
     To(Timestamp),
-    /// No frame list yet: present the last frame before this time.
     Before(Timestamp),
 }
 
-/// A back step from a frame at or before the start of its clip leaves the clip for certain. Any
-/// other step is tried, and the decoder says when it finds nothing.
+/// From a frame at or before the clip start a back step leaves it for certain.
 pub(super) fn starts_clip(at: i64, start: i64) -> bool {
     at <= start
 }
 
-/// What a step goal carries: its direction, when the decoder has to tell that the clip ended or
-/// began. Not with a frame list, and not for the frame across a clip edge, which is a plain seek.
+/// `None` with a frame list and across a clip edge, which is a plain seek.
 pub(super) fn step_flag(list: bool, crossed: bool, forward: bool) -> Option<bool> {
     (!list && !crossed).then_some(forward)
 }
 
-/// `at` is the frame on screen. Without a frame list, forward steps ask for
-/// the first frame after `at`, which cannot tell whether one exists.
+/// Without a frame list a forward step cannot tell whether a frame exists.
 pub(super) fn plan_step(frames: Option<&[Timestamp]>, at: Timestamp, forward: bool) -> StepPlan {
     match (frames, forward) {
         (Some(list), true) => {

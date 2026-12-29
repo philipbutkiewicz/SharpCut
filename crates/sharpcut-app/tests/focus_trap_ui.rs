@@ -209,7 +209,6 @@ fn press(win: &MainWindow, text: impl Into<SharedString>) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-// Every callback a control behind a dialog can reach.
 fn watch_background(win: &MainWindow, hit: &Count) {
     let s = win.global::<AppState>();
     macro_rules! watch {

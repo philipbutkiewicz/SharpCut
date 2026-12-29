@@ -1,4 +1,3 @@
-//! Optional download of pretrained models from their authors' releases.
 //! Licences checked 2026-12-18, see docs/THIRD_PARTY.md.
 
 use std::fs;
@@ -20,24 +19,20 @@ macro_rules! yolox {
     };
 }
 
-/// What a model is for, for the UI to say in its own words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finds {
     Objects,
-    /// Exposed and covered body parts, to cut such scenes out.
     Nudity,
     Faces,
 }
 
 #[derive(Clone, Copy)]
 enum Family {
-    /// Input side.
     Yolox(u32),
     NudeNet,
     UltraFace,
 }
 
-/// The model inside a downloaded zip archive (a Python wheel).
 struct Member {
     name: &'static str,
     bytes: u64,
@@ -47,7 +42,6 @@ struct Member {
 pub struct Pretrained {
     pub name: &'static str,
     pub finds: Finds,
-    /// Of the download.
     pub bytes: u64,
     url: &'static str,
     sha256: &'static str,
@@ -56,7 +50,6 @@ pub struct Pretrained {
 }
 
 impl Pretrained {
-    /// The id it gets in the store.
     pub fn id(&self) -> String {
         self.manifest().id()
     }
@@ -86,7 +79,6 @@ impl Pretrained {
                     &COCO,
                 )
             }
-            // As its nudenet.py prepares and filters.
             Family::NudeNet => {
                 (input.width, input.height) = (320, 320);
                 input.pad = 0;
@@ -99,7 +91,6 @@ impl Pretrained {
                     &NUDENET,
                 )
             }
-            // As in the model's README.
             Family::UltraFace => {
                 (input.width, input.height) = (640, 480);
                 input.scale = 1.0;
@@ -226,7 +217,6 @@ pub const CATALOG: &[Pretrained] = &[
     },
 ];
 
-/// One file of a zip archive, at most `size` bytes of it.
 fn unzip(zip: &[u8], name: &str, size: u64) -> Option<Vec<u8>> {
     let number = |at: usize, len: usize| {
         let bytes = zip.get(at..at.checked_add(len)?)?;
@@ -278,7 +268,6 @@ fn net(e: impl std::fmt::Display) -> MlError {
     MlError::Network(e.to_string())
 }
 
-/// Writes exactly the expected file or fails.
 fn receive(
     mut from: impl Read,
     to: &mut impl Write,
@@ -311,7 +300,6 @@ fn receive(
     Ok(())
 }
 
-/// Returns the id of the installed model.
 pub fn download(
     store: &ModelStore,
     model: &Pretrained,

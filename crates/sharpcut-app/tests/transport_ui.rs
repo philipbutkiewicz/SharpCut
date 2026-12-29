@@ -327,7 +327,6 @@ fn a_preset_picked_or_typed_leaves_custom_mode() {
         assert_eq!(exists(&win, "Custom speed"), row == "Custom");
     };
 
-    // A typed preset is that preset, also when the rate does not change.
     for (text, speed, row) in [("1", 1.0, "1x"), ("2", 2.0, "2x"), ("2x", 2.0, "2x")] {
         pick("Custom");
         enter(text);
@@ -335,7 +334,6 @@ fn a_preset_picked_or_typed_leaves_custom_mode() {
     }
     pick("1x");
     shows(1.0, "1x");
-    // Picking a preset while the field is open, at the rate already playing.
     pick("Custom");
     pick("1x");
     shows(1.0, "1x");

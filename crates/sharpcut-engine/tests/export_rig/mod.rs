@@ -1,4 +1,3 @@
-//! A real Session driven to export, shared by the export matrix and failure tests.
 #![allow(dead_code)]
 
 use std::fs;
@@ -24,7 +23,6 @@ const US: Rational = Rational::new(1, 1_000_000);
 
 pub struct Source {
     pub path: PathBuf,
-    /// Segment time of source frame n.
     pub times: Vec<Timestamp>,
     pub duration: Timestamp,
     offset: i64,
@@ -180,7 +178,6 @@ impl Rig {
         }
     }
 
-    /// Frames `from..to` of source `clip`.
     pub fn mark(&mut self, clip: usize, from: u32, to: u32) -> SegmentId {
         let at = self.timeline(clip, self.sources[clip].times[from as usize]);
         self.edit(at, UiCommand::InsertCut);
@@ -231,7 +228,6 @@ impl Rig {
         self.done()
     }
 
-    /// Plans, expects no blocker, exports, expects every part done.
     pub fn run(&self, req: &ExportRequest) -> (ExportPlan, ExportReport) {
         let plan = self.plan(req);
         assert!(plan.can_start(), "{:?}", plan.blockers);
@@ -249,7 +245,6 @@ impl Rig {
         (plan, report)
     }
 
-    /// The source frames a planned part holds.
     pub fn frames(&self, part: &PartPlan) -> Range<u32> {
         let clip = self
             .segments
@@ -260,7 +255,6 @@ impl Rig {
         let mut clips: Vec<_> = self.segments.iter().map(|s| s.clip).collect();
         clips.sort();
         clips.dedup();
-        // Clip ids follow the order of the files.
         let i = if self.sources.len() == 1 {
             0
         } else {
@@ -339,8 +333,7 @@ pub fn counters(f: &Facts) -> Vec<u32> {
     f.frame_counters.iter().map(|c| c.unwrap()).collect()
 }
 
-/// `got` is the parts in order. Unless `exact`, a part may be followed by up to
-/// two reference frames from past its end.
+/// Unless `exact`, a part may be followed by up to two reference frames from past its end.
 pub fn assert_parts(got: &[u32], parts: &[Range<u32>], exact: bool) {
     let mut at = 0;
     for (n, part) in parts.iter().enumerate() {
@@ -368,7 +361,6 @@ pub fn assert_parts(got: &[u32], parts: &[Range<u32>], exact: bool) {
     assert_eq!(at, got.len(), "extra frames {:?} in {got:?}", &got[at..]);
 }
 
-/// MP4 and MOV trim the tail with their edit list.
 pub fn trims(c: Container) -> bool {
     matches!(c, Container::Mp4 | Container::Mov)
 }

@@ -51,7 +51,6 @@ fn cancel_kills_grandchildren_too() {
 fn a_paused_tree_stands_still_and_goes_on() {
     let dir = tempfile::tempdir().unwrap();
     let mark = dir.path().join("ticks");
-    // The writer is a grandchild.
     let script = format!(
         "(for i in $(seq 40); do echo . >> '{}'; sleep 0.05; done) & echo up; wait",
         mark.display()

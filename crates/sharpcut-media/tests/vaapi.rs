@@ -1,4 +1,3 @@
-//! Needs a GPU: passes with a note where no VAAPI encoder is found.
 #![cfg(target_os = "linux")]
 
 use std::path::Path;
@@ -85,8 +84,7 @@ fn psnr(a: &Path, b: &str) -> f64 {
     compare(a, b, &[]).0
 }
 
-/// Average and worst picture. `seek` goes before both inputs; a file without an
-/// index loses pictures even with `-ss 0`.
+/// `seek` goes before both inputs; a file without an index loses pictures even with `-ss 0`.
 fn compare(a: &Path, b: &str, seek: &[&str]) -> (f64, f64) {
     let mut args = seek.to_vec();
     args.extend(["-i", a.to_str().unwrap()]);
@@ -114,7 +112,6 @@ fn key_frames(path: &Path) -> usize {
     input.packets().filter(|(_, p)| p.is_key()).count()
 }
 
-/// A key frame every 5 s: the headers in the file must fit the later ones too.
 #[test]
 fn later_key_frames_decode_in_every_container() {
     let list = found();
@@ -207,7 +204,6 @@ fn full_hd_comes_out_whole_and_close_to_the_source() {
                 let f = inspect(&out);
                 assert_eq!((f.decode_errors, f.dts_errors), (0, 0), "{what}");
                 assert_eq!(f.video_pts_us.len(), 120, "{what}");
-                // Fails when the shown size is not the source's.
                 let db = psnr(&out, input);
                 let kbps = std::fs::metadata(&out).unwrap().len() * 8 / 4000;
                 println!("{what}: {db:.1} dB, {kbps} kbps");

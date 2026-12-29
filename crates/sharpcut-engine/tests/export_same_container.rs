@@ -1,5 +1,3 @@
-//! "Same as source" through a real Session: each container comes out as itself where it can, else as the nearest one, said in a warning.
-
 mod export_rig;
 mod support;
 
@@ -298,7 +296,6 @@ fn a_mislabelled_extension_is_judged_by_its_streams() {
     }));
 }
 
-/// Measured with a real copy into each container, next to what the plan says.
 #[test]
 fn which_copies_lose_the_rotation() {
     if !x264_or_skip() {

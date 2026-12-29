@@ -1,5 +1,3 @@
-//! The plain English `<output>.log` written next to an exported file.
-
 use sharpcut_media::remote;
 use std::fmt::Write as _;
 use std::fs;
@@ -15,7 +13,7 @@ use super::outputs::OutputSet;
 use super::types::*;
 use crate::messages::MessageKey;
 
-/// First line of every log: a file without it is never replaced.
+/// A file without this first line is never replaced.
 const MARKER: &str = "SharpCut export log\n";
 
 pub(super) fn write(
@@ -66,7 +64,7 @@ fn is_ours(path: &Path) -> bool {
         .is_ok_and(|()| head == MARKER.as_bytes())
 }
 
-/// Without the `\\?\` prefix that canonical Windows paths carry.
+/// Canonical Windows paths carry `\\?\`.
 fn shown(path: &Path) -> String {
     if remote::is_remote(path) {
         return remote::display_url(path);
@@ -101,7 +99,6 @@ fn render(
     outcome: &Outcome,
 ) -> String {
     let mut s = MARKER.to_string();
-    // Writing into a String cannot fail.
     macro_rules! line {
         ($($t:tt)*) => {
             let _ = writeln!(s, $($t)*);
@@ -263,7 +260,7 @@ fn time(t: Timestamp) -> String {
     )
 }
 
-/// `secs` since 1970 as a civil date (Howard Hinnant's days algorithm).
+/// Howard Hinnant's days algorithm; `secs` since 1970.
 fn utc(secs: u64) -> String {
     let z = (secs / 86_400) as i64 + 719_468;
     let era = z / 146_097;

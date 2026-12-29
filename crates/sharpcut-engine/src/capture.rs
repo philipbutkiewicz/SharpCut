@@ -1,5 +1,3 @@
-//! Saving the frame at the playhead as an image file.
-
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -15,13 +13,12 @@ use crate::settings::ExportSettings;
 
 pub struct CaptureJob {
     pub source: PathBuf,
-    /// From the start of the source.
     pub at: Timestamp,
     pub format: ImageFormat,
     pub dir: PathBuf,
 }
 
-/// Next to the source, or the export working folder as set. An address, or an unset working folder, has the pictures folder.
+/// An address, or an unset working folder, saves to the pictures folder.
 pub fn output_dir(source: &Path, export: &ExportSettings) -> PathBuf {
     let next_to = || {
         source
@@ -55,7 +52,6 @@ fn timecode(t: Timestamp) -> String {
     )
 }
 
-/// `<video>-<hh-mm-ss.mmm>.<ext>`
 pub fn file_name(source: &Path, shown: Timestamp, format: ImageFormat) -> String {
     let named = remote::name(source);
     let stem = named
@@ -67,7 +63,7 @@ pub fn file_name(source: &Path, shown: Timestamp, format: ImageFormat) -> String
     sanitise(&raw, &FsProfile::strictest())
 }
 
-/// Creates the file, numbering the name (`-2`, `-3`) while it is taken. Nothing is ever replaced.
+/// Numbers the name while taken; nothing is replaced.
 fn create_new(dir: &Path, name: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
     let path = Path::new(name);
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();

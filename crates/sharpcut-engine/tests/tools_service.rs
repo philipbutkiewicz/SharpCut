@@ -1,5 +1,3 @@
-//! The tool commands through a real Session.
-
 mod support;
 
 use std::fs;
@@ -215,7 +213,6 @@ fn an_enqueue_cancelled_before_it_is_queued_never_runs() {
             _ => false,
         });
         assert!(!queued);
-        // A later Start is not affected.
         r.send(ToolCommand::Enqueue(request(2)));
         r.until(|e| matches!(e, ToolEvent::Enqueued(_)).then_some(()));
     }

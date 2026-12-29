@@ -116,7 +116,6 @@ fn a_gif_is_silent_and_never_faster_than_asked() {
     assert_eq!(rate_of(&conform(&o, Some(&slow))), None);
     let fast = source(640, 360, (60, 1));
     assert_eq!(rate_of(&conform(&o, Some(&fast))), Some((15, 1)));
-    // GIF players cannot show more than 50.
     o.max_fps = None;
     assert_eq!(rate_of(&conform(&o, Some(&fast))), Some((50, 1)));
 }

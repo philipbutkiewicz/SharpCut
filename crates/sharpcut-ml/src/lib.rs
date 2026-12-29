@@ -1,5 +1,3 @@
-//! ONNX object detection: manifest, installed models, inference and downloads.
-
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod dawn;
 mod detect;
@@ -27,9 +25,7 @@ pub const MODEL_FILE: &str = "model.onnx";
 pub enum MlError {
     Manifest(String),
     Io(std::io::Error),
-    /// The runtime could not load or run the model.
     Model(String),
-    /// Tensor shapes do not match the manifest.
     Shape,
     Digest,
     Exists,

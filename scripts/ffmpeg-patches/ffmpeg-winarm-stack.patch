@@ -1,0 +1,517 @@
+diff --git a/libavcodec/aarch64/h26x/epel_neon.S b/libavcodec/aarch64/h26x/epel_neon.S
+index 235e3f5..ea6033c 100644
+--- a/libavcodec/aarch64/h26x/epel_neon.S
++++ b/libavcodec/aarch64/h26x/epel_neon.S
+@@ -2823,7 +2823,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv4_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2838,7 +2838,7 @@ endfunc
+ function ff_vvc_put_epel_hv4_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #8
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2853,7 +2853,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv6_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2868,7 +2868,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv8_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2883,7 +2883,7 @@ endfunc
+ function ff_vvc_put_epel_hv8_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #8
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2898,7 +2898,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv12_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2913,7 +2913,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv16_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2928,7 +2928,7 @@ endfunc
+ function ff_vvc_put_epel_hv16_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #8
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -2943,7 +2943,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_hv24_8_\suffix, export=1
+         add             w10, w3, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x5, x30, [sp, #-32]!
+         stp             x0, x3, [sp, #16]
+         add             x0, sp, #32
+@@ -3213,7 +3213,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv4_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -3232,7 +3232,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv6_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -3251,7 +3251,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv8_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -3270,7 +3270,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv12_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -3289,7 +3289,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv16_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -3308,7 +3308,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_uni_hv24_8_\suffix, export=1
+         add             w10, w4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4201,7 +4201,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv4_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4223,7 +4223,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv6_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4245,7 +4245,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv8_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4267,7 +4267,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv12_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4289,7 +4289,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv16_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4311,7 +4311,7 @@ function ff_hevc_put_hevc_epel_uni_w_hv24_8_\suffix, export=1
+ 
+         add             x10, x4, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10     // tmp_array
++        sub_sp          x10     // tmp_array
+         str             x30, [sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4596,7 +4596,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv4_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4616,7 +4616,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv6_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4636,7 +4636,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv8_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4656,7 +4656,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv12_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4676,7 +4676,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv16_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4696,7 +4696,7 @@ endfunc
+ function ff_hevc_put_hevc_epel_bi_hv24_8_\suffix, export=1
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4717,7 +4717,7 @@ function ff_hevc_put_hevc_epel_bi_hv32_8_\suffix, export=1
+         str             d8, [sp, #-16]!
+         add             w10, w5, #3
+         lsl             x10, x10, #7
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-48]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+diff --git a/libavcodec/aarch64/h26x/qpel_neon.S b/libavcodec/aarch64/h26x/qpel_neon.S
+index 423db38..660876c 100644
+--- a/libavcodec/aarch64/h26x/qpel_neon.S
++++ b/libavcodec/aarch64/h26x/qpel_neon.S
+@@ -2652,7 +2652,7 @@ function ff_hevc_put_hevc_qpel_uni_hv4_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x30, x14,[sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2673,7 +2673,7 @@ function ff_hevc_put_hevc_qpel_uni_hv6_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x30, x14,[sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2694,7 +2694,7 @@ function ff_hevc_put_hevc_qpel_uni_hv8_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x30, x14,[sp, #-48]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2715,7 +2715,7 @@ function ff_hevc_put_hevc_qpel_uni_hv12_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2739,7 +2739,7 @@ function ff_hevc_put_hevc_qpel_uni_hv16_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2782,7 +2782,7 @@ function ff_hevc_put_hevc_qpel_uni_hv32_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2806,7 +2806,7 @@ function ff_hevc_put_hevc_qpel_uni_hv48_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -2834,7 +2834,7 @@ function ff_hevc_put_hevc_qpel_uni_hv64_8_\suffix, export=1
+         add             w10, w4, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x6, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -4427,7 +4427,7 @@ function ff_hevc_put_hevc_qpel_hv4_8_\suffix, export=1
+         mov             x7, #128
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4446,7 +4446,7 @@ function ff_vvc_put_qpel_hv4_8_\suffix, export=1
+         add             w10, w3, #8
+         lsl             x10, x10, #8
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4466,7 +4466,7 @@ function ff_hevc_put_hevc_qpel_hv6_8_\suffix, export=1
+         mov             x7, #128
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4486,7 +4486,7 @@ function ff_hevc_put_hevc_qpel_hv8_8_\suffix, export=1
+         lsl             x10, x10, #7
+         sub             x1, x1, x2, lsl #1
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4505,7 +4505,7 @@ function ff_vvc_put_qpel_hv8_8_\suffix, export=1
+         lsl             x10, x10, #8
+         sub             x1, x1, x2, lsl #1
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4524,7 +4524,7 @@ function ff_hevc_put_hevc_qpel_hv12_8_\suffix, export=1
+         lsl             x10, x10, #7
+         sub             x1, x1, x2, lsl #1
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4544,7 +4544,7 @@ function ff_hevc_put_hevc_qpel_hv16_8_\suffix, export=1
+         lsl             x10, x10, #7
+         sub             x1, x1, x2, lsl #1
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4563,7 +4563,7 @@ function ff_vvc_put_qpel_hv16_8_\suffix, export=1
+         lsl             x10, x10, #8
+         sub             x1, x1, x2, lsl #1
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4599,7 +4599,7 @@ function ff_hevc_put_hevc_qpel_hv32_8_\suffix, export=1
+         lsl             x10, x10, #7
+         sub             x1, x1, x2
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4619,7 +4619,7 @@ function ff_vvc_put_qpel_hv32_8_\suffix, export=1
+         lsl             x10, x10, #8
+         sub             x1, x1, x2
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x5,  x30, [sp, #-48]!
+         stp             x0,  x3,  [sp, #16]
+         str             x14,      [sp, #32]
+@@ -4725,7 +4725,7 @@ DISABLE_I8MM
+         stp             x26, x27, [sp, #64]
+         mov             x19, sp
+         mov             x11, #(HEVC_MAX_PB_SIZE*(HEVC_MAX_PB_SIZE+8)*2)
+-        sub             sp, sp, x11
++        sub_sp          x11
+         mov             x20, x0
+         mov             x21, x1
+         mov             x0, sp
+@@ -5278,7 +5278,7 @@ function ff_hevc_put_hevc_qpel_bi_hv4_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5301,7 +5301,7 @@ function ff_hevc_put_hevc_qpel_bi_hv6_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5324,7 +5324,7 @@ function ff_hevc_put_hevc_qpel_bi_hv8_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5366,7 +5366,7 @@ function ff_hevc_put_hevc_qpel_bi_hv16_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5409,7 +5409,7 @@ function ff_hevc_put_hevc_qpel_bi_hv32_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10         // tmp_array
++        sub_sp          x10         // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5434,7 +5434,7 @@ function ff_hevc_put_hevc_qpel_bi_hv48_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+@@ -5463,7 +5463,7 @@ function ff_hevc_put_hevc_qpel_bi_hv64_8_\suffix, export=1
+         add             w10, w5, #8
+         lsl             x10, x10, #7
+         mov             x14, sp
+-        sub             sp, sp, x10 // tmp_array
++        sub_sp          x10 // tmp_array
+         stp             x7, x30, [sp, #-64]!
+         stp             x4, x5, [sp, #16]
+         stp             x0, x1, [sp, #32]
+diff --git a/libavutil/aarch64/asm.S b/libavutil/aarch64/asm.S
+index 2779735..f7a6971 100644
+--- a/libavutil/aarch64/asm.S
++++ b/libavutil/aarch64/asm.S
+@@ -338,3 +338,18 @@ ELF     .size   \name, . - \name
+ 
+ #define x18 do_not_use_x18
+ #define w18 do_not_use_w18
++
++// Windows grows the stack one page at a time: touch each one. Changes \size.
++.macro sub_sp size
++#ifdef _WIN32
++98:
++        sub             \size, \size, #4096
++        tbnz            \size, #63, 99f
++        sub             sp,  sp,  #4096
++        str             xzr, [sp]
++        b               98b
++99:
++        add             \size, \size, #4096
++#endif
++        sub             sp,  sp,  \size
++.endm

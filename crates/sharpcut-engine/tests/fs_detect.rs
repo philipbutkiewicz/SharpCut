@@ -228,8 +228,7 @@ fn folder_denied_by_acl_is_read_only() {
     let probe = sharpcut_engine::fs_detect::system_probe();
     let direct = probe.probe(&locked).unwrap().read_only;
     let below = probe.probe(&locked.join("new")).unwrap().read_only;
-    // CreateDirectoryW asks for backup intent, so an elevated session (sshd) with
-    // SeRestorePrivilege makes folders despite the deny entry. Files get no such pass.
+    // An elevated session (sshd, SeRestorePrivilege) makes folders despite the deny entry.
     let made = locked.join("made");
     let can_mkdir = std::fs::create_dir(&made).is_ok();
     if can_mkdir {

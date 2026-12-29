@@ -83,7 +83,6 @@ fn two_chapters_warns_too_few() {
 
 #[test]
 fn nine_second_chapter_warns_too_short() {
-    // Length runs to the next start, not to the segment's own end.
     let segs = [
         seg(0, Some(2_000), "A"),
         seg(10_000, Some(12_000), "B"),

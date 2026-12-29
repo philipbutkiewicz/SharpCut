@@ -5,11 +5,8 @@ import { DialogFrame } from "controls/dialog-frame.slint";
 
 export global WorkingFolderState {
     in property <bool> shown;
-    // The project's own folder as chosen so far; empty is none.
     in property <string> own;
-    // What an export would use with this choice.
     in property <string> effective;
-    // 0 this project, 1 the default in Settings, 2 none.
     in property <int> source;
     in property <string> error;
     in property <bool> can-apply;

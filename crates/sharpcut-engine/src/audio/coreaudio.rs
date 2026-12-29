@@ -1,5 +1,3 @@
-//! Exclusive mode on macOS: hog mode, the stream's physical format, and an IOProc.
-
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
@@ -31,13 +29,13 @@ const NON_INTERLEAVED: u32 = 1 << 5;
 const NON_MIXABLE: u32 = 1 << 6;
 const CHANGE_TIMEOUT: Duration = Duration::from_millis(1500);
 const SYSTEM: u32 = 1; // kAudioObjectSystemObject
-/// Also what a default is that does not exist.
+/// Also what a nonexistent default is.
 const NO_DEVICE: u32 = 0; // kAudioObjectUnknown
 const GLOBAL: u32 = u32::from_be_bytes(*b"glob");
 const OUTPUT: u32 = u32::from_be_bytes(*b"outp");
 
 static RECOVERY: OnceLock<Journal> = OnceLock::new();
-/// The default output while this process holds it: macOS reports another one then.
+/// While this process hogs the default, macOS reports another one.
 static HELD_DEFAULT: Mutex<Option<u32>> = Mutex::new(None);
 
 fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
@@ -127,7 +125,7 @@ fn streams(device: u32) -> Vec<u32> {
     get_all(device, kAudioDevicePropertyStreams, OUTPUT)
 }
 
-/// Named the way cpal names it, so that the stored setting means the same device.
+/// Named as cpal does, so that the stored setting means the same device.
 fn name(device: u32) -> Option<String> {
     string(device, kAudioDevicePropertyDeviceNameCFString, OUTPUT)
 }
@@ -167,7 +165,7 @@ fn alive(device: u32) -> bool {
     get::<u32>(device, kAudioDevicePropertyDeviceIsAlive, GLOBAL).is_some_and(|a| a != 0)
 }
 
-/// The process holding the device, or -1.
+/// -1 if none.
 fn holder(device: u32) -> i32 {
     get(device, kAudioDevicePropertyHogMode, GLOBAL).unwrap_or(-1)
 }
@@ -246,7 +244,6 @@ fn current(stream: u32) -> Option<Physical> {
         .map(|a| physical(&a))
 }
 
-/// Each offered format at each rate it covers.
 fn expand(ranged: &AudioStreamRangedDescription) -> Vec<Physical> {
     let range = ranged.mSampleRateRange;
     let mut rates: Vec<f64> = RATES
@@ -266,7 +263,7 @@ fn expand(ranged: &AudioStreamRangedDescription) -> Vec<Physical> {
         .collect()
 }
 
-/// Sets the format and waits: CoreAudio applies it after the call returns.
+/// CoreAudio applies the format after the call returns: wait.
 fn set_format(device: u32, stream: u32, wanted: &Physical) -> bool {
     if current(stream).as_ref() == Some(wanted) {
         return true;
@@ -295,7 +292,6 @@ fn set_format(device: u32, stream: u32, wanted: &Physical) -> bool {
     false
 }
 
-/// The device taken for this process. Dropping puts back what it changed.
 struct Claim {
     device: u32,
     uid: String,
@@ -305,12 +301,10 @@ struct Claim {
     moves: Arc<Moves>,
 }
 
-/// What the default did while it was held.
 #[derive(Default)]
 struct Moves {
-    /// Where the hog moved it to, once the watch has seen it; zero until then.
+    /// Zero until the watch has seen it.
     own: AtomicU32,
-    /// The user has picked one since.
     chosen: AtomicBool,
 }
 
@@ -409,8 +403,7 @@ unsafe extern "C-unwind" fn io_proc(
     output_time: NonNull<AudioTimeStamp>,
     data: *mut c_void,
 ) -> i32 {
-    // SAFETY: `data` is the `Io` that outlives the IOProc, and CoreAudio calls it
-    // from one thread at a time with `mNumberBuffers` buffers of f32.
+    // SAFETY: `data` is the `Io` that outlives the IOProc; calls come one thread at a time.
     unsafe {
         let io = &*data.cast::<Io>();
         let list = output.as_mut();
@@ -441,31 +434,27 @@ unsafe extern "C-unwind" fn io_proc(
     0
 }
 
-/// Removing a listener does not wait for a call already under way, and unplugging
-/// is what closes the stream. So the listener gets a token, never a pointer.
+/// Removing a listener does not wait for a running call, so it gets a token, never a pointer.
 static WATCHED: Mutex<BTreeMap<usize, Watched>> = Mutex::new(BTreeMap::new());
 
 struct Watched {
-    /// `NO_DEVICE` while there is nothing to move from: then any default is news.
+    /// `NO_DEVICE`: any default is news.
     device: u32,
     /// The stream did not open. Only the listener is left.
     alone: bool,
-    /// On the system default, rather than a device by name.
     follow: bool,
     held: Option<Held>,
     lost: Arc<Lost>,
     looks: u64,
 }
 
-/// A default this process hogs, which moves the system default by itself.
 struct Held {
     moves: Arc<Moves>,
-    /// Where the default was seen last.
     seen: u32,
 }
 
 impl Held {
-    /// With no other device to move to, the hog has nothing to move: `moves.own` says so.
+    /// With no other device to move to, the hog moves nothing: `moves.own` says so.
     fn new(device: u32, movable: bool, moves: Arc<Moves>) -> Held {
         if !movable {
             moves.own.store(device, Ordering::SeqCst);
@@ -481,7 +470,6 @@ impl Held {
 enum Report {
     Lost,
     Moved,
-    /// Moved because the device followed is gone.
     Successor,
 }
 
@@ -489,10 +477,8 @@ fn watched() -> std::sync::MutexGuard<'static, BTreeMap<usize, Watched>> {
     WATCHED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What a stream on `device` has to report, from how things are now.
-///
-/// A default device can be dead while the system still names it: nothing is said until the
-/// default has moved on, so that whoever reopens gets the successor.
+/// A default device can be dead while the system still names it: nothing is reported until the
+/// default has moved on, so whoever reopens gets the successor.
 fn judge(
     alive: bool,
     default: Option<u32>,
@@ -534,18 +520,16 @@ fn judge(
     moved.then_some(Report::Moved)
 }
 
-/// Whether giving a held default back would undo nothing the user chose since.
+/// Giving a held default back would undo no later choice of the user.
 fn restores(default: Option<u32>, device: u32, moves: &Moves) -> bool {
     let own = moves.own.load(Ordering::SeqCst);
     !moves.chosen.load(Ordering::SeqCst)
         && default.is_none_or(|d| own == 0 || d == own || d == device)
 }
 
-/// One look at the system for the listener `token`.
 struct Look {
     number: u64,
     device: u32,
-    /// Where the held default was seen last.
     seen: Option<u32>,
 }
 
@@ -602,7 +586,6 @@ unsafe extern "C-unwind" fn changed(
     0
 }
 
-/// Reports when the device goes away and, on the default, when that is another one.
 pub(super) struct Watch {
     token: usize,
     listening: Vec<(u32, u32)>,
@@ -643,7 +626,6 @@ impl Watch {
         }
     }
 
-    /// Goes on listening although the stream did not open.
     pub(super) fn without_stream(self) -> Watch {
         let lost = watched().get_mut(&self.token).map(|w| {
             w.alone = true;
@@ -677,10 +659,9 @@ impl Drop for Watch {
     }
 }
 
-/// For a stream of the system mixer on `name`, or on the default. Made before the stream
-/// picks its device, so that no change falls between the two.
+/// Made before the stream picks its device, so no change falls between the two.
 pub(super) fn watch_output(name: Option<&str>, lost: Arc<Lost>) -> Option<Watch> {
-    // What cpal opens: `find` names a hogged default, and a follower would never settle on it.
+    // `find` names a hogged default, which a follower would never settle on.
     let device = match name {
         // Without one the open fails, and the first to appear is told.
         None => default_output().unwrap_or(NO_DEVICE),
@@ -772,8 +753,7 @@ impl HwDriver for CoreAudio {
         if claim.was_default {
             lost.system_moves_default();
         }
-        // Listens before the slow format change, so that a choice made during it is seen.
-        // A local after `claim`, so that a failed open stops listening before it gives back.
+        // Listens before the slow format change. After `claim`, so it stops before the give back.
         let watch = Watch::new(device, wanted.is_none(), held, lost);
         check(watch.token);
         claim.change_format(stream, physical_format)?;
@@ -822,7 +802,6 @@ impl HwDriver for CoreAudio {
     }
 }
 
-/// Puts back the noted formats of devices nobody else holds.
 fn restore(journal: &Journal) {
     let left = journal.load();
     if left.is_empty() {
@@ -859,7 +838,6 @@ extern "C" fn at_exit() {
     }
 }
 
-/// Where to note changed formats; also undoes what an earlier run left behind.
 pub(super) fn recover(journal: Journal) {
     let journal = RECOVERY.get_or_init(|| {
         // SAFETY: `at_exit` is a plain function that does not unwind into C.
@@ -922,7 +900,6 @@ mod tests {
         assert_eq!(rates(&ranged(22_050.0, 22_050.0)), [22_050.0]);
     }
 
-    /// A device's reports, counted as (lost, moved).
     fn counted() -> (Arc<Lost>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let (lost, moved) = <(Arc<AtomicUsize>, Arc<AtomicUsize>)>::default();
         let (l, m) = (lost.clone(), moved.clone());
@@ -936,7 +913,6 @@ mod tests {
         (feed.lost.clone(), lost, moved)
     }
 
-    /// The device may go before it ever played: that is no move of its own.
     #[test]
     fn a_dead_device_moved_away_from_is_told_as_no_doing_of_its_own() {
         if default_output().is_none() {
@@ -973,7 +949,6 @@ mod tests {
         fire(live.token);
         assert_eq!(lost.load(Ordering::SeqCst), 1);
 
-        // On the default: the dead one is moved from, where there is another.
         if default_output().is_some() {
             let (report, lost, moved) = counted();
             let live = Watch::new(0, true, None, report);
@@ -987,14 +962,11 @@ mod tests {
     fn what_a_notification_means_for_a_stream() {
         use Report::{Lost, Moved, Successor};
         for (alive, default, follow, want) in [
-            // A chosen device only matters when it dies.
             (true, Some(6), false, None),
             (false, Some(5), false, Some(Lost)),
-            // The default changes to the device in use.
             (true, Some(5), true, None),
             (true, Some(6), true, Some(Moved)),
             (true, None, true, None),
-            // Dead, but still named as the default.
             (false, Some(5), true, None),
             (false, Some(6), true, Some(Successor)),
             (false, None, true, Some(Lost)),
@@ -1004,7 +976,6 @@ mod tests {
         }
     }
 
-    /// An exclusive stream of this process holds "the default" while the system names another.
     #[test]
     fn a_follower_watches_the_default_the_system_names_not_a_held_one() {
         if default_output().is_none() {
@@ -1025,21 +996,17 @@ mod tests {
         use Report::{Lost, Moved};
         let mut held = Held::new(5, true, Arc::default());
         let mut at = |alive, default| judge(alive, default, 5, true, Some(&mut held), true);
-        // Not moved yet, moved by the hog, told again.
         assert_eq!(at(true, Some(5)), None);
         assert_eq!(at(true, Some(6)), None);
         assert_eq!(at(true, Some(6)), None);
-        // The user picks another one, and then the first one again.
         assert_eq!(at(true, Some(7)), Some(Moved));
         assert_eq!(at(true, Some(7)), None);
         assert_eq!(at(true, Some(5)), None);
         assert_eq!(at(true, Some(6)), Some(Moved));
-        // The held device dies while the default stays put.
         assert_eq!(at(false, Some(6)), Some(Report::Successor));
         assert_eq!(at(false, None), Some(Lost));
         assert_eq!(held.moves.own.load(Ordering::SeqCst), 6);
 
-        // Nowhere to move it to: the next change is the user's.
         let mut alone = Held::new(5, false, Arc::default());
         let got = judge(true, Some(8), 5, true, Some(&mut alone), true);
         assert_eq!(got, Some(Moved));
@@ -1047,7 +1014,6 @@ mod tests {
 
     #[test]
     fn a_choice_reported_is_not_undone_on_release() {
-        // The user picks the held device, then the one the hog had parked the default on.
         let moves = Arc::new(Moves::default());
         let mut held = Held::new(5, true, moves.clone());
         let mut at = |default| judge(true, Some(default), 5, true, Some(&mut held), true);
@@ -1056,7 +1022,6 @@ mod tests {
         assert_eq!(at(6), Some(Report::Moved));
         assert!(!restores(Some(6), 5, &moves));
 
-        // Picks a third, then the parked one while the device is being closed.
         let moves = Arc::new(Moves::default());
         let mut held = Held::new(5, true, moves.clone());
         let mut at = |default| judge(true, Some(default), 5, true, Some(&mut held), true);
@@ -1072,7 +1037,6 @@ mod tests {
         let mut at =
             |default, seen_alive| judge(true, Some(default), 5, true, Some(&mut held), seen_alive);
         assert_eq!(at(6, true), None);
-        // Headphones off: the system moves on by itself, and may do so again.
         assert_eq!(at(7, false), None);
         assert_eq!(at(8, false), None);
         assert!(restores(Some(8), 5, &moves));
@@ -1097,11 +1061,9 @@ mod tests {
             assert_eq!(count(), 0);
             acts(&watch, alive, None);
             assert_eq!(count(), 0);
-            // With no device to look at, it reads as gone.
             acts(&watch, false, Some(5));
             assert_eq!(count(), 1, "{alone} {alive}");
         }
-        // A stream that plays on is left alone.
         let (report, lost, moved) = counted();
         let watch = Watch::new(0, true, None, report);
         watched().get_mut(&watch.token).unwrap().device = 5;
@@ -1140,7 +1102,6 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), [false]);
     }
 
-    /// Two threads look: the one that started first may act last.
     #[test]
     fn a_look_overtaken_by_a_later_one_changes_nothing() {
         let (report, _, moved) = counted();
@@ -1162,15 +1123,11 @@ mod tests {
     #[test]
     fn releasing_a_held_default_leaves_the_users_choice() {
         for (default, own_move, want) in [
-            // Where the hog put it, or where it was.
             (Some(6), 6, true),
             (Some(5), 6, true),
             (None, 6, true),
-            // The user's choice since.
             (Some(7), 6, false),
-            // Nothing watched it move.
             (Some(7), 0, true),
-            // There was nowhere to move it, so this is the user's.
             (Some(8), 5, false),
         ] {
             let moves = Moves {
@@ -1181,7 +1138,6 @@ mod tests {
         }
     }
 
-    /// Reads only; prints what exclusive mode would offer on this machine.
     #[test]
     #[ignore]
     fn probe_lists_formats() {

@@ -45,7 +45,6 @@ fn seg(name: &'static str, start: f32, end: f32) -> Seg {
     }
 }
 
-/// Segments, total duration and selected index for a scenario.
 fn scenario_segments(opts: &Options) -> (Vec<Seg>, f32, i32) {
     match opts.scenario.as_str() {
         "overlap" => (vec![seg("", 2.267, 60.0), seg("", 4.6, 60.0)], 60.0, 1),
@@ -265,7 +264,6 @@ pub fn populate_main(win: &MainWindow, opts: &Options) {
             })
             .collect(),
     ));
-    // 2 MB per second of source.
     let size = |t: f32| format!("~{:.0} MB", t * 2.0);
     s.set_segment_details(model(
         segs.iter()
@@ -323,7 +321,6 @@ fn keymap(win: &MainWindow) {
     ));
 }
 
-/// A beach at sunset, so that screenshots have a picture to show.
 fn scene(w: u32, h: u32) -> slint::Image {
     let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
     let mix = |a: [u8; 3], b: [u8; 3], t: f32| {
@@ -594,7 +591,6 @@ fn inputs(win: &MainWindow) {
     ]));
 }
 
-/// Upside down or a quarter to the right.
 fn turned(image: &slint::Image, half: bool) -> slint::Image {
     let from = image.to_rgba8().unwrap();
     let (w, h) = (from.width() as usize, from.height() as usize);
@@ -612,7 +608,6 @@ fn turned(image: &slint::Image, half: bool) -> slint::Image {
     slint::Image::from_rgba8(to)
 }
 
-/// Rotate, Crop and Resize; false if `name` is none of their states.
 fn transform(win: &MainWindow, name: &str) -> bool {
     use sharpcut_app::{InputsState, TransformState};
     let t = win.global::<TransformState>();
@@ -784,7 +779,6 @@ pub fn open_dialog(win: &MainWindow, name: &str) {
         ));
         return;
     }
-    // `clips`: many files zoomed out, with both preview lanes; `-collapsed` folds the panels.
     if name.starts_with("clips") {
         let names = [
             "holiday-2024.mp4",
@@ -1059,7 +1053,6 @@ pub fn open_dialog(win: &MainWindow, name: &str) {
     }
 }
 
-/// Dialogs that need only their own state.
 fn tool(win: &MainWindow, name: &str) -> bool {
     use sharpcut_app::{BatchState, ChaptersState, MergeState, RemuxState, TranscodeState};
     let s = win.global::<AppState>();

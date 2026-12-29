@@ -1,5 +1,3 @@
-//! One decode pass for signal analysis: small grey pictures and audio levels.
-
 use std::path::Path;
 
 use ff::format::Pixel;
@@ -18,26 +16,29 @@ pub const LEVEL_SECS: f64 = 0.05;
 
 const PICTURE_WIDTH: u32 = 160;
 const MAX_CHANNELS: u16 = 8;
-/// Timestamps going back further than this have started over.
 const RESTART_SECS: f64 = 1.0;
 const MAX_SILENCE_SECS: f64 = 3600.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Wants {
     pub video: bool,
-    /// The position in `MediaInfo::audio_tracks`, or the default track.
     pub audio: Option<Option<usize>>,
 }
 
 /// Times are seconds from the start of the file.
 pub enum Reading<'a> {
-    /// Full range grey, one size for the whole file. It lasts until the next one.
-    Picture { time: f64, luma: &'a [u8] },
-    /// RMS over all channels, `0.0` for silence.
-    Level { time: f64, secs: f64, rms: f64 },
+    /// Full range grey, one size for the whole file.
+    Picture {
+        time: f64,
+        luma: &'a [u8],
+    },
+    Level {
+        time: f64,
+        secs: f64,
+        rms: f64,
+    },
 }
 
-/// Puts one stream's timestamps on a clock that never goes back.
 #[derive(Default)]
 struct Clock {
     offset: f64,
@@ -62,7 +63,6 @@ struct Video {
     scaler: Option<((Pixel, u32, u32, bool), scaling::Context)>,
     clock: Clock,
     luma: Vec<u8>,
-    /// Length of one frame, for placing frames that carry no time.
     step: f64,
 }
 
@@ -78,7 +78,6 @@ struct Audio {
     covered: f64,
 }
 
-/// Reads the whole file. `progress` rises to 1.
 pub fn analyze(
     path: &Path,
     wants: Wants,
@@ -176,7 +175,6 @@ pub fn analyze(
     Ok(())
 }
 
-/// Cover art is a video stream too.
 fn is_picture(ctx: &ff::format::context::Input, index: usize) -> bool {
     ctx.stream(index).is_some_and(|s| {
         s.disposition()
@@ -257,8 +255,7 @@ impl Video {
                 scaling::Flags::AREA,
             )
             .map_err(|_| MediaError::Decode)?;
-            // SAFETY: the context is valid and `sws_getCoefficients` returns a
-            // static table. Failure leaves swscale's default in place.
+            // SAFETY: valid context, static table; on failure swscale keeps its default matrix.
             unsafe {
                 let table = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU601);
                 ff::ffi::sws_setColorspaceDetails(
@@ -382,7 +379,6 @@ impl Audio {
         Ok(())
     }
 
-    /// Emits the current window, and silence for any that had no samples.
     fn advance(&mut self, to: u64, sink: &mut dyn FnMut(Reading)) {
         self.flush(sink);
         let first = if self.covered > 0.0 {

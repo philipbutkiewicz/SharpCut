@@ -347,7 +347,6 @@ fn an_odd_crop_is_kept_to_the_pixel() {
         assert_eq!((w, h), size, "{name}");
         assert_uncut(&rgba, size, 4, name);
     }
-    // With 4:2:0 the luma is still exact.
     let path = cropped_clip(&dir.path().join("b.mp4"), size, cut, X264);
     let (w, h, rgba) = played(&path, HwPreference::Off);
     assert_eq!((w, h), size);
@@ -356,7 +355,6 @@ fn an_odd_crop_is_kept_to_the_pixel() {
     assert!(green(w / 2 - 1) > 160 && green(w / 2) < 96, "shifted");
 }
 
-/// The same picture, but cropped by the video stream itself.
 fn cropped_in_stream(dir: &Path, codec: &str, encode: &[&str], filter: &str) -> PathBuf {
     let boxed = cropped_clip(
         &dir.join(format!("{codec}-boxed.mkv")),
@@ -387,7 +385,6 @@ fn cropped_in_stream(dir: &Path, codec: &str, encode: &[&str], filter: &str) -> 
     path
 }
 
-/// libavcodec leaves columns on the left for the sake of alignment unless told not to.
 #[test]
 fn a_crop_inside_the_stream_is_cut_to_the_pixel() {
     let dir = tempfile::tempdir().unwrap();
@@ -413,7 +410,6 @@ fn a_crop_inside_the_stream_is_cut_to_the_pixel() {
         assert_eq!((w, h), SIZE, "{codec}");
         assert_uncut(&rgba, SIZE, 4, codec);
 
-        // Scrubbing sets decoder flags of its own.
         let mut d = Demuxer::open(&path, None).unwrap();
         let tb = d.info().video.as_ref().unwrap().time_base;
         let mut dec = VideoDecoder::new(d.video_parameters(), tb, HwPreference::Off).unwrap();
@@ -438,7 +434,6 @@ fn a_crop_inside_the_stream_is_cut_to_the_pixel() {
     }
 }
 
-/// QuickTime sizes the track like the clean aperture, and may leave out the pixel aspect.
 #[test]
 fn a_track_as_large_as_its_crop_has_square_pixels() {
     let dir = tempfile::tempdir().unwrap();
@@ -459,7 +454,6 @@ fn a_track_as_large_as_its_crop_has_square_pixels() {
     assert_eq!(s.display.sar, (1, 1));
 }
 
-/// Cropping HD below 720 rows does not make it SD.
 #[test]
 fn the_colour_matrix_follows_the_whole_picture() {
     let dir = tempfile::tempdir().unwrap();

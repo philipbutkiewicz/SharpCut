@@ -56,25 +56,24 @@ SOFTWARE.
 
 ## FFmpeg
 
-Linked as shared libraries (libavcodec, libavformat, libavutil, libswscale, libswresample) through `ffmpeg-next` and `ffmpeg-sys-next`; not in this repository. LGPL v2.1 or later, or GPL v2 or later with GPL components. SharpCut needs a GPL build (libx264 and libx265, also used by tests to generate samples), which is allowed for GPLv3. Packaged builds carry the licences in `licenses` (macOS: `Contents/Resources/licenses`) with `LIBRARY-SOURCES.txt` and `SOURCE.txt`.
+Linked as shared libraries (libavcodec, libavdevice, libavfilter, libavformat, libavutil, libswscale, libswresample) through `ffmpeg-next` and `ffmpeg-sys-next`; not in this repository. LGPL v2.1 or later, or GPL v2 or later with GPL components. SharpCut needs a GPL build (libx264 and libx265, also used by tests to generate samples), which is allowed for GPLv3.
 
-The Linux packages bundle FFmpeg 8.1.4 (GPL v3 or later, not nonfree) built by `packaging/linux/Dockerfile`, with Ubuntu's libraries; versions and sources are in their `LIBRARY-SOURCES.txt`. It compiles in the NVIDIA encode headers (nv-codec-headers, MIT).
+The packages carry FFmpeg 8.1.4, GPL v3 or later as configured, not nonfree, built from pinned sources by `scripts/build-ffmpeg-macos.sh`, `-windows.sh` and `-linux.sh`. About 85 libraries are linked into it: codecs, text and subtitles, filters, protocols, DVD and Blu-ray (libdvdcss, libdvdread, libdvdnav, libbluray). `scripts/ffmpeg-libraries.sh` has the version, licence and source of each, and the code of others that a library brings along.
 
-The macOS package built with `scripts/build-ffmpeg-macos.sh` is GPL v3 or later (not nonfree):
+The build writes that list and the licence texts into the package's `licenses` folder (macOS: `Contents/Resources/licenses`, `.deb`: `/usr/share/doc/sharpcut`): `LIBRARY-SOURCES.txt`, and one folder per library. All of them are GPLv3 compatible: GPL-2.0-or-later, GPL-3.0-or-later, LGPL, MPL-2.0 (SRT, ZeroMQ), Apache-2.0 (OpenSSL, shaderc and others), and permissive ones (MIT, BSD, ISC, Zlib and the like).
 
-| Library | Version | Licence |
-| --- | --- | --- |
-| FFmpeg | 8.1.4 | GPL-3.0-or-later as configured |
-| x264 | r3222 | GPL-2.0-or-later |
-| x265 | 4.4 | GPL-2.0-or-later |
-| SVT-AV1 | 4.3.0 | BSD-3-Clause, AOM patent licence |
-| libvpx | 1.17.0 | BSD-3-Clause |
-| dav1d | 1.5.5 | BSD-2-Clause |
-| zimg | 3.0.6 | WTFPL |
-| LAME | 4.1 | LGPL-2.0-or-later |
-| Opus | 1.6.1 | BSD-3-Clause |
-| libvorbis | 1.3.7 | BSD-3-Clause |
-| libogg | 1.3.6 | BSD-3-Clause |
+What differs by system:
+
+| Package | Has besides the common libraries |
+| --- | --- |
+| macOS arm64 | MoltenVK (Apache-2.0) and LLVM's OpenMP runtime (Apache-2.0 with LLVM exception) as `libMoltenVK.dylib` and `libomp.dylib`, proxy-libintl |
+| Windows, both | libiconv, proxy-libintl, OpenCL headers and loader, libva, headers of AMD (AMF) and NVIDIA, MinGW-w64 runtime (ZPL-2.1 and others) |
+| Windows x64 | libvpl (MIT), GCC runtime (GPL-3.0-or-later with the GCC Runtime Library Exception) |
+| Windows ARM64 | LLVM runtime (Apache-2.0 with LLVM exception, MIT and NCSA): libc++, libunwind and compiler-rt linked in, `libomp.dll` as LLVM MinGW ships it |
+| Linux, both | OpenCL headers and loader, headers of libva, libdrm, AMD (AMF) and NVIDIA, Implib.so (MIT) to open the system's libraries at run time, code from the headers of Ubuntu's PipeWire, PulseAudio, ALSA and Wayland, Ubuntu's libgomp (GPL-3.0-or-later with the GCC Runtime Library Exception); the AppImage also Ubuntu's libva and its own runtime |
+| Linux x64 | libvpl (MIT), Dawn (see below) |
+
+Rust's standard library (MIT or Apache-2.0) is in all of them, through librsvg and rav1e. The recipes and patches of [BtbN's FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (MIT) were followed.
 
 ## ONNX Runtime
 
@@ -82,11 +81,11 @@ ONNX Runtime 1.31 (Microsoft, MIT), linked statically. `ort-sys` downloads pyke'
 
 The Linux x86_64 build uses pyke's WebGPU variant, which comes with Dawn v20260916.214021 (BSD-3-Clause, with Abseil Apache-2.0, SPIRV-Headers and Vulkan-Headers MIT) as `libwebgpu_dawn.so`. The Linux packages ship it in `lib/`, with its licences in `dawn/` next to the others (`packaging/linux/dawn/`; update them with `ort`).
 
-On Windows the library links `DirectML.dll`, which is Microsoft proprietary. SharpCut relies on the copy that is part of Windows (System Library) and must not ship the redistributable one with a GPL build. CoreML is a macOS system framework.
+On Windows, x64 and ARM64, the library links `DirectML.dll`, which is Microsoft proprietary. SharpCut relies on the copy that is part of Windows (System Library) and must not ship the redistributable one with a GPL build. CoreML is a macOS system framework.
 
 ## Microsoft Visual C++ runtime
 
-Windows builds use `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll` and `MSVCP140_1.dll` (Microsoft, proprietary); none is a SharpCut file. The installer carries Microsoft's unmodified `vc_redist.x64.exe` (redistributable under the Visual Studio licence terms) and runs it only where the runtime is missing or too old. The zip does not carry it. SharpCut relies on GPLv3's System Library exception for it. Not reviewed by a lawyer.
+Windows builds use `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll` and `MSVCP140_1.dll` (Microsoft, proprietary); none is a SharpCut file. The installer carries Microsoft's unmodified `vc_redist.x64.exe`, on ARM64 `vc_redist.arm64.exe` (redistributable under the Visual Studio licence terms) and runs it only where the runtime is missing or too old. The zip does not carry it. SharpCut relies on GPLv3's System Library exception for it. Not reviewed by a lawyer.
 
 ## Pretrained models
 
@@ -154,6 +153,7 @@ From `cargo metadata`; for dual-licensed crates the GPLv3-compatible option is t
 | --- | --- | --- | --- |
 | `dirs` | 6.0.0 | MIT OR Apache-2.0 | normal |
 | `ffmpeg-next` | 9.1.0 | WTFPL | normal |
+| `libc` | 0.2 | MIT OR Apache-2.0 | normal, Linux |
 | `sharpcut-net` | workspace | GPL-3.0 | normal |
 | `ureq` | 3.6.0 | MIT OR Apache-2.0 | normal |
 | `url` | 2.5.9 | MIT OR Apache-2.0 | normal |
@@ -228,7 +228,7 @@ So the licence is unverified. SharpCut does not redistribute them; the user opts
 
 ## Licenses window
 
-Help > Licenses shows `crates/sharpcut-app/assets/licenses/`, `LICENSE`, `NOTICE`, on Linux x86_64 `packaging/linux/dawn/licenses/`, and, in a package, its `licenses` folder. The FFmpeg library texts there are copies from the `scripts/build-ffmpeg-macos.sh` prefix: update them with that build.
+Help > Licenses lists SharpCut, FFmpeg, every folder in the package's `licenses` folder, ONNX Runtime, Slint, the Rust crates and the icons. Nothing is to be kept up by hand: a new library appears with its folder. A build run from source has no such folder and shows only the texts compiled in: `LICENSE`, `NOTICE`, `crates/sharpcut-app/assets/licenses/` and, on Linux x86_64, `packaging/linux/dawn/licenses/`.
 
 ## Compatibility
 

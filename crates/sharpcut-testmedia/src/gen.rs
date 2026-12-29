@@ -19,7 +19,6 @@ pub enum Kind {
     AttachedPicture,
     Interlaced,
     IntraOnly,
-    /// 30 min, 1 keyframe per 10 s, 160x90
     LongSparse,
     Hd1080,
 }
@@ -43,7 +42,6 @@ impl Cont {
     }
 }
 
-/// Keeps the backing temp dir alive while any clone exists.
 #[derive(Clone)]
 pub struct Fixture {
     pub path: PathBuf,
@@ -55,7 +53,6 @@ const BLOCKS: usize = 18;
 const HI: u8 = 224;
 const LO: u8 = 32;
 
-/// `SHARPCUT_FFMPEG`, else `ffmpeg` on `PATH`.
 pub fn ffmpeg_bin() -> &'static PathBuf {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
@@ -70,7 +67,6 @@ pub fn ffmpeg_bin() -> &'static PathBuf {
     })
 }
 
-/// The `ffprobe` next to [`ffmpeg_bin`].
 pub fn ffprobe_bin() -> &'static PathBuf {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
@@ -108,12 +104,10 @@ pub fn encoder_available(name: &str) -> bool {
         .any(|l| l.split_whitespace().nth(1) == Some(name))
 }
 
-/// False means skip: libx264 is missing and `SHARPCUT_ALLOW_NO_X264=1`. Panics when it is missing otherwise.
 pub fn x264_or_skip() -> bool {
     encoder_or_skip("libx264", "SHARPCUT_ALLOW_NO_X264")
 }
 
-/// Like [`x264_or_skip`], for libx265 and `SHARPCUT_ALLOW_NO_X265=1`.
 pub fn x265_or_skip() -> bool {
     encoder_or_skip("libx265", "SHARPCUT_ALLOW_NO_X265")
 }
@@ -123,7 +117,7 @@ fn encoder_or_skip(encoder: &str, opt_out: &str) -> bool {
         return true;
     }
     if std::env::var(opt_out).as_deref() == Ok("1") {
-        // Not `eprintln!`: the test harness captures that for passing tests.
+        // `eprintln!` is captured by the test harness for passing tests.
         let _ = writeln!(
             std::io::stderr(),
             "SKIPPED: {encoder} missing ({opt_out}=1)"
@@ -133,7 +127,6 @@ fn encoder_or_skip(encoder: &str, opt_out: &str) -> bool {
     panic!("{encoder} is not available in ffmpeg; set {opt_out}=1 to skip");
 }
 
-/// Frame `n` as 8-bit yuv420p: two marker blocks then 16 counter bits in a strip across the top.
 pub fn counter_frame_yuv420(n: u32, w: usize, h: usize) -> Vec<u8> {
     let mut y = vec![128u8; w * h];
     fill_strip(&mut y, n, w, h);
@@ -170,7 +163,6 @@ fn fill_strip(y: &mut [u8], n: u32, w: usize, h: usize) {
 struct Spec {
     w: usize,
     h: usize,
-    /// input frame rate as num/den
     rate: (u32, u32),
     frames: u32,
     audio: Vec<u32>,
@@ -280,7 +272,6 @@ pub fn generate(kind: Kind, cont: Cont) -> Fixture {
     type Slot = Arc<Mutex<Option<(PathBuf, Weak<tempfile::TempDir>)>>>;
     type Cache = Mutex<HashMap<(Kind, Cont), Slot>>;
     static CACHE: OnceLock<Cache> = OnceLock::new();
-    // The map lock is dropped here so one slow fixture does not block the others.
     let slot = CACHE
         .get_or_init(Default::default)
         .lock()

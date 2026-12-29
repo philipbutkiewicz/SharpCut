@@ -21,7 +21,6 @@ fn cache() -> &'static Path {
     })
 }
 
-/// Bytes that differ per position, so misplaced blocks show.
 fn pattern(len: usize, seed: u64) -> Vec<u8> {
     let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     (0..len)
@@ -409,7 +408,6 @@ fn many_readers_of_one_slow_file_all_get_their_data() {
     }
 }
 
-/// Answers every connection with `reply` and records what it was sent.
 fn canned(reply: String) -> (String, Arc<std::sync::Mutex<usize>>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -577,12 +575,10 @@ fn last_hold_closes() {
     assert!(remote::source(&path).is_none());
     assert!(source.read_at(6 * MB as u64, &mut [0; 16]).is_err());
 
-    // Without a release, dropping the holds closes nothing.
     open(&path);
     drop(remote::retain(&path));
     assert!(remote::source(&path).is_some());
 
-    // Opening again takes the release back.
     let hold = remote::retain(&path);
     remote::release(&path);
     open(&path);

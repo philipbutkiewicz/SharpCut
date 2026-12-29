@@ -1,14 +1,5 @@
-//! Keeps video moving while a Windows menu is open or the window is being dragged.
-//!
-//! winit's hidden helper window asks for a new paint after every message it gets. Frames arrive
-//! as messages, so inside those modal loops the helper always has a paint pending and Windows
-//! never reaches ours. Ours is then painted directly, once per frame.
-//!
-//! With the drag held still, Windows can stop showing our frames for a few seconds. A paint then
-//! blocks for a second, and the paints queued behind it delay the mouse release. So after a slow
-//! paint in such a loop every paint is swallowed for a short hold, then one is asked for again.
-//! Leaving the loop ends the hold at once, with one paint to see whether frames are taken again;
-//! if that one is slow too, the hold starts over.
+//! In Windows menu and window drag loops winit's helper window starves our paint: paint directly.
+//! A slow paint there also delays the mouse release, so paints are swallowed for a while.
 
 #[cfg(windows)]
 pub use imp::frame_shown;
@@ -46,7 +37,6 @@ mod imp {
     const PROBE_HOLD: Duration = Duration::from_secs(3);
     const HOLD_TIMER: usize = PAINT_NOW as usize;
 
-    /// Call on the UI thread after a new picture is set.
     pub fn frame_shown(window: &slint::Window) {
         let hwnd = match HOOKED.load(Ordering::Relaxed) {
             0 => match hook(window) {

@@ -1,6 +1,3 @@
-//! The preview cache folder: one `<key>.scpreview` per file and one
-//! `<key>-a<track>.scwave` per audio track, evicted longest unused first.
-
 use std::fs::{self, File, FileTimes};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -9,7 +6,6 @@ pub struct PreviewCache {
     root: PathBuf,
 }
 
-/// FNV-1a over path, size and modification time; stable across runs.
 pub fn cache_key(path: &Path, size: u64, mtime_ms: i64) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let parts = [
@@ -34,7 +30,6 @@ impl PreviewCache {
         &self.root
     }
 
-    /// Cache files with their size and last use.
     fn files(&self) -> Vec<(SystemTime, PathBuf, u64)> {
         let Ok(entries) = fs::read_dir(&self.root) else {
             return Vec::new();
@@ -62,8 +57,6 @@ impl PreviewCache {
         }
     }
 
-    /// Removes the longest unused files until the rest fit in `limit` bytes.
-    /// Files of the keys in `keep` are open: they count but stay.
     pub fn evict(&self, limit: u64, keep: &[String]) {
         let mut files = self.files();
         files.sort();

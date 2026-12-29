@@ -1,13 +1,12 @@
-//! The crop a container carries: MP4 and MOV `clap`, Matroska PixelCrop. Demuxers hand it over as
-//! side data and no decoder applies it, so every decoder whose pictures are shown or re-encoded is
-//! a `PictureDecoder`. Exact cuts are not: their output keeps the crop, so it needs whole pictures.
+//! Demuxers give the container crop (`clap`, PixelCrop) as side data; no decoder applies it.
+//! Shown or re-encoded pictures need a `PictureDecoder`; exact cuts need them whole, crop kept.
 
 use ff::ffi;
 use ffmpeg_next as ff;
 
 use crate::vdec::uses_bt709;
 
-/// Rows and columns outside the picture, in stored pixels, before any rotation.
+/// Stored pixels, before any rotation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ContainerCrop {
     pub top: u32,
@@ -17,7 +16,6 @@ pub struct ContainerCrop {
 }
 
 impl ContainerCrop {
-    /// None at all if nothing of the picture would be left.
     pub(crate) fn of(params: &ff::codec::Parameters) -> ContainerCrop {
         // SAFETY: the parameters are valid and own their side data, whose size is checked.
         let (bytes, size) = unsafe {
@@ -47,7 +45,6 @@ impl ContainerCrop {
         }
     }
 
-    /// What is left of a picture of this size, or all of it if that is nothing.
     pub(crate) fn size(self, (w, h): (u32, u32)) -> (u32, u32) {
         let left =
             |all: u32, a: u32, b: u32| all.checked_sub(a.checked_add(b)?).filter(|&rest| rest > 0);
@@ -59,8 +56,7 @@ impl ContainerCrop {
             _ => (w, h),
         }
     }
-    /// The pixel aspect of an MP4 or MOV picture of this size. FFmpeg divides the track's size by
-    /// the whole picture, but QuickTime makes the track as large as the crop.
+    /// FFmpeg divides the track size by the whole picture, but QuickTime makes it the crop size.
     pub(crate) fn mov_aspect(self, (w, h): (u32, u32), sar: ffi::AVRational) -> ffi::AVRational {
         let (cw, ch) = self.size((w, h));
         let whole = [sar.num.into(), w.into(), ch.into()]
@@ -76,8 +72,7 @@ impl ContainerCrop {
         }
     }
 
-    /// Hardware frames only get smaller by the right and bottom, as in libavcodec: what is off on
-    /// the left and top stays in `crop_left` and `crop_top`, see `shown_area`.
+    /// Hardware frames only shrink at right and bottom: left, top stay in `crop_left`/`crop_top`.
     fn apply(self, frame: &mut ff::frame::Video) -> Result<(), ff::Error> {
         if self == ContainerCrop::default() {
             return Ok(());
@@ -124,18 +119,15 @@ impl ContainerCrop {
     }
 }
 
-/// To the pixel, not rounded so that rows stay aligned.
 pub(crate) const UNALIGNED: i32 = ffi::AV_FRAME_CROP_UNALIGNED as i32;
 
-/// The matrix the player uses for this frame. It goes by the height before the container's crop:
-/// 720 lines without their black bars are still HD.
+/// Goes by the height before the container crop: 720 lines without black bars are still HD.
 pub fn frame_uses_bt709(frame: &ff::frame::Video) -> bool {
     // SAFETY: plain field read of a live frame. Only `ContainerCrop::apply` sets the field.
     let height = unsafe { (*frame.as_ptr()).opaque } as usize as u32;
     uses_bt709(if height > 0 { height } else { frame.height() })
 }
 
-/// Where the picture is inside a hardware frame: its left and top, and its size.
 pub fn shown_area(frame: &ff::frame::Video) -> ((u32, u32), (u32, u32)) {
     // SAFETY: plain field reads of a live frame.
     let (left, top) = unsafe { ((*frame.as_ptr()).crop_left, (*frame.as_ptr()).crop_top) };
@@ -147,22 +139,19 @@ pub fn shown_area(frame: &ff::frame::Video) -> ((u32, u32), (u32, u32)) {
     ((left, top), size)
 }
 
-/// Makes the decoder apply a left crop inside the video stream in full. By default it leaves
-/// columns there so that rows stay aligned, and pictures come out wider than stated.
+/// The decoder by default leaves left-crop columns in, to keep rows aligned.
 pub(crate) fn cut_exactly(decoder: &mut ff::decoder::Video) {
-    // Not before opening: `set_flags` replaces all flags. libavcodec reads this one per picture.
+    // Not before opening: `set_flags` replaces all flags.
     // SAFETY: the context is valid and ours; only a field is written.
     unsafe { (*decoder.as_mut_ptr()).flags |= ffi::AV_CODEC_FLAG_UNALIGNED as i32 };
 }
 
-/// A video decoder whose pictures are what the container shows.
 pub(crate) struct PictureDecoder {
     decoder: ff::decoder::Video,
     crop: ContainerCrop,
 }
 
 impl PictureDecoder {
-    /// `params` are the ones of the stream the decoder was made for.
     pub fn new(mut decoder: ff::decoder::Video, params: &ff::codec::Parameters) -> PictureDecoder {
         cut_exactly(&mut decoder);
         PictureDecoder {

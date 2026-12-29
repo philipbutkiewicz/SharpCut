@@ -1,5 +1,3 @@
-//! Runs the tool commands off the controller thread.
-
 use std::collections::HashMap;
 use std::mem::{self, Discriminant};
 use std::path::{Path, PathBuf};
@@ -24,7 +22,6 @@ use crate::messages::MessageKey;
 use crate::session::SessionEvent;
 use crate::settings::Settings;
 
-/// Results of worker threads, to be handed back to [`ToolsService::on_msg`].
 pub enum ToolMsg {
     Inspected {
         id: u64,
@@ -65,7 +62,6 @@ struct Input {
     hold: Option<RemoteHold>,
 }
 
-/// URL sources stay open while their job runs.
 struct Held {
     work: Box<dyn Work>,
     urls: Vec<PathBuf>,
@@ -119,9 +115,7 @@ pub struct ToolsService {
     inputs: HashMap<u64, Input>,
     inspecting: HashMap<u64, CancelToken>,
     preview: u64,
-    /// Tool and clock of the last preview.
     previewed: Option<(Discriminant<ToolSpec>, u64)>,
-    /// Enqueues asked for, and how many of them a cancel has since covered.
     enqueued: u64,
     cancelled: u64,
     /// One thread, so that saves happen in order.
@@ -142,9 +136,7 @@ impl ToolsService {
         }
     }
 
-    /// `used`: the files of the open project, whose URL sources stay open.
-    /// Chapters and the queue commands are the caller's.
-    /// `open` are the project's clips, which Overwrite never replaces.
+    /// `used`: the open project's files, whose URL sources stay open. `open` are never replaced.
     pub fn command(
         &mut self,
         cmd: ToolCommand,
@@ -172,7 +164,7 @@ impl ToolsService {
                     .filter(|i| remote::is_remote(&i.path))
                     .map(|i| remote::retain(&i.path))
                     .collect();
-                // The clock of the preview, so the shown names are the written ones.
+                // The clock of the preview, so shown names are the written ones.
                 let now = self
                     .previewed
                     .take()
@@ -215,12 +207,10 @@ impl ToolsService {
         }
     }
 
-    /// Drops every enqueue that has not reached the queue yet.
     pub fn cancel_pending(&mut self) {
         self.cancelled = self.enqueued;
     }
 
-    /// True when the queue changed.
     pub fn on_msg(&mut self, msg: ToolMsg, queue: &mut Queue, used: &[PathBuf]) -> bool {
         match msg {
             ToolMsg::Inspected { id, token, result } => {
@@ -275,7 +265,6 @@ impl ToolsService {
         false
     }
 
-    /// Stops the inspections and finishes writing presets.
     pub fn shutdown(&mut self) {
         for (_, token) in self.inspecting.drain() {
             token.cancel();
@@ -323,7 +312,6 @@ impl ToolsService {
         }
     }
 
-    /// A job's hold keeps the source open until the job ends.
     fn release(&self, path: &Path, used: &[PathBuf]) {
         if remote::is_remote(path)
             && !used.iter().any(|u| u == path)

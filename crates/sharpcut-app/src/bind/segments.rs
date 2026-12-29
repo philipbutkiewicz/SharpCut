@@ -32,7 +32,6 @@ pub fn segment_id_at(segments: &[Segment], index: i32) -> Option<SegmentId> {
         .map(|s| s.id)
 }
 
-/// None means the move would leave the list, so nothing is sent.
 pub fn reorder_index(len: usize, index: i32, up: bool) -> Option<usize> {
     let i = usize::try_from(index).ok().filter(|&i| i < len)?;
     if up {
@@ -58,7 +57,7 @@ fn color_of(Rgb(r, g, b): Rgb) -> Color {
     Color::from_rgb_u8(r, g, b)
 }
 
-/// False means the input is invalid: nothing was sent and the dialog stays open with an error.
+/// False: invalid input, nothing sent, the dialog stays open with an error.
 pub fn submit_dialog(
     kind: i32,
     rename_target: Option<SegmentId>,

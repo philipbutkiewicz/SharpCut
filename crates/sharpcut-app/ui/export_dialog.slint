@@ -81,7 +81,6 @@ export component ExportDialog inherits Rectangle {
 
     visible: AppState.export-open;
 
-    // The right column only exists when it has something to say.
     property <bool> side: AppState.export-busy || AppState.export-blockers.length > 0 || AppState.export-warnings.length > 0 || AppState.export-consent.length > 0 || AppState.export-outputs.length > 0 || AppState.export-streams.length > 0 || (AppState.export-reencode && OptionsState.estimate != "");
 
     DialogFrame {

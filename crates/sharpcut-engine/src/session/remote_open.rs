@@ -1,6 +1,3 @@
-//! Everything that asks a server runs on a worker; the command that needed the
-//! answer is run once it is there.
-
 use std::collections::HashMap;
 
 use sharpcut_media::remote::RemoteError;
@@ -9,16 +6,12 @@ use crate::download;
 
 use super::*;
 
-/// URLs whose files are open and probed.
 #[derive(Default)]
 pub(super) struct Remotes {
     probed: HashMap<PathBuf, Checked>,
-    /// Bumped to give up the request in flight.
     token: Arc<AtomicU64>,
     pending: bool,
-    /// Runs once the login for this URL arrives.
     login: Option<(PathBuf, Box<UiCommand>)>,
-    /// Downloads queued for an open that waits for them.
     downloads: HashMap<JobId, Awaited>,
 }
 
@@ -36,9 +29,9 @@ fn rewrap(discard: Option<u64>, cmd: UiCommand) -> UiCommand {
 struct Awaited {
     url: PathBuf,
     then: Box<UiCommand>,
-    /// The open project when asked: another one since means the download is not opened.
+    /// Another project since means the download is not opened.
     token: u64,
-    /// Its first file; a reopen of the same project changes the token but not this.
+    /// A reopen of the same project changes the token but not this.
     project: Option<PathBuf>,
     had_login: bool,
 }
@@ -53,7 +46,6 @@ pub(super) struct Opened {
     token: u64,
     probed: Vec<(PathBuf, Checked)>,
     failed: Option<(PathBuf, Failure)>,
-    /// Clips of a project that stay missing.
     dead: Vec<Failure>,
     had_login: bool,
     then: Box<UiCommand>,
@@ -109,7 +101,6 @@ impl Controller {
         }
     }
 
-    /// Closes the URLs that neither the project nor `keep` uses.
     pub(super) fn release_remote(&mut self, keep: &[PathBuf]) {
         self.remote.probed.retain(|url, _| {
             let used = keep.contains(url);
@@ -120,7 +111,6 @@ impl Controller {
         });
     }
 
-    /// `None` when the command has to wait for a server.
     pub(super) fn fetch_first(&mut self, mut cmd: UiCommand) -> Option<UiCommand> {
         let mut discard = None;
         if let UiCommand::DiscardThen { cmd: inner, edits } = cmd {
@@ -356,7 +346,6 @@ impl Controller {
         l.project.clips.first().map(|c| c.path.clone())
     }
 
-    /// Goes on with the open that waited for the download.
     pub(super) fn download_finished(&mut self, job: JobId, report: &TaskReport) {
         let Some(waited) = self.remote.downloads.remove(&job) else {
             return;
@@ -388,8 +377,7 @@ impl Controller {
         }
     }
 
-    /// An edit snaps to frames; for a URL they may still have to be fetched,
-    /// which this thread must not wait for.
+    /// A URL's frames may still need fetching, which this thread must not wait for.
     pub(super) fn wait_for_frames(&mut self, cmd: &UiCommand) -> bool {
         let at = match cmd {
             UiCommand::InsertCut

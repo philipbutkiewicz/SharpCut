@@ -1,5 +1,3 @@
-//! SIGTERM, SIGHUP and SIGINT: a logout, a system shutdown or a closed terminal.
-
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::{FromRawFd, IntoRawFd};
@@ -8,7 +6,7 @@ use std::thread;
 
 static WAKE: AtomicI32 = AtomicI32::new(-1);
 
-/// Runs between any two instructions of any thread: only what is safe there.
+/// A signal handler: only async-signal-safe calls here.
 extern "C" fn wake(_: libc::c_int) {
     // SAFETY: `write` and errno may be used in a handler; the descriptor is never closed.
     unsafe {
@@ -20,8 +18,7 @@ extern "C" fn wake(_: libc::c_int) {
     }
 }
 
-/// Calls `quit` on a thread of its own at each of these signals, instead of ending the process.
-/// Children get the default back when they start: no signal is blocked, which they would inherit.
+/// Does not block the signals, which children would inherit.
 pub fn on_quit_signal(quit: impl Fn() + Send + 'static) -> io::Result<()> {
     // SAFETY: a new descriptor, owned by the file.
     let mut woken = unsafe {
@@ -87,9 +84,8 @@ mod tests {
             println!("CHILD {line}");
         }
         println!("READY");
-        // Sleeping in a system call, as the event loop does.
         let quit = quits.recv_timeout(Duration::from_secs(20)).is_ok();
-        // While the app saves, more of them come: systemd sends SIGHUP after SIGTERM.
+        // systemd sends SIGHUP after SIGTERM, while the app is still saving.
         std::thread::sleep(Duration::from_millis(300));
         println!("ENDED {quit}");
     }
@@ -113,7 +109,6 @@ mod tests {
         c.spawn().unwrap()
     }
 
-    /// Everything the child printed up to `READY`.
     fn ready(child: &mut Child) -> (String, ChildStdout) {
         let mut out = child.stdout.take().unwrap();
         let mut text = String::new();

@@ -63,7 +63,7 @@ fn ffmpeg(dir: &Path, args: &str) {
     run_ffmpeg(dir, None, args);
 }
 
-/// `input` comes first and may have spaces in its path, unlike `args`.
+/// Unlike `args`, `input` may have spaces in its path.
 fn ffmpeg_on(dir: &Path, input: &Path, args: &str) {
     run_ffmpeg(dir, Some(input), args);
 }
@@ -104,7 +104,6 @@ fn luma(path: &Path) -> (usize, usize, Vec<u8>) {
     (w, h, out.stdout)
 }
 
-/// Payload bytes and (pts, duration) in microseconds of every packet of one stream.
 fn packets(path: &Path, medium: ff::media::Type) -> (u64, Vec<(i64, i64)>) {
     let mut input = ff::format::input(path).unwrap();
     let (index, tb) = {
@@ -128,7 +127,6 @@ fn relative(f: &Facts) -> Vec<i64> {
     f.video_pts_us.iter().map(|t| t - first).collect()
 }
 
-/// Every fixture's audio is 48 kHz.
 fn audio_start(f: &Facts) -> i64 {
     f.audio_end_us.unwrap() - f.audio_samples as i64 * 1_000_000 / 48_000
 }
@@ -278,7 +276,6 @@ fn rotated_90_source_is_upright_and_untagged() {
     assert_eq!((s.width, s.height), (180, 320));
     assert_eq!(s.display.rotation, [1 << 16, 0, 0, 1 << 16]);
     let (w, h, y) = luma(&out);
-    // Turned counter-clockwise, the top left corner lands bottom left.
     assert!(y[(h - 20) * w + 20] > 180, "bottom left");
     assert!(y[20 * w + 20] < 60, "top left");
     assert!(y[(h - 20) * w + w - 20] < 60, "bottom right");
@@ -401,7 +398,6 @@ fn tonemap_output_is_bt709_or_unavailable() {
     }
     result.unwrap();
     let s = video(&out);
-    // Limited range, BT.709 throughout.
     assert_eq!(s.display.color, [1, 1, 1, 1]);
     assert!(!s.hdr);
     assert_eq!(s.pix_fmt, "yuv420p");
@@ -417,7 +413,6 @@ fn noisy(dir: &Dir) -> PathBuf {
     dir.file("noisy.mp4")
 }
 
-/// Held by the tests that count the statistics folders.
 static STATS: Mutex<()> = Mutex::new(());
 
 fn stats_dirs() -> usize {
@@ -429,8 +424,7 @@ fn stats_dirs() -> usize {
         .count()
 }
 
-/// Not on Windows: a program another test starts meanwhile holds the encoder's files open, and
-/// they stay.
+/// Not on Windows: a program another test starts meanwhile holds the encoder's files open.
 fn assert_no_stats() {
     if !cfg!(windows) {
         assert_eq!(stats_dirs(), 0);
@@ -520,7 +514,6 @@ fn missing_encoder_names_it() {
     assert!(!out.exists());
 }
 
-/// When the tone is first heard, counted from the first picture.
 fn sound_after_picture(path: &Path) -> i64 {
     let out = Command::new(ffmpeg_bin())
         .args(["-loglevel", "error", "-copyts", "-i"])
@@ -694,7 +687,6 @@ fn whole_file_keeps_chapters_and_languages() {
         "{title:?}"
     );
 
-    // A range has its own chapters, from the job.
     let mut j = job(&dir.file("tagged.mkv"), &out, Container::Mp4);
     j.inputs[0].range = Some((ms(1000), ms(3000)));
     j.chapters = vec![Chapter {
@@ -785,7 +777,6 @@ fn every_encoder_returns_every_frame() {
     let dir = Dir::new();
     let src = generate(Kind::ClosedGop, Cont::Mp4);
     for e in detect_encoders(true) {
-        // Matroska holds no GIF.
         let (out, container) = match e.codec {
             VideoCodec::Gif => (dir.file("out.gif"), Container::Gif),
             _ => (dir.file("out.mkv"), Container::Mkv),
@@ -968,7 +959,6 @@ fn what_a_stream_has_beside_its_picture_is_found() {
     }
 }
 
-/// The mean alpha of the first picture, 0 to 255.
 fn mean_alpha(path: &Path) -> u32 {
     let out = Command::new(ffmpeg_bin())
         .args(["-loglevel", "error", "-i"])
@@ -980,7 +970,6 @@ fn mean_alpha(path: &Path) -> u32 {
     alpha.iter().sum::<u32>() / alpha.len() as u32
 }
 
-/// `keeps_alpha` against what really comes out.
 #[test]
 fn alpha_is_kept_where_it_is_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -1078,7 +1067,6 @@ fn alpha_is_kept_where_it_is_said_to_be() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 
-    // Not even an encoder with alpha gets what is not decoded.
     let vp9 = "-c:v libvpx-vp9 -auto-alt-ref 0 -pix_fmt yuva420p";
     for source in [hevc_alpha_clip(dir.path()), clip("v.webm", 0.5, vp9)] {
         let output = dir.path().join("undecoded.mkv");

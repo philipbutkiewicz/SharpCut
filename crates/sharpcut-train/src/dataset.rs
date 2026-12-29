@@ -1,5 +1,3 @@
-//! A folder with `annotations.json` (COCO) and `images/`.
-
 use std::collections::HashMap;
 use std::fs;
 use std::io;
@@ -89,7 +87,6 @@ pub struct Dataset {
     foreign: bool,
 }
 
-/// Anything another tool wrote that a save would drop.
 fn holds_more(text: &str) -> bool {
     use serde_json::Value;
     let known = |v: &Value, keys: &[&str]| {
@@ -122,7 +119,6 @@ fn plain(name: &str) -> bool {
 }
 
 impl Dataset {
-    /// A folder without the file is an empty dataset.
     pub fn open(dir: &Path) -> Result<Dataset, DatasetError> {
         let mut d = Dataset {
             dir: dir.to_owned(),
@@ -262,7 +258,6 @@ impl Dataset {
         self.save()
     }
 
-    /// Takes the class's boxes with it.
     pub fn remove_class(&mut self, class: usize) -> Result<(), DatasetError> {
         if class >= self.classes.len() {
             return Err(DatasetError::BadName);
@@ -279,7 +274,6 @@ impl Dataset {
         self.save()
     }
 
-    /// Writes an upright RGBA picture with square pixels and returns its index.
     pub fn add_frame(
         &mut self,
         rgba: &[u8],
@@ -331,7 +325,6 @@ impl Dataset {
         Ok(self.frames.len() - 1)
     }
 
-    /// RGBA, width and height of a frame saved as 8 bit PNG.
     pub fn read_frame(&self, frame: usize) -> Option<(Vec<u8>, u32, u32)> {
         let file = io::BufReader::new(fs::File::open(self.frame_path(frame)?).ok()?);
         let mut decoder = png::Decoder::new(file);

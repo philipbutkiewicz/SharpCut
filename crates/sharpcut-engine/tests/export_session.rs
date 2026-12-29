@@ -1,5 +1,3 @@
-//! Export end to end: a real Session, real files, the golden verifier.
-
 #[path = "support/gate.rs"]
 mod gate;
 mod support;
@@ -75,7 +73,6 @@ impl Rig {
         self.until(|e| matches!(e, SessionEvent::SegmentsChanged(..)).then_some(()));
     }
 
-    /// Opens the file and marks 1..3 s and 5.5..7 s.
     fn open_with_two_segments(&self) {
         self.session
             .send(UiCommand::OpenMedia(vec![self.media.clone()]));
@@ -141,7 +138,6 @@ fn request(mode: ExportMode, container: Container) -> ExportRequest {
     }
 }
 
-/// Counter values of the frames a part must hold, at 30 fps.
 fn frames(part: &PartPlan) -> Vec<u32> {
     let at = |t: sharpcut_media::Timestamp| (t.to_seconds() * 30.0).round() as u32;
     (at(part.actual_start)..at(part.end)).collect()
@@ -330,7 +326,6 @@ fn a_cancelled_queued_export_still_ends() {
     gate.wait_reached();
     rig.session.send(UiCommand::ExportStart(req));
     let second = rig.queued();
-    // Cancels the newest export.
     rig.session.send(UiCommand::ExportCancel);
     assert!(rig.done(second).cancelled);
     gate.open();

@@ -14,7 +14,6 @@ use crate::segments::{ClipId, SegmentId};
 use crate::settings::AfterMode;
 use crate::tools::TranscodeOptions;
 
-/// Equal to the request id it answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlanId(pub u64);
 
@@ -48,7 +47,7 @@ pub enum Consent {
 pub enum StreamAction {
     Keep,
     Drop,
-    /// Reserved for the Transcode engine; the planner reports it unavailable.
+    /// The planner reports it unavailable.
     Reencode,
 }
 
@@ -65,7 +64,6 @@ pub struct ExportRequest {
     pub cut_mode: CutMode,
     pub snap: SnapMode,
     pub container: Container,
-    /// The planner picks `container` from the source, falling back where its streams do not fit.
     pub same_as_source: bool,
     pub chapters: bool,
     pub template: String,
@@ -76,15 +74,14 @@ pub struct ExportRequest {
     pub consent: BTreeMap<SegmentId, Consent>,
     /// Missing means Keep.
     pub streams: BTreeMap<StreamKey, StreamAction>,
-    /// None means all, in list order.
+    /// `None` means all, in list order.
     pub segments: Option<Vec<SegmentId>>,
     pub write_log: bool,
     pub after: AfterMode,
-    /// None cuts without re-encoding.
+    /// `None` cuts without re-encoding.
     pub reencode: Option<TranscodeOptions>,
 }
 
-/// What a log says that the plan does not otherwise keep.
 #[derive(Clone, Copy, Debug)]
 pub struct LogOptions {
     pub cut_mode: CutMode,
@@ -99,11 +96,9 @@ pub struct PartPlan {
     pub actual_start: Timestamp,
     pub end: Timestamp,
     pub video: VideoMethod,
-    /// The packets to take; `cut.method` equals `video`.
     pub cut: VideoCut,
-    /// Chapter title.
     pub title: String,
-    /// First kept audio packet minus `actual_start`; per audio stream max abs.
+    /// Relative to `actual_start`; per audio stream the max abs.
     pub audio_offset_us: i64,
     pub est_bytes: u64,
 }
@@ -129,7 +124,6 @@ pub struct SourcePlan {
     pub index: Arc<PacketIndex>,
     pub video_stream: usize,
     pub video: VideoParams,
-    /// Kept streams with their kinds, video first.
     pub streams: Vec<(usize, StreamType)>,
 }
 
@@ -190,10 +184,8 @@ pub struct ExportPlan {
     pub mode: ExportMode,
     pub container: Container,
     pub on_exists: OnExists,
-    /// Write chapters; false where the container has none.
     pub chapters: bool,
     pub sources: Vec<SourcePlan>,
-    /// Project file and every clip source: never written over.
     pub protected: Vec<PathBuf>,
     pub outputs: Vec<OutputPlan>,
     pub streams: Vec<StreamPlan>,
@@ -204,7 +196,6 @@ pub struct ExportPlan {
     pub dest: Option<DestInfo>,
     pub chapters_supported: bool,
     pub est_total_bytes: u64,
-    /// None means no log files.
     pub log: Option<LogOptions>,
     pub reencode: Option<TranscodeOptions>,
 }
@@ -253,6 +244,5 @@ pub struct ExportReport {
     pub outputs: Vec<OutputResult>,
     pub cancelled: bool,
     pub error: Option<MessageKey>,
-    /// Problems that did not fail any output.
     pub warnings: Vec<MessageKey>,
 }

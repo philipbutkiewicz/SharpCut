@@ -1,5 +1,3 @@
-//! Stream copy matrix: fixtures and containers through a real Session and the verifier.
-
 mod export_rig;
 mod support;
 
@@ -51,7 +49,6 @@ fn fixtures() -> Vec<(Kind, Cont)> {
     out
 }
 
-/// Collects the failure of every case instead of stopping at the first.
 fn for_each<T: std::fmt::Debug + Copy>(cases: &[T], run: impl Fn(T)) {
     let failed: Vec<String> = cases
         .iter()
@@ -77,7 +74,6 @@ fn for_each<T: std::fmt::Debug + Copy>(cases: &[T], run: impl Fn(T)) {
     );
 }
 
-/// Keeps every stream the container takes; returns the plan once nothing blocks.
 fn drop_unsupported(rig: &Rig, req: &mut ExportRequest) -> ExportPlan {
     let plan = rig.plan(req);
     if plan.can_start() {
@@ -141,7 +137,6 @@ fn keyframe_merge_every_fixture_counters_follow_segment_order() {
         let mut rig = Rig::new(kind, cont);
         rig.mark(0, 45, 100);
         let later = rig.mark(0, 220, 280);
-        // Output order differs from source order.
         rig.move_to(later, 0);
         let container = container_of(cont);
         let mut req = request(ExportMode::Merge, CutMode::Keyframe, container);
@@ -252,8 +247,7 @@ fn ntsc_durations_within_one_frame_after_merge_of_20_segments() {
             .map(|p| rig.frames(p))
             .collect();
         assert_eq!(want.len(), 20);
-        // Not `clean`: each join may leave out one overlapping audio packet, and
-        // over 20 joins that adds up past the verifier's whole-file allowance.
+        // Not `clean`: each join may drop an audio packet, over 20 joins more than allowed.
         let f = sharpcut_testmedia::inspect(&report.outputs[0].path);
         assert_eq!((f.decode_errors, f.dts_errors, f.truncated), (0, 0, false));
         let audio_us = f.audio_samples as i64 * 1_000_000 / 48_000;
@@ -289,7 +283,7 @@ fn vfr_source_pts_spacing_preserved() {
         let got = counters(&out);
         let first = got[0] as usize;
         let spacing = |pts: &[i64]| -> Vec<i64> { pts.windows(2).map(|w| w[1] - w[0]).collect() };
-        // The edit list's last frame and a squeezed reference frame have no natural spacing.
+        // The last edit list frame and a squeezed reference frame have no natural spacing.
         let n = got.len() - 2;
         let a = spacing(&out.video_pts_us[..n]);
         let b = spacing(&src.video_pts_us[first..first + n]);

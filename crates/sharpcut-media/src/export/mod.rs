@@ -16,10 +16,8 @@ pub mod streams;
 
 pub type CancelCheck<'a> = &'a (dyn Fn() -> bool + Sync);
 
-/// What a copy of whole files found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Copied {
-    /// A source is damaged or cut off: the output holds less than it promises.
     pub source_short: bool,
 }
 
@@ -40,15 +38,11 @@ pub enum Container {
     Mkv,
     WebM,
     MpegTs,
-    /// MPEG-2 program stream, as on a DVD.
     MpegPs,
     Avi,
     Flv,
-    /// WMV and WMA files.
     Asf,
-    /// Ogg video, `.ogv`.
     Ogg,
-    /// MPEG-TS with the 4-byte timestamp prefix of AVCHD and Blu-ray, `.m2ts`.
     M2ts,
     Gif,
 }
@@ -92,7 +86,6 @@ impl Container {
         matches!(self, Container::MpegTs | Container::M2ts)
     }
 
-    /// Containers that drop another container's crop, which is warned about.
     pub fn loses_crop(self) -> bool {
         self.is_ts()
             || matches!(
@@ -105,7 +98,6 @@ impl Container {
             )
     }
 
-    /// Containers that drop a rotation and flips, as measured.
     pub fn loses_rotation(self) -> bool {
         !matches!(
             self,
@@ -113,7 +105,6 @@ impl Container {
         )
     }
 
-    /// A crop of the picture, next to the one inside the video.
     pub fn keeps_crop(self) -> bool {
         matches!(self, Container::Mp4 | Container::Mov | Container::Mkv)
     }
@@ -144,11 +135,8 @@ pub enum SnapMode {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum VideoMethod {
-    /// Start is a keyframe.
     Copy,
-    /// Start moved to the actual start.
     KeyframeSnap,
-    /// Copy from the previous keyframe and hide the lead-in (MP4/MOV).
     EditList {
         lead_in_frames: u32,
     },
@@ -157,7 +145,6 @@ pub enum VideoMethod {
         codec: String,
         encoder: String,
     },
-    /// Every frame is re-encoded.
     Reencode {
         encoder: String,
     },
@@ -171,10 +158,7 @@ pub enum UnsupportedReason {
     NotDecodableFromKeyframe,
     NoVideoInRange,
     ParamsCannotMatch,
-    /// Per-frame HDR metadata a re-encode cannot keep, e.g. Dolby Vision profile 7.
     DynamicHdr,
-    /// More than one layer (spatial video).
     Multiview,
-    /// The keyframe is not one decoding can restart at.
     NoCleanStart,
 }

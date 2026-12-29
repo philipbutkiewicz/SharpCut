@@ -1,4 +1,4 @@
-//! Interactive design gallery. Usage: cargo run -p sharpcut-app --example gallery -- [light|dark|mock]
+//! Usage: cargo run -p sharpcut-app --example gallery -- [light|dark|mock]
 mod support;
 
 use slint::ComponentHandle;

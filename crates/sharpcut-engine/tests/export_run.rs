@@ -69,7 +69,6 @@ fn rig(kind: Kind, cont: Cont) -> Rig {
 }
 
 impl Rig {
-    /// Segment time of frame `n` of the 30 fps fixtures.
     fn frame(&self, n: i64) -> Timestamp {
         let v = self
             .source
@@ -216,7 +215,6 @@ fn with_log(mut plan: ExportPlan) -> ExportPlan {
     plan
 }
 
-/// Its cut names no packets, so writing it fails.
 fn broken(mut p: PartPlan) -> PartPlan {
     p.cut.end_pos = p.cut.first_pos;
     p

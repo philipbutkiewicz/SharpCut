@@ -79,6 +79,18 @@ while queue:
             queue.append((copy, real))
         changes.setdefault(target, []).append((ref, real))
 
+if len(sys.argv) > 3:
+    # Opened at run time, from the folder of the FFmpeg libraries.
+    moltenvk = pathlib.Path(sys.argv[3]).resolve() / "lib/libMoltenVK.dylib"
+    if not moltenvk.is_file():
+        sys.exit(f"no {moltenvk}: build FFmpeg again with scripts/build-ffmpeg-macos.sh")
+    foreign = [ref for ref in deps(moltenvk)[1:] if not ref.startswith(SYSTEM)]
+    if foreign:
+        sys.exit(f"{moltenvk} needs {foreign}")
+    bundled[str(moltenvk)] = moltenvk.name
+    shutil.copyfile(moltenvk, frameworks / moltenvk.name)
+    (frameworks / moltenvk.name).chmod(0o755)
+
 for target, refs in changes.items():
     prefix = "@executable_path/../Frameworks" if target == exe else "@loader_path"
     for ref, real in refs:

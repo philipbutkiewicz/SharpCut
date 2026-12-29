@@ -12,7 +12,6 @@ use support::{EventLog, RecordingSink, SharedNull, wait_until};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// The sink took the frame and could not draw it, which it learns only afterwards.
 #[test]
 fn a_picture_the_renderer_cannot_draw_comes_again_from_software() {
     #[cfg(target_os = "linux")]

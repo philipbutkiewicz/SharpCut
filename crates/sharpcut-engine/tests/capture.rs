@@ -1,5 +1,3 @@
-//! Saving the frame at the playhead.
-
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -30,7 +28,6 @@ fn ffmpeg(args: &[&str], out: &Path) {
     assert!(status.success(), "ffmpeg {args:?}");
 }
 
-/// One second of each colour, 25 fps, BT.709.
 fn colours(dir: &Path, name: &str, three: [&str; 3]) -> PathBuf {
     let path = dir.join(name);
     let input = |c: &str| format!("color=c={c}:s=64x48:r=25:d=1,format=rgb24");
@@ -77,7 +74,6 @@ fn make(dir: &Path, name: &str, c: [[u8; 3]; 3]) -> PathBuf {
     colours(dir, name, [&hex(c[0]), &hex(c[1]), &hex(c[2])])
 }
 
-/// The middle pixel of a picture file.
 fn middle(path: &Path) -> [u8; 3] {
     let out = Command::new(ffmpeg_bin())
         .args(["-v", "error", "-i"])

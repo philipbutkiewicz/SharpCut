@@ -15,16 +15,12 @@ use crate::segments::FrameIndex;
 use crate::store::MediaIdentity;
 
 const IDLE: Duration = Duration::from_millis(20);
-/// The next clip is opened when playback gets this close to the boundary,
-/// scaled by the speed so a fast play still has a head start.
+/// Scaled by the speed.
 const LEAD_US: i64 = 1_500_000;
 const PUSH_WAIT: Duration = Duration::from_millis(20);
-/// Files that store audio well ahead of the video must not stall the video
-/// path behind a full audio queue, so audio gets a much deeper queue.
+/// Audio stored far ahead of video must not stall the video path: audio gets a deeper queue.
 const AUDIO_DEPTH_FACTOR: usize = 16;
 
-/// False when the demux thread should stop. Audio is dropped when nobody can
-/// consume it any more.
 fn send(p: &Pipeline, audio: bool, mut item: Item) -> bool {
     let queue = if audio { &p.audio_q } else { &p.video_q };
     let limit = if audio {
@@ -49,7 +45,6 @@ fn send(p: &Pipeline, audio: bool, mut item: Item) -> bool {
     }
 }
 
-/// A track the clip does not have leaves its default track.
 pub(super) fn open_clip(path: &Path, track: Option<usize>) -> Result<Demuxer, MediaError> {
     let mut d = Demuxer::open(path, None)?;
     if let Some(i) = track {
@@ -60,20 +55,19 @@ pub(super) fn open_clip(path: &Path, track: Option<usize>) -> Result<Demuxer, Me
 
 struct Held {
     clip: usize,
-    /// Identity: the same index can hold another file after an undo and a new append.
+    /// Identity: the same index can hold another file after an undo and append.
     rt: Arc<ClipRt>,
     demuxer: Demuxer,
     indexed: bool,
     _alive: Alive,
 }
 
-/// At most two clips are open: the one being read and the one after it.
+/// At most two clips are open: the one read and the next.
 struct Reader {
     p: Arc<Pipeline>,
     cur: Option<Held>,
     nxt: Option<Held>,
     generation: u64,
-    /// Video packets sent in this generation.
     sent: u64,
     eof: bool,
     rewinder: Rewinder,
@@ -203,7 +197,6 @@ impl Reader {
         }
     }
 
-    /// Still the clip at its index, not one appended after an undo.
     fn current(&self, held: &Held) -> bool {
         self.p
             .clip(held.clip)
@@ -235,7 +228,6 @@ impl Reader {
         }
     }
 
-    /// After the end of a clip: continue with the next one once it is open.
     fn advance(&mut self) -> bool {
         match self.nxt.take() {
             Some(next) => {
@@ -248,8 +240,6 @@ impl Reader {
         }
     }
 
-    /// A track chosen with `SetAudioTrack` applies to every open clip that has
-    /// it; later clips open with it through `selected_track`.
     fn apply_track(&mut self) {
         let Some(track) = self.p.take_audio_track() else {
             return;
@@ -262,9 +252,7 @@ impl Reader {
         }
     }
 
-    /// Restarts audio shortly before the playhead. Only possible while this
-    /// thread is still reading the playhead's clip; otherwise everything is
-    /// re-read from the playhead.
+    /// Only while still reading the playhead's clip; else all is re-read from the playhead.
     fn rewind(&mut self, req: RewindRequest) {
         match self.cur.as_mut() {
             Some(h) if h.clip == req.clip => {
@@ -338,9 +326,7 @@ impl Reader {
     }
 }
 
-/// Reports the keyframes and frame times of each clip in `clips`. Only a clip
-/// without a seek index is read whole, by its own demuxer so playback never
-/// waits on it.
+/// A clip without a seek index is read whole by its own demuxer, so playback never waits.
 pub(super) fn scan(
     clips: Range<usize>,
     mut indexing: Indexing,
@@ -349,7 +335,7 @@ pub(super) fn scan(
 ) {
     for clip in clips {
         if !scan_clip(clip, &p, &stop, &mut indexing) {
-            // Nothing else ends the progress card when a close or an undo stops the scan.
+            // Nothing else ends the progress card when a close or undo stops the scan.
             if !indexing.pending.is_empty() {
                 indexing.send(&p, None);
             }
@@ -358,11 +344,9 @@ pub(super) fn scan(
     }
 }
 
-/// Progress over the clips of one scan that have no seek index. Built before
-/// the scan starts, so the first event precedes anything the clips report.
+/// Built before the scan starts, so the first event precedes any clip report.
 pub(super) struct Indexing {
     end: usize,
-    /// Clip index and file size.
     pending: Vec<(usize, u64)>,
     total: u64,
     done: u64,
@@ -437,8 +421,7 @@ struct Index {
     complete: bool,
 }
 
-/// False when the scan was stopped. A clip that cannot be read still reports,
-/// with an empty frame index and an error, so nobody waits for it.
+/// A clip that cannot be read still reports, so nobody waits for it.
 fn scan_clip(clip: usize, p: &Pipeline, stop: &AtomicBool, indexing: &mut Indexing) -> bool {
     let Some(rt) = p.clip(clip) else {
         return false;
@@ -515,7 +498,6 @@ fn scan_clip(clip: usize, p: &Pipeline, stop: &AtomicBool, indexing: &mut Indexi
     true
 }
 
-/// For a file that seeks directly: nothing beyond its first frame is read.
 fn seek_only_index(rt: &ClipRt) -> Option<Index> {
     let mut demuxer = Demuxer::open(&rt.path, Some(usize::MAX)).ok()?;
     let tb = rt.info.video.as_ref()?.time_base;
@@ -535,7 +517,6 @@ fn seek_only_index(rt: &ClipRt) -> Option<Index> {
 
 struct Stopped;
 
-/// Reads the whole file. `None` when it cannot be opened or holds no video.
 fn read_index(
     rt: &ClipRt,
     p: &Pipeline,
@@ -619,7 +600,7 @@ mod tests {
     fn a_clip_that_cannot_be_scanned_still_reports_an_empty_index_and_an_error() {
         let s = generate(Sample::AvH264);
         let dir = tempfile::tempdir().unwrap();
-        // The pipeline keeps decoders open on the real clip, so only its path points at a missing file.
+        // The pipeline keeps decoders open on the real clip; only its path is missing.
         let missing = dir.path().join("gone.mp4");
         let dem = Demuxer::open(&s.path, None).unwrap();
         let (p, rx) = super::super::test_pipeline_events(&missing, &dem);

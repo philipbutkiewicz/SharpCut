@@ -1,5 +1,3 @@
-//! The Rotate, Crop and Resize dialogs.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -28,7 +26,7 @@ use crate::app::AppHandle;
 use crate::bind::{project, state};
 use crate::{InputsState, JobsState, MainWindow, TransformState};
 
-// Apart from the other tools' ids, whose late previews must not be taken for ours.
+// Apart from other tools' ids, so that their late previews are not taken for ours.
 const FIRST_ID: u64 = 4 << 32;
 const POLL: Duration = Duration::from_millis(30);
 const DEBOUNCE: Duration = Duration::from_millis(200);
@@ -67,23 +65,18 @@ struct View {
     kind: Kind,
     folder: Option<PathBuf>,
     request_id: u64,
-    // The preview of `request_id` arrived and nothing in it blocks.
     ready: bool,
-    /// The id of an `Enqueue` not yet answered.
     waiting: Option<u64>,
-    // Counts openings, so a late folder dialog does not report into a newer one.
+    // Counts openings, so that a late folder dialog does not report into a newer one.
     opening: u32,
-    /// As dragged or typed; what is cut of it is in the plans.
+    /// As dragged or typed; what is really cut is in the plans.
     crop: CropShare,
-    /// Where the drag started.
     grabbed: CropShare,
     /// A shape was chosen while no file was there to apply it to.
     unshaped: bool,
-    /// Of the last selected file that had one.
     last_size: Option<(u32, u32)>,
-    /// The side whose field is being typed in: its text is left alone.
+    /// This side's field is being typed in: its text is left alone.
     typing: Option<usize>,
-    /// One per listed file.
     plans: Vec<TransformPlan>,
     /// The file on the picture, or on its way there.
     pictured: Option<u64>,
@@ -191,7 +184,6 @@ fn percent(text: &str, infos: &[&InputInfo]) -> Option<u32> {
     sizes(infos).all(fits).then_some(percent)
 }
 
-/// None while a field holds no size.
 fn change(win: &MainWindow, infos: &[&InputInfo]) -> Option<Change> {
     let s = win.global::<TransformState>();
     let (kind, crop) = with(|v| (v.kind, v.crop));
@@ -225,7 +217,6 @@ fn change(win: &MainWindow, infos: &[&InputInfo]) -> Option<Change> {
     })
 }
 
-/// The size of each file as shown.
 fn sizes(infos: &[&InputInfo]) -> impl Iterator<Item = (u32, u32)> {
     infos
         .iter()
@@ -241,13 +232,11 @@ fn same_shape(infos: &[&InputInfo]) -> bool {
     sizes.all(|(w, h)| u64::from(w) * u64::from(first.1) == u64::from(h) * u64::from(first.0))
 }
 
-/// The other side of a picture of this shape, even.
 fn other_side(typed: u32, of: u32, to: u32) -> u32 {
     let half = f64::from(typed) * f64::from(to) / f64::from(of) / 2.0;
     (half.round() as u32).max(1) * 2
 }
 
-/// One side follows from the other.
 fn has_shape((w, h): (u32, u32), shown: (u32, u32)) -> bool {
     other_side(w, shown.0, shown.1) == h || other_side(h, shown.1, shown.0) == w
 }
@@ -264,7 +253,6 @@ fn selected_plan() -> Option<TransformPlan> {
     with(|v| v.plans.iter().find(|p| p.input == id).copied()).filter(|p| p.shown.0 > 0)
 }
 
-/// None while there is nothing to plan.
 fn request(win: &MainWindow) -> Option<ToolRequest> {
     let s = win.global::<TransformState>();
     let inputs = inputs::ids();
@@ -295,7 +283,6 @@ fn request(win: &MainWindow) -> Option<ToolRequest> {
     })
 }
 
-/// Shows what the change does to every file. Start stays off until the preview agrees.
 fn replan(win: &MainWindow) {
     with(|v| {
         v.request_id += 1;
@@ -337,7 +324,6 @@ fn ask(win: &MainWindow) {
     }
 }
 
-/// Something the plan depends on changed.
 fn update(win: &MainWindow) {
     replan(win);
     ask(win);
@@ -358,7 +344,6 @@ fn show_plans(win: &MainWindow) {
     s.set_cut_right(cut.right as i32);
     s.set_cut_top(cut.top as i32);
     s.set_cut_bottom(cut.bottom as i32);
-    // The text that is being typed is left alone.
     let text = |side, pixels: u32| (typing != Some(side)).then(|| pixels.to_string().into());
     if let Some(t) = text(0, cut.left) {
         s.set_left_text(t);
@@ -395,11 +380,10 @@ fn show_plans(win: &MainWindow) {
     show_ready(win);
 }
 
-/// Why no file can be cropped without re-encoding, should it come to that. It goes by the files,
-/// not by the crop.
+/// Goes by the files, not by the crop.
 fn learn_reason(win: &MainWindow) {
     let (codec, right_bottom) = inputs::with_infos(|infos| {
-        // No cut is one of the right and bottom.
+        // No cut counts as one of the right and bottom.
         let none = Change::Crop(CropShare::default());
         (
             infos
@@ -420,7 +404,6 @@ fn cuts(p: &TransformPlan) -> bool {
     p.crop != Crop::default()
 }
 
-/// Whether any file comes out different.
 fn does_something(kind: Kind, plans: &[TransformPlan]) -> bool {
     plans.iter().any(|p| match kind {
         Kind::Rotate => true,
@@ -432,16 +415,15 @@ fn does_something(kind: Kind, plans: &[TransformPlan]) -> bool {
 fn show_ready(win: &MainWindow) {
     let s = win.global::<TransformState>();
     let ready = with(|v| v.ready && v.waiting.is_none() && does_something(v.kind, &v.plans));
-    // A number that is not what is cut must not be started with.
+    // A typed number that is not what gets cut must not be started with.
     s.set_can_start(ready && s.get_bad_side() < 0);
 }
 
-/// In Latin letters; the others are twice as wide.
+/// Width in Latin letters; other characters count as two.
 fn wide(c: char) -> usize {
     1 + usize::from(c >= '\u{1100}')
 }
 
-/// The names that fit about one line, at least the first, and how many are left.
 fn few<S: AsRef<str>>(names: &[S]) -> (String, usize) {
     const LINE: usize = 90;
     let mut line = 0;
@@ -461,7 +443,6 @@ fn few<S: AsRef<str>>(names: &[S]) -> (String, usize) {
     }
 }
 
-/// Without its middle if it is wider than `line`.
 fn shortened(name: &str, line: usize) -> String {
     let part = |chars: &mut dyn Iterator<Item = char>| -> Vec<char> {
         let mut used = 0;
@@ -497,7 +478,6 @@ fn edited(win: &MainWindow, field: &str) {
             apply_shape(win);
         }
         "size" if s.get_size() == CUSTOM => {
-            // Starts from the size chosen before.
             if let Some(p) = selected_plan() {
                 s.set_width_text(p.result.0.to_string().into());
                 s.set_height_text(p.result.1.to_string().into());
@@ -512,7 +492,6 @@ fn edited(win: &MainWindow, field: &str) {
     update(win);
 }
 
-/// With the lock on, the other side follows the one that was typed.
 fn follow(win: &MainWindow, width: bool) {
     let s = win.global::<TransformState>();
     let Some((w, h)) = selected_plan().map(|p| p.shown) else {
@@ -564,7 +543,6 @@ fn follow_selected(win: &MainWindow) {
     }
 }
 
-/// What a crop leaves of the selected picture.
 fn left_of(id: u64, method: Method, share: CropShare) -> (u32, u32) {
     inputs::with_infos(|infos| {
         infos.iter().find(|i| i.id == id).map_or((0, 0), |i| {
@@ -573,7 +551,6 @@ fn left_of(id: u64, method: Method, share: CropShare) -> (u32, u32) {
     })
 }
 
-/// Crops to the chosen shape, once there is a file.
 fn apply_shape(win: &MainWindow) {
     let Some(p) = selected_plan() else { return };
     with(|v| v.unshaped = false);
@@ -587,7 +564,6 @@ fn apply_shape(win: &MainWindow) {
     }
 }
 
-/// Width by height in pixels, if a shape is chosen.
 fn locked_shape(win: &MainWindow) -> Option<f64> {
     Some(match win.global::<TransformState>().get_shape() {
         FREE => return None,
@@ -632,7 +608,7 @@ fn typed(win: &MainWindow, side: usize, text: &str) {
     });
 }
 
-/// The field shows what is really cut once it is left.
+/// Once left, the field shows what is really cut.
 fn side_done(win: &MainWindow) {
     if with(|v| v.typing.take()).is_some() {
         win.global::<TransformState>().set_bad_side(-1);
@@ -668,7 +644,6 @@ fn dragged(win: &MainWindow, grip: Grip, by: (f64, f64)) {
     }
 }
 
-/// The list changed, or another file in it was chosen.
 fn listed(win: &MainWindow) {
     let s = win.global::<TransformState>();
     learn_reason(win);
@@ -681,7 +656,7 @@ fn listed(win: &MainWindow) {
         if with(|v| v.unshaped) {
             apply_shape(win);
         } else if !before.is_none_or(same) && s.get_shape() != ORIGINAL {
-            // The crop is kept in proportion, so on another shape of picture it is no longer 1:1.
+            // The crop is proportional, so on another shape of picture it is no longer 1:1.
             s.set_shape(FREE);
         }
         follow_selected(win);
@@ -704,7 +679,6 @@ fn forget_picture(win: &MainWindow) {
     s.set_picture(Image::default());
 }
 
-/// Reads the picture of the selected file: at the playhead if it is the open video, else the first.
 fn show_picture(win: &MainWindow) {
     let id = selected_plan().map(|p| p.input);
     if with(|v| v.pictured == id) {
@@ -720,7 +694,7 @@ fn show_picture(win: &MainWindow) {
     let (tx, rx) = channel();
     with(|v| {
         v.pictured = id;
-        // Dropping the last one here loses a picture that comes too late.
+        // Dropping the previous receiver discards a picture that comes too late.
         v.coming = Some(rx);
     });
     std::thread::spawn(move || {
@@ -737,8 +711,8 @@ fn show_picture(win: &MainWindow) {
     });
 }
 
-/// Which way a display matrix with a flip needs the picture mirrored once it is turned: by the
-/// angle alone, as the reader does it, the rows of the file are upside down.
+/// The mirroring a flipped display matrix needs after its turn. The reader goes by the
+/// angle alone, which leaves the rows of the file upside down.
 fn mirror([a, b, c, d]: [i32; 4]) -> Option<bool> {
     let [a, b, c, d] = [a, b, c, d].map(i64::from);
     let sideways = b.abs() > a.abs();
@@ -755,7 +729,6 @@ fn read(path: &Path, ms: i64, matrix: Option<[i32; 4]>) -> Option<Capture> {
     })
 }
 
-/// By a whole factor, each pixel the mean of those it stands for.
 fn smaller(c: Capture) -> Capture {
     let by = (c.width.max(c.height) / LONG_SIDE) as usize;
     let (w, h) = (c.width as usize, c.height as usize);
@@ -823,7 +796,7 @@ fn start(win: &MainWindow) {
     if !win.global::<TransformState>().get_can_start() {
         return;
     }
-    // Its own id, so that a refusal is told apart from a late preview.
+    // A new id tells a refusal apart from a late preview.
     with(|v| v.request_id += 1);
     let Some(r) = request(win) else { return };
     with(|v| v.waiting = Some(r.request_id));

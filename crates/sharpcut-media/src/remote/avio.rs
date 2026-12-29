@@ -1,5 +1,3 @@
-//! Hands a [`Source`] to libavformat.
-
 use std::os::raw::{c_char, c_int, c_void};
 use std::path::Path;
 use std::ptr;
@@ -92,7 +90,6 @@ unsafe extern "C" fn refuse(
     ffi::AVERROR(ffi::EPERM)
 }
 
-/// Fails for a file not opened with [`super::open`].
 pub(crate) fn input(path: &Path) -> Result<(ff::format::context::Input, Avio), MediaError> {
     let source = super::source(path).ok_or(MediaError::Open)?;
     // Only for guessing the format from the extension.

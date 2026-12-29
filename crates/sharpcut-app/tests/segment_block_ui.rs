@@ -40,7 +40,6 @@ fn dense_lanes_keep_labels_and_the_selection_outline_shows_over_the_tab() {
     let sink = selected.clone();
     s.on_select_segment(move |i| sink.set(i));
 
-    // 4 lanes in the default 74px lane area give 18.5px rows.
     for lanes in [2, 4, 5, 8] {
         s.set_segment_rects(rects(lanes, "", 1));
         s.set_timeline_lanes(lanes);
@@ -49,8 +48,8 @@ fn dense_lanes_keep_labels_and_the_selection_outline_shows_over_the_tab() {
         let expected = if lanes == 2 { 0 } else { lanes as usize };
         assert_eq!(labels, expected, "{lanes} lanes");
 
-        // Slint drops the text of a role-none element from the testing API, so what the
-        // labels say is told apart by the pixels: names show up to 5 lanes, numbers at 8.
+        // Slint hides role-none text from the testing API, so the labels are told apart by pixels:
+        // names show up to 5 lanes, numbers at 8.
         let shot = |name: &str, first: i32| {
             s.set_segment_rects(rects(lanes, name, first));
             support::render_rgb(&window, w, h, 1.0).2
@@ -63,7 +62,6 @@ fn dense_lanes_keep_labels_and_the_selection_outline_shows_over_the_tab() {
         s.set_segment_rects(rects(lanes, "", 1));
         support::render_rgb(&window, w, h, 1.0);
 
-        // The pointer is taken up to both edges of the drawn block.
         let block = ElementHandle::find_by_accessible_label(&win, "Segment 2, a - b")
             .next()
             .unwrap();

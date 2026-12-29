@@ -1,5 +1,3 @@
-//! The input list shared by the tool dialogs.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -52,7 +50,6 @@ struct View {
     tool: Option<Tool>,
     items: Vec<Item>,
     last_id: u64,
-    /// Transform only: the file whose picture is shown.
     selected: Option<u64>,
     // Bumped on close, so that a late file dialog adds nothing.
     session: u64,
@@ -64,7 +61,6 @@ thread_local! {
     static VIEW: RefCell<View> = RefCell::new(View::default());
 }
 
-/// Empties the list, then adds `prefill`.
 pub fn open(tool: Tool, prefill: Vec<PathBuf>) {
     clear();
     VIEW.with_borrow_mut(|v| v.tool = Some(tool));
@@ -77,7 +73,6 @@ pub fn open(tool: Tool, prefill: Vec<PathBuf>) {
     changed();
 }
 
-/// Inputs read so far, in list order.
 pub fn ids() -> Vec<u64> {
     with_infos(|infos| infos.iter().map(|i| i.id).collect())
 }
@@ -86,7 +81,7 @@ pub fn infos() -> Vec<InputInfo> {
     with_infos(|infos| infos.iter().map(|i| (*i).clone()).collect())
 }
 
-/// As `infos`, without copies. `f` must not come back here.
+/// `f` must not call back into this module.
 pub fn with_infos<R>(f: impl FnOnce(&[&InputInfo]) -> R) -> R {
     VIEW.with_borrow(|v| {
         let infos: Vec<&InputInfo> = v
@@ -101,17 +96,14 @@ pub fn with_infos<R>(f: impl FnOnce(&[&InputInfo]) -> R) -> R {
     })
 }
 
-/// False while an input is being read, needs the user or has failed.
 pub fn all_ready() -> bool {
     VIEW.with_borrow(|v| v.items.iter().all(|i| matches!(i.phase, Phase::Ready(_))))
 }
 
-/// Called after the list or what is known about it changed.
 pub fn on_change(f: impl Fn() + 'static) {
     VIEW.with_borrow_mut(|v| v.listeners.push(Rc::new(f)));
 }
 
-/// The row that is chosen, whether or not its file is read.
 pub fn selected() -> Option<u64> {
     VIEW.with_borrow(|v| v.selected)
 }
@@ -125,7 +117,6 @@ fn select(id: u64) {
     }
 }
 
-/// Chooses the first row of this file, if it is listed.
 pub fn select_path(path: &Path) {
     let id = VIEW.with_borrow(|v| v.items.iter().find(|i| i.path == path).map(|i| i.id));
     if let Some(id) = id {
@@ -133,7 +124,6 @@ pub fn select_path(path: &Path) {
     }
 }
 
-/// The preview's errors and warnings that are not on an input's row.
 pub fn general_issues(preview: &ToolPreview) -> (Vec<SharedString>, Vec<SharedString>) {
     let infos = infos();
     let mut errors = Vec::new();
@@ -165,7 +155,6 @@ pub fn general_issues(preview: &ToolPreview) -> (Vec<SharedString>, Vec<SharedSt
     (errors, warnings)
 }
 
-/// As in its row.
 pub fn name(info: &InputInfo) -> String {
     if info.name.is_empty() {
         path_name(&info.path)
@@ -174,7 +163,6 @@ pub fn name(info: &InputInfo) -> String {
     }
 }
 
-/// An address without a file name is its own.
 fn path_name(path: &Path) -> String {
     match remote::name(path).file_name() {
         Some(name) => name.to_string_lossy().into_owned(),
@@ -198,7 +186,6 @@ fn edited() {
 
 fn changed() {
     VIEW.with_borrow_mut(|v| {
-        // The first row takes over from one that is gone.
         if !v.items.iter().any(|i| Some(i.id) == v.selected) {
             v.selected = v.items.first().map(|i| i.id);
         }
@@ -358,7 +345,6 @@ fn pick_files() {
     });
 }
 
-/// Sends the input back to be read again.
 fn retry(id: u64, path: Option<PathBuf>, login: Option<Credentials>) {
     let path = VIEW.with_borrow_mut(|v| {
         let item = v.items.iter_mut().find(|i| i.id == id)?;
@@ -461,7 +447,7 @@ fn inspected(id: u64, result: &Result<Box<InputInfo>, InspectError>) {
     if known {
         changed();
     } else if result.is_ok() {
-        // Removed while it was being read: a URL it opened must not stay open.
+        // Removed while being read: a URL it opened must not stay open.
         send(ToolCommand::Forget(id));
     }
 }

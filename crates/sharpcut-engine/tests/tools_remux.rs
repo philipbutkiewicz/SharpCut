@@ -51,7 +51,6 @@ fn run_ffmpeg(args: &[&str], out: &Path) {
     );
 }
 
-/// A copy of the H.264 fixture in `dir`, with `args` applied by stream copy.
 fn clip(dir: &Path, name: &str, input_args: &[&str], args: &[&str]) -> PathBuf {
     let f = generate(Kind::TwoAudio, Cont::Mkv);
     let out = dir.join(name);
@@ -62,7 +61,6 @@ fn clip(dir: &Path, name: &str, input_args: &[&str], args: &[&str]) -> PathBuf {
     out
 }
 
-/// H.264, two audio tracks and SRT subtitles, which MP4 cannot hold.
 fn subtitled(dir: &Path, name: &str) -> PathBuf {
     let srt = dir.join("s.srt");
     fs::write(&srt, "1\n00:00:01,000 --> 00:00:03,000\nHello\n").unwrap();
@@ -228,7 +226,6 @@ fn skipped_file_makes_no_job() {
     assert_eq!(p.preview.est_bytes, inputs[1].size);
     let job = one(p);
     assert_eq!((job.kind, job.title.as_str()), (JobKind::Remux, "b.mkv"));
-    // The skipped file stays protected while the job is pending.
     assert_eq!(job.inputs, [inputs[0].path.clone(), inputs[1].path.clone()]);
 }
 

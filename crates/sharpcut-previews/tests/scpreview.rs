@@ -185,7 +185,6 @@ fn preview_of(fpm: u32, frames: usize, frame_len: usize) -> ScPreview {
     }
 }
 
-/// Whether the real writer accepts the header, so the limit is measured, not recomputed.
 fn writer_accepts(fpm: u32, frames: usize, frame_len: usize) -> bool {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("probe.scpreview");
@@ -211,8 +210,7 @@ fn choose_rate_lowers_for_long_files() {
 
 #[test]
 fn choose_rate_at_digit_transition_9_to_10() {
-    // 21841 frames at rate 10 need a 65537 byte header, but a one digit rate field
-    // would wrongly make it 65536.
+    // 21841 frames at rate 10 need 65537 header bytes, but a one digit rate would give 65536.
     let duration = 2184.1 * 60.0;
     assert_eq!(frames_at(duration, 10), 21841);
     assert!(!writer_accepts(10, 21841, 10));
@@ -235,14 +233,12 @@ fn choose_rate_at_digit_transition_99_to_100() {
 #[test]
 fn choose_rate_survives_infinite_and_nan_duration() {
     assert_eq!(choose_frames_per_minute(24, f64::INFINITY, 6), 1);
-    // NaN counts as zero frames, so nothing limits the rate and the request is kept.
     assert_eq!(choose_frames_per_minute(24, f64::NAN, 6), 24);
 }
 
 #[test]
 fn exactly_full_header_round_trips() {
-    // 11 byte magic, "12" and its separator (3), then 2 bytes per one digit length:
-    // 11 + 3 + 2 * 32761 = 65536.
+    // 11 byte magic, "12" and its separator (3): 11 + 3 + 2 * 32761 = 65536.
     let preview = preview_of(12, 32761, 1);
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("full.scpreview");

@@ -1,5 +1,3 @@
-//! Silent packets that a track's own decoder accepts.
-
 use std::ffi::CStr;
 use std::ptr;
 
@@ -28,7 +26,7 @@ fn extradata(params: &CodecParameters) -> &[u8] {
     unsafe { std::slice::from_raw_parts(p.extradata, p.extradata_size.max(0) as usize) }
 }
 
-/// AAC comes as ADTS (TS: no extradata) or raw (MP4, MKV); a track holds one kind.
+/// AAC is ADTS (TS: no extradata) or raw (MP4, MKV); a track holds one kind.
 #[derive(Clone, Copy)]
 pub(super) enum Framing {
     Keep,
@@ -91,7 +89,6 @@ impl Framing {
 pub(super) struct Silence {
     encoder: ff::codec::context::Context,
     frame: ff::frame::Audio,
-    /// Per packet.
     pub(super) samples: i64,
     pts: i64,
 }
@@ -254,7 +251,6 @@ fn encoder_name(params: &CodecParameters) -> Option<String> {
     Some(name.to_string())
 }
 
-/// Whether the encoder's configuration says the same as the track's.
 fn same_config(track: &CodecParameters, silence: &Silence) -> bool {
     let theirs = extradata(track);
     // SAFETY: the context is open; extradata points at extradata_size bytes.
@@ -278,7 +274,6 @@ fn same_config(track: &CodecParameters, silence: &Silence) -> bool {
     }
 }
 
-/// Decodes a few silent packets with the track's decoder.
 fn decodes(track: &CodecParameters, silence: &mut Silence) -> Option<()> {
     let p = raw(track);
     let framing = Framing::of(track);
@@ -315,7 +310,6 @@ fn decodes(track: &CodecParameters, silence: &mut Silence) -> Option<()> {
     (frames > 0).then_some(())
 }
 
-/// The encoder whose silence decodes under these audio parameters, if any.
 pub fn silence_encoder(params: &CodecParameters) -> Option<String> {
     crate::probe::init();
     if params.medium() != ff::media::Type::Audio || raw(params).sample_rate <= 0 {

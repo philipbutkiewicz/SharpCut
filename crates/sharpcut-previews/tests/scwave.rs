@@ -81,7 +81,6 @@ fn damaged_and_hostile_files_are_refused() {
     let mut v = good.clone();
     v[8] = 9;
     check(&v, PreviewError::BadHeader);
-    // A huge bin count must not be allocated.
     let mut v = good.clone();
     v[24..28].copy_from_slice(&u32::MAX.to_le_bytes());
     check(&v, PreviewError::Truncated);

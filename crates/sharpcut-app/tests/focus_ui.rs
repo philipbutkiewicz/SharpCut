@@ -1,5 +1,3 @@
-//! Shortcuts keep working after any control has been used.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,7 +44,6 @@ fn click_at(win: &MainWindow, label: &str) {
     w.dispatch_event(WindowEvent::PointerReleased { position, button });
 }
 
-/// A window with media shown, and a count of step-back shortcuts.
 fn window(dir: &std::path::Path) -> (MainWindow, AppHandle, Rc<Cell<u32>>) {
     i_slint_backend_testing::init_no_event_loop();
     let win = MainWindow::new().unwrap();

@@ -355,7 +355,6 @@ fn one_failure_does_not_stop_the_others() {
     assert!(s2.exists() && !s1.exists() && !s3.exists());
 }
 
-/// Refuses every move to the trash, and does `meanwhile` to the file before it answers.
 struct Refusing {
     available: Option<bool>,
     meanwhile: fn(&Path),
@@ -393,7 +392,6 @@ impl Trasher for Refusing {
     }
 }
 
-/// The source after a removal that the trash refused, in its own temp folder.
 fn refused(trash: &Refusing) -> (Removal, PathBuf, tempfile::TempDir) {
     let d = tempfile::tempdir().unwrap();
     let out = file(d.path(), "o.mp4", 3);
@@ -485,7 +483,6 @@ fn without_a_trash_the_file_is_deleted_and_says_so() {
     assert_eq!(trash.deleted.lock().unwrap().len(), 1);
 }
 
-/// Answers the dialog, then the removal.
 struct Changing {
     answers: Mutex<Vec<Option<bool>>>,
     works: bool,
@@ -510,7 +507,6 @@ impl Trasher for Changing {
     }
 }
 
-/// The result, and whether the trash was tried.
 fn removed(dialog: Option<bool>, now: Option<bool>, works: bool) -> (Removal, bool) {
     let d = tempfile::tempdir().unwrap();
     let out = file(d.path(), "o.mp4", 3);
@@ -677,11 +673,10 @@ fn what_the_dialog_says_happens_on_another_volume() {
     };
     assert_eq!(r[0].result, expected);
     assert!(!src.exists());
-    // Never copied across volumes.
     assert!(!data.join("Trash").exists());
 }
 
-/// Run with XDG_DATA_HOME set to an empty folder: on that volume, or elsewhere to try a link.
+/// Run with XDG_DATA_HOME set to an empty folder, on that volume or elsewhere to try a link.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "needs SHARPCUT_TRASH_VOLUME, a writable folder on another volume"]

@@ -12,32 +12,35 @@ Commands, every environment variable and packaging: [OPERATIONS.md](OPERATIONS.m
 
 ## Linux
 
-x64 and arm64. The app needs a Vulkan driver (without a GPU one it draws with Mesa's software driver, `mesa-vulkan-drivers`) and a Wayland or X11 session (X11 also needs `libxkbcommon-x11`, loaded at run time). Video is decoded through VAAPI and drawn without a copy where the GPU can, else in software. The build and the tests need no display or GPU.
+x64 and arm64. The app needs a Vulkan driver (without a GPU one it draws with Mesa's software driver, `mesa-vulkan-drivers`) and a Wayland or X11 session (X11 also needs `libxkbcommon-x11`, loaded at run time). Video is decoded through VAAPI and drawn without a copy where the GPU can, on NVIDIA through NVDEC and copied to memory, else in software. The build and the tests need no display or GPU.
 
 On x86_64, detection on the GPU needs a Vulkan driver and `libwebgpu_dawn.so`: `cargo run` and `cargo test` find it because Cargo puts `target/<profile>` on the library path; `target/release/sharpcut-app` started directly does not, and detects on the CPU.
 
-[packaging/linux/Dockerfile](../packaging/linux/Dockerfile) lists every package and builds FFmpeg. Ubuntu 24.04 (default) or newer: `--build-arg UBUNTU=26.04`. From the repository root:
+[packaging/linux/Dockerfile](../packaging/linux/Dockerfile) lists every package and builds FFmpeg with `scripts/build-ffmpeg-linux.sh`, which takes long. Ubuntu 24.04 (default) or newer: `--build-arg UBUNTU=26.04`; fewer jobs, for less memory: `--build-arg JOBS=4`. From the repository root:
 
 ```
-docker build -t sharpcut-build - < packaging/linux/Dockerfile
+docker build -t sharpcut-build -f packaging/linux/Dockerfile .
 docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp \
   -v "$PWD":/src sharpcut-build cargo test --workspace
 ```
 
-Without Docker, install the same packages and Rust, and build FFmpeg as the Dockerfile does. Ubuntu's FFmpeg is too old: with 26.04's 8.0, `aselect` drops nothing and several media tests fail.
+Without Docker, install the same packages and Rust, and run `scripts/build-ffmpeg-linux.sh`; set `PKG_CONFIG_PATH` to `target/ffmpeg/lib/pkgconfig` and `LD_LIBRARY_PATH` to `target/ffmpeg/lib`. Ubuntu's FFmpeg is too old: with 26.04's 8.0, `aselect` drops nothing and several media tests fail.
 
 Packages (AppImage, `.deb`): [OPERATIONS.md](OPERATIONS.md#linux-packages).
 
 The Dockerfile and `package-linux.sh` build for the machine they run on. On arm64:
 
-- FFmpeg has the same options. ONNX Runtime is the CPU build (there is no arm64 WebGPU one), so detection runs on the CPU and "Run on" is hidden.
-- Ubuntu 24.04's x265 and SVT-AV1 have no arm64 assembly, 26.04's do: the AppImage and the 24.04 `.deb` encode HEVC and AV1 slower. On a kernel without NUMA support that x265 also has no thread pool.
-- Hardware video is VAAPI and NVENC only. Boards that decode through V4L2 (Raspberry Pi, most with Mali GPUs) have no VAAPI driver: video is decoded in software.
+- FFmpeg has the same options, but for Intel's QSV (its library is x64 only). ONNX Runtime is the CPU build (there is no arm64 WebGPU one), so detection runs on the CPU and "Run on" is hidden.
+- Hardware video is VAAPI, NVDEC and NVENC only. Boards that decode through V4L2 (Raspberry Pi, most with Mali GPUs) have no VAAPI driver: video is decoded in software.
 - Model training is not supported.
 
-Tests that need hardware decoding or zero-copy video print SKIPPED without a GPU, as in a container: run `cargo test -p sharpcut-media --test hw --test hw_refused -- --nocapture` and `cargo test -p sharpcut-app --lib gpu -- --nocapture` on a machine with a GPU and its VA driver. Detection on the GPU (x86_64, see above): `cargo test -p sharpcut-ml --test gpu --test gpu_fallback -- --nocapture`.
+Tests that need hardware decoding or zero-copy video print SKIPPED without a GPU, as in a container: run `cargo test -p sharpcut-media --test hw --test hw_refused -- --nocapture` and `cargo test -p sharpcut-app --lib gpu -- --nocapture` on a machine with a GPU and its VA driver. On an NVIDIA machine: `cargo test -p sharpcut-media --test nvdec -- --nocapture`. Detection on the GPU (x86_64, see above): `cargo test -p sharpcut-ml --test gpu --test gpu_fallback -- --nocapture`.
 
 Linux helpers in the engine (FreeDesktop trash check in `disposal/linux.rs`, `renameat2` rename in `export/outputs.rs`), desktop integration files (file type, menu entry, `packaging/linux/install.sh`) are written. `install.sh` registered the file type and opened a project in a separate GNOME session; the trash was tried in containers only. The 26.04 `.deb` has been, on Ubuntu 26.04 GNOME (Wayland): start from the menu entry, open a video, open a `.sharpcut` project by double-click.
+
+## Windows
+
+x64 and ARM64, built natively: [OPERATIONS.md](OPERATIONS.md#windows). On ARM64 detection has DirectML as on x64, and model training is not supported.
 
 ## Tests
 

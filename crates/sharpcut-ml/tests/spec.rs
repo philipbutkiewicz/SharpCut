@@ -1,5 +1,3 @@
-//! The spec API over tiny synthetic models.
-
 use std::fs;
 use std::path::PathBuf;
 
@@ -82,7 +80,6 @@ fn an_ssd_model_is_drafted_and_run() {
     assert_eq!(labels(&path, &spec), [("face".into(), 0.25, 0.5)]);
 }
 
-/// Boxes and scores both four wide: told apart by name.
 #[test]
 fn four_columns_do_not_confuse_boxes_with_scores() {
     let boxes = [0.0, 0.0, 0.5, 1.0];
@@ -143,7 +140,6 @@ fn a_model_is_described() {
     assert_eq!(info.metadata, [("author".into(), "someone".into())]);
 }
 
-/// The test model's brightness is the whole input's mean: black padding halves it.
 #[test]
 fn frames_of_any_size_are_prepared_as_the_spec_says() {
     let (_dir, path) = onnx(testmodel::onnx());

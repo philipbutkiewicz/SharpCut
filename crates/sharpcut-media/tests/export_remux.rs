@@ -32,7 +32,6 @@ fn go(src: &Path, out: &Path, c: Container, drop: &[usize]) -> Result<(), MediaE
     Ok(())
 }
 
-/// Per stream: a hash of every packet payload, in file order.
 fn payloads(path: &Path) -> Vec<Vec<u64>> {
     ff::init().unwrap();
     let mut ctx = ff::format::input(path).unwrap();
@@ -45,7 +44,6 @@ fn payloads(path: &Path) -> Vec<Vec<u64>> {
     out
 }
 
-/// Per stream: pts in microseconds, sorted.
 fn times(path: &Path) -> Vec<Vec<i64>> {
     ff::init().unwrap();
     let mut ctx = ff::format::input(path).unwrap();
@@ -68,8 +66,6 @@ fn meta<'a>(s: &'a SourceStream, key: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// H.264, two audio tracks and subtitles, with chapters, languages, titles,
-/// a rotation, a 4:3 pixel aspect and file tags.
 fn rich(dir: &Path) -> PathBuf {
     let f = generate(Kind::TwoAudio, Cont::Mkv);
     std::fs::write(
@@ -251,7 +247,6 @@ fn pgs(dir: &Path) -> PathBuf {
     }
     let mut sup = Vec::new();
     for pts in [90_000, 270_000] {
-        // 320x180 composition with no objects.
         segment(
             &mut sup,
             pts,

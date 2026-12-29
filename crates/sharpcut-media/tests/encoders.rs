@@ -6,7 +6,6 @@ fn find<'a>(list: &'a [EncoderInfo], name: &str) -> Option<&'a EncoderInfo> {
     list.iter().find(|e| e.name == name)
 }
 
-/// False means skip the check; a missing libx264 fails unless allowed.
 fn x264_expected(list: &[EncoderInfo]) -> bool {
     let found = find(list, "libx264").is_some();
     assert!(

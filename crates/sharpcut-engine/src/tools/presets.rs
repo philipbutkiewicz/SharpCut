@@ -1,5 +1,3 @@
-//! Saved option sets in `presets.ron`.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,7 +10,7 @@ const FILE: &str = "presets.ron";
 pub struct Presets;
 
 impl Presets {
-    /// A corrupt file is moved to a free `presets.ron.bad*` name so the next save does not overwrite it.
+    /// A corrupt file is moved to a free `presets.ron.bad*`, so a save does not overwrite it.
     pub fn load(dir: &Path) -> Vec<(String, TranscodeOptions)> {
         read(dir).unwrap_or_default()
     }
@@ -33,7 +31,7 @@ impl Presets {
     }
 }
 
-/// An unreadable file is an error, so that saving cannot replace it with less.
+/// An unreadable file is an error, so saving cannot replace it with less.
 fn read(dir: &Path) -> io::Result<Vec<(String, TranscodeOptions)>> {
     let path = dir.join(FILE);
     let bytes = match fs::read(&path) {

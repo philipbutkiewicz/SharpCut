@@ -1,5 +1,3 @@
-//! After an export: the source is listed or moved to the trash only when the run ended well.
-
 #[path = "support/gate.rs"]
 mod gate;
 mod support;

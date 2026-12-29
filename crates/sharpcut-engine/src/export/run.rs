@@ -1,6 +1,3 @@
-//! Writes the files of an `ExportPlan`. The plan is authoritative: nothing is
-//! decided here.
-
 use sharpcut_media::remote;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -188,7 +185,6 @@ struct Meter<'a> {
     ctx: &'a JobCtx<ExportProgress>,
     outputs_total: usize,
     total: u64,
-    /// Estimated bytes of the outputs already handled.
     base: u64,
     output: usize,
     est: u64,
@@ -235,7 +231,6 @@ impl Meter<'_> {
 
 #[derive(Debug)]
 enum Error {
-    /// Clip file name.
     Changed(String),
     Key(MessageKey),
     Media(MediaError),
@@ -271,9 +266,7 @@ impl<E: Into<Error>> From<E> for Failure {
 struct Written {
     path: PathBuf,
     bytes: u64,
-    /// Audio offset per part.
     offsets: Vec<i64>,
-    /// A source is damaged or cut off within a part.
     short: bool,
 }
 
@@ -300,7 +293,6 @@ fn changed(src: &SourcePlan) -> Error {
     Error::Changed(name.to_string_lossy().into_owned())
 }
 
-/// URL sources as they were opened.
 fn stamps<'a>(plan: &'a ExportPlan, output: &OutputPlan) -> Vec<(&'a SourcePlan, remote::Stamp)> {
     plan.sources
         .iter()
@@ -388,7 +380,6 @@ fn duration_us(p: &PartPlan) -> i64 {
     p.cut.display_end.rescale(US).pts - p.cut.actual_start.rescale(US).pts
 }
 
-/// One per part, on the output's timeline.
 fn chapters(output: &OutputPlan) -> Vec<Chapter> {
     let mut at = 0;
     output
@@ -406,8 +397,7 @@ fn chapters(output: &OutputPlan) -> Vec<Chapter> {
         .collect()
 }
 
-/// Time `copy_part` gives to reference frames past the end: 1 ms each, at the
-/// very end of the part. The edit list must stop before them.
+/// `copy_part` puts reference frames past the end 1 ms apart: the edit list must stop before them.
 fn tail_us(src: &SourcePlan, part: &PartPlan) -> i64 {
     let Some(v) = src
         .index
@@ -433,7 +423,6 @@ fn tail_us(src: &SourcePlan, part: &PartPlan) -> i64 {
     us.div_ceil(tb.den as u64) as i64
 }
 
-/// Returns the audio offset of the part, and whether its source is damaged or cut off there.
 fn write_part(
     plan: &ExportPlan,
     part: &PartPlan,
@@ -520,7 +509,6 @@ fn write_part(
     Ok((offset, stats.source_short))
 }
 
-/// Whether the old file may be replaced, refusing what may not be written.
 fn may_write(
     plan: &ExportPlan,
     output: &OutputPlan,
@@ -605,7 +593,6 @@ fn write_output(
     })
 }
 
-/// The written part file takes its name, unless something changed meanwhile.
 #[allow(clippy::too_many_arguments)]
 fn finish(
     plan: &ExportPlan,
@@ -642,7 +629,7 @@ fn finish(
     )?)
 }
 
-/// The tracks of the output: the n-th audio or subtitle stream of every part.
+/// The n-th audio or subtitle stream of every part.
 fn tracks(sources: &[SourcePlan]) -> Vec<JoinTrack> {
     let mut tracks = Vec::new();
     for kind in [StreamType::Audio, StreamType::Subtitle] {
@@ -665,8 +652,7 @@ fn tracks(sources: &[SourcePlan]) -> Vec<JoinTrack> {
     tracks
 }
 
-/// One chapter per part. A single input takes real times; a join times the
-/// titles of empty ones itself.
+/// A single input takes real times; a join times the titles of empty ones itself.
 fn reencoded_chapters(output: &OutputPlan) -> Vec<Chapter> {
     let zero = Timestamp::new(0, US);
     let single = output.parts.len() == 1;
@@ -783,7 +769,6 @@ fn write_reencoded(
     })
 }
 
-/// Without overwrite, a file that appeared since planning gets a numbered neighbour.
 fn commit(
     files: &mut OutputSet,
     planned: &Path,

@@ -1,6 +1,3 @@
-//! Keeps an address taken from a project file away from this computer and
-//! link-local services, after redirects and name lookup.
-
 use std::net::IpAddr;
 
 use ureq::config::Config;
@@ -16,7 +13,7 @@ pub(super) fn local(ip: IpAddr) -> bool {
     }
 }
 
-/// Judged by the address alone, since a proxy would do the lookup.
+/// By the address alone, since a proxy would do the lookup.
 pub(super) fn local_name(url: &str) -> bool {
     match Url::parse(url).ok().as_ref().and_then(Url::host) {
         Some(url::Host::Domain(d)) => {

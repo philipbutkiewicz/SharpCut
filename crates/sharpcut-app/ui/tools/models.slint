@@ -22,7 +22,6 @@ export struct ModelRow {
     size: string,
     // 0 not checked, 1 verified, 2 broken.
     check: int,
-    // Layout, input size and pixel format.
     details: string,
     class-names: string,
     folder: string,
@@ -43,46 +42,35 @@ export global ModelsState {
     in property <[ModelRow]> rows;
     in property <[DownloadRow]> downloads;
     in property <bool> busy;
-    // Of a download; negative for work without a measure.
+    // Negative for work without a measure.
     in property <float> progress: -1;
-    // 0 none, 1 manifest, 2 file, 3 does not fit, 4 digest, 5 exists, 6 network,
-    // 7 form, 8 not a detector.
+    // 0 none, 1 manifest, 2 file, 3 does not fit, 4 digest, 5 exists, 6 network, 7 form,
+    // 8 not a detector.
     in property <int> error;
-    // The row whose removal waits for an answer.
     in-out property <string> confirm;
 
-    // Empty while installing.
     in property <string> form-id;
     in-out property <string> form-name;
     in-out property <string> form-version;
     in-out property <string> form-classes;
-    // As `layout-name` lists them.
     in-out property <int> form-layout;
     in-out property <string> form-width;
     in-out property <string> form-height;
-    // Letterbox, stretch.
     in-out property <int> form-resize;
-    // 0 BGR, 1 RGB.
     in-out property <int> form-channels;
-    // Pixels as 0 to 255, or as 0 to 1.
     in-out property <int> form-range;
     in-out property <string> form-mean;
     in-out property <string> form-std;
     in-out property <string> form-pad;
-    // Percent.
     in-out property <string> form-confidence;
     in-out property <string> form-overlap;
-    // Probability, sigmoid, softmax.
     in-out property <int> form-scores;
-    // None, first, last.
     in-out property <int> form-background;
-    // cx cy w h, x0 y0 x1 y1.
     in-out property <int> form-boxes;
     in-out property <bool> form-normalized;
     in property <bool> need-size;
     in property <bool> need-classes;
     in property <bool> need-layout;
-    // What the file declares.
     in property <string> form-inputs;
     in property <string> form-outputs;
 

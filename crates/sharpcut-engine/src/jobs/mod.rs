@@ -1,5 +1,3 @@
-//! One queue for every long task, one job at a time.
-
 mod queue;
 
 use std::path::{Path, PathBuf};
@@ -32,7 +30,6 @@ pub struct TaskProgress {
     pub stage: Stage,
     pub item: usize,
     pub items: usize,
-    /// For a download.
     pub transfer: Option<Transfer>,
 }
 
@@ -56,14 +53,12 @@ pub struct TaskReport {
     pub objects: Option<Box<ObjectsFound>>,
 }
 
-/// A finished or failed download, for the session to go on with.
 #[derive(Clone, Debug)]
 pub struct Downloaded {
     pub url: PathBuf,
     pub error: Option<sharpcut_media::remote::RemoteError>,
 }
 
-/// What object detection saw; a stopped run keeps it.
 #[derive(Clone, Debug)]
 pub struct ObjectsFound {
     pub source: PathBuf,
@@ -77,7 +72,6 @@ pub struct Detected {
     pub markers: Vec<Marker>,
 }
 
-/// Files no job may write over.
 #[derive(Clone, Debug, Default)]
 pub struct Protected(Arc<RwLock<Vec<PathBuf>>>, Arc<RwLock<Vec<PathBuf>>>);
 
@@ -94,8 +88,7 @@ impl Protected {
         *self.1.write().unwrap_or_else(|e| e.into_inner()) = paths;
     }
 
-    /// Written by a job that was still pending when this one was queued, so
-    /// Overwrite was never meant for it.
+    /// Written by a job pending when this one was queued, so Overwrite was never meant for it.
     pub fn written(&self, path: &Path) -> bool {
         holds(&self.1, path)
     }
@@ -110,7 +103,6 @@ fn holds(list: &RwLock<Vec<PathBuf>>, path: &Path) -> bool {
 pub trait Work: Send + 'static {
     fn run(self: Box<Self>, ctx: &JobCtx<TaskProgress>, protected: &Protected) -> TaskReport;
 
-    /// The same work with a software encoder.
     fn software_retry(&self) -> Option<Box<dyn Work>> {
         None
     }
@@ -129,17 +121,16 @@ pub enum JobKind {
 pub struct JobSpec {
     pub kind: JobKind,
     pub title: String,
-    /// Every listed file, skipped ones too: protected while the job is pending.
+    /// Skipped ones too: protected while the job is pending.
     pub inputs: Vec<PathBuf>,
     pub work: Box<dyn Work>,
     pub after: Option<After>,
 }
 
-/// What to do with a job's sources once all jobs of its run ended well.
 #[derive(Clone, Debug)]
 pub struct After {
     pub mode: AfterMode,
-    /// The inputs the job turns into its outputs; skipped ones are not here.
+    /// Skipped inputs are not here.
     pub sources: Vec<PathBuf>,
 }
 
@@ -160,7 +151,6 @@ pub enum JobState {
 }
 
 impl JobState {
-    /// Not ended yet.
     pub fn pending(self) -> bool {
         matches!(
             self,

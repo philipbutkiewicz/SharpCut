@@ -1,5 +1,3 @@
-//! Whatever is chosen for an MPEG program stream comes out as DVD-Video.
-
 use sharpcut_engine::export::planner::VideoParams;
 use sharpcut_engine::tools::TranscodeOptions;
 use sharpcut_engine::tools::options::{codecs_for, conform, fit_to};
@@ -40,7 +38,6 @@ fn a_program_stream_takes_mpeg2_and_dvd_audio() {
     assert_eq!(codecs_for(Container::MpegPs).1[0], AudioCodec::Ac3);
     let (o, changed) = fit_to(Container::MpegPs, &TranscodeOptions::default());
     assert!(changed);
-    // Copied audio need not be DVD audio.
     assert!(matches!(
         o.audio,
         AudioTarget::Encode {

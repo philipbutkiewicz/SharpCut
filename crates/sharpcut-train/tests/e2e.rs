@@ -1,5 +1,5 @@
-//! Downloads about 250 MB (370 MB with the weights; 120 MB more on Linux) into `SHARPCUT_TRAIN_E2E`,
-//! then trains on drawn pictures. `SHARPCUT_TRAIN_E2E_WEIGHTS=1` starts from COCO.
+//! Downloads about 250 MB (370 with weights, 120 more on Linux) into `SHARPCUT_TRAIN_E2E`.
+//! `SHARPCUT_TRAIN_E2E_WEIGHTS=1` starts from COCO.
 
 use std::sync::atomic::AtomicBool;
 
@@ -10,7 +10,6 @@ use sharpcut_train::setup::{Env, Platform, Torch};
 const W: u32 = 320;
 const H: u32 = 240;
 
-/// A red square or a blue bar on grey noise.
 fn picture(n: u32) -> (Vec<u8>, BBox) {
     let class = (n % 2) as usize;
     let (bw, bh) = if class == 0 { (60, 60) } else { (110, 34) };

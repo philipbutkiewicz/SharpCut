@@ -3,30 +3,21 @@ pub enum MediaError {
     Open,
     NotFound,
     Denied,
-    /// Not a media format, or too damaged to read as one.
     Unrecognized,
     NoStreams,
     NoVideo,
     Seek,
     Decode,
     HwFailed,
-    Truncated {
-        partial: bool,
-    },
+    Truncated { partial: bool },
     Io,
     BadSpeed,
     Cancelled,
     DiskFull,
     Unsupported,
     Mux,
-    /// Join: that input has video its edit list does not show.
-    HiddenFrames {
-        input: usize,
-    },
-    /// Join: that input's timestamps start over midway.
-    ClockRestart {
-        input: usize,
-    },
+    HiddenFrames { input: usize },
+    ClockRestart { input: usize },
 }
 
 impl std::fmt::Display for MediaError {

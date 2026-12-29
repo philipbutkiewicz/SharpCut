@@ -18,7 +18,6 @@ struct Fixture {
     request: DetectRequest,
 }
 
-/// Black, white from 2 s to 5 s, black until 7 s.
 fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let video: PathBuf = dir.path().join("v.mkv");
@@ -118,7 +117,6 @@ fn cancel_and_errors_are_reported() {
 #[test]
 fn only_the_chosen_classes_are_marked() {
     let f = fixture();
-    // The white part is all "bright", class 0.
     let mut request = f.request.clone();
     request.classes = Some(vec![1]);
     let (result, _) = run(request, false);

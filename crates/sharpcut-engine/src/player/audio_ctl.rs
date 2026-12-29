@@ -1,6 +1,3 @@
-//! Speed, audio track, device change and loss. Kept apart from `mod.rs` so the
-//! seek protocol and these commands do not share hunks.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -20,11 +17,9 @@ use super::{
 pub(super) const MIN_SPEED: f64 = 0.25;
 pub(super) const MAX_SPEED: f64 = 4.0;
 
-/// Audio restarts this far before the playhead: the demuxer can only land on
-/// a keyframe, and the audio worker trims what is already behind the clock.
+/// The demuxer can only land on a keyframe; the audio worker trims what is behind the clock.
 const REWIND_MARGIN_US: i64 = 250_000;
 
-/// The most tracks any clip has: the bound for `SetAudioTrack`.
 pub(super) struct AudioPath {
     pub tracks: usize,
     pub thread: Option<JoinHandle<()>>,
@@ -33,17 +28,12 @@ pub(super) struct AudioPath {
 pub(super) struct Shared {
     /// Bumped when the audio worker must drop everything it decoded.
     flush: AtomicU64,
-    /// `u64::MAX` until a track switch names the stream audio must come from:
-    /// clip index in the high half, stream index in the low half. Other clips
-    /// are not filtered, their demuxers open with the selected track.
+    /// Clip in the high half, stream in the low; `u64::MAX` until a track switch.
     stream: AtomicU64,
-    /// The track chosen last, for demuxers opened later (the next clip).
     selected: AtomicUsize,
     rewind: Mutex<Option<RewindRequest>>,
-    /// Selected by the last `SetAudioTrack`. Kept apart from the rewind so a
-    /// seek that discards the rewind cannot lose the selection.
+    /// Kept apart from the rewind so a seek that discards it cannot lose the selection.
     track: Mutex<Option<usize>>,
-    /// Files and streams already reported as unplayable since the open.
     reported: Mutex<Vec<(PathBuf, usize)>>,
 }
 
@@ -72,8 +62,7 @@ pub(super) struct RewindRequest {
     pub target: Timestamp,
 }
 
-/// Lives in the demux thread. After an audio rewind the demuxer re-reads video
-/// that was already sent; those packets are dropped by decode time.
+/// After an audio rewind the demuxer re-reads sent video; those are dropped by decode time.
 #[derive(Default)]
 pub(super) struct Rewinder {
     last_video: Option<Timestamp>,
@@ -88,8 +77,7 @@ impl Rewinder {
         self.video_eof_sent = false;
     }
 
-    /// True once per generation: a rewind that re-reads to the end must not
-    /// hand the video path a second end of stream.
+    /// A rewind that re-reads to the end must not give the video a second end of stream.
     pub fn video_eof_pending(&mut self) -> bool {
         !std::mem::replace(&mut self.video_eof_sent, true)
     }
@@ -143,8 +131,6 @@ impl Pipeline {
         }
     }
 
-    /// Takes the pending selection; the demux thread applies it to the clips it
-    /// holds open, ahead of any seek that would reset audio.
     pub(super) fn take_audio_track(&self) -> Option<usize> {
         self.audio_ctl
             .track
@@ -206,18 +192,14 @@ impl Pipeline {
         self.gate.update(|_| {});
     }
 
-    /// Drops what the device ring holds and tells the audio worker to start
-    /// over, without touching video or the clock position.
     pub(super) fn flush_audio(&self) {
         let _guard = self.lock_seek();
-        // First, so a worker that sees the new epoch always sees the flush too
-        // and cannot push its old history into the fresh ring.
+        // Flush first: a worker seeing the new epoch must see the flush, not push old history.
         self.audio_ctl.flush.fetch_add(1, Ordering::AcqRel);
         self.restart_audio_epoch(None);
     }
 
-    /// Clock and epoch change together inside the gate, like a seek, so the
-    /// video thread settling a seek cannot interleave.
+    /// Clock and epoch change together in the gate, so a settling seek cannot interleave.
     fn restart_audio_epoch(&self, speed: Option<f64>) {
         self.gate.update(|g| {
             if let Some(speed) = speed {
@@ -233,14 +215,11 @@ impl Pipeline {
         });
     }
 
-    /// Packets of any other stream are leftovers of the previous track.
     pub(super) fn wanted_audio_stream(&self, clip: usize, stream: usize) -> bool {
         let wanted = self.audio_ctl.stream.load(Ordering::Acquire);
         wanted == u64::MAX || (wanted >> 32) as usize != clip || wanted as u32 as usize == stream
     }
 
-    /// The audio worker pushes tempo-stretched audio, so what the ring holds
-    /// is dropped and pushed again at the new speed.
     pub(super) fn change_speed(&self, speed: f64) {
         let _guard = self.lock_seek();
         self.speed.store(speed.to_bits(), Ordering::Relaxed);
@@ -264,8 +243,7 @@ pub(super) fn spawn_worker(
     })
 }
 
-/// Whether the output in use ever asked for sound; `announced` ends then. `None` when there is
-/// none: the pipeline still has the writer of an earlier one.
+/// `None` without an output: the pipeline still has the writer of an earlier one.
 fn stop_feeding(pipeline: &Pipeline, announced: &mut bool) -> Option<bool> {
     if !pipeline.link.enabled.swap(false, Ordering::AcqRel) {
         return None;
@@ -328,7 +306,7 @@ impl Control {
         self.unannounced = false;
         self.opened_unasked = false;
         let output = self.output;
-        // Only messages: reopening on the thread that reports deadlocks.
+        // Only messages: reopening on the reporting thread deadlocks.
         let tx = self.tx.clone();
         let lost = move || {
             let _ = tx.send(Msg::OutputLost(output));
@@ -343,7 +321,6 @@ impl Control {
         (writer, feed)
     }
 
-    /// The system default is followed to its successor without a word.
     pub(super) fn output_lost(&mut self, output: u64) {
         let Some(played) = self.give_up_output(output) else {
             return;
@@ -366,12 +343,11 @@ impl Control {
         if self.audio_settings.device.is_some() || output != self.output {
             return;
         }
-        // One such change is followed. Following the next would go on for ever if the
-        // outputs move the default themselves.
+        // Only one such change is followed, else outputs that move the default loop for ever.
         if unasked && self.opened_unasked {
             return;
         }
-        // It moved while the output was being opened, which failed, or any time since.
+        // It moved during the failed open or any time since.
         let again = self.failed_output == Some(output) && !self.suspended;
         if !again && self.give_up_output(output).is_none() {
             return;
@@ -384,7 +360,7 @@ impl Control {
         }
     }
 
-    /// Says so only once the reports sent during the failed open have had their turn.
+    /// Says so only after the reports sent during the failed open had their turn.
     pub(super) fn announce_lost_unless_followed(&mut self) {
         self.unannounced = true;
         let _ = self.tx.send(Msg::OutputFailed(self.output));
@@ -396,8 +372,6 @@ impl Control {
         }
     }
 
-    /// Stops feeding output number `output` and says whether it ever asked for sound.
-    /// `None` when it is not the one in use.
     fn give_up_output(&mut self, output: u64) -> Option<bool> {
         if output != self.output {
             return None;
@@ -438,7 +412,6 @@ impl Control {
         }
     }
 
-    /// Opens the output that the settings name and goes on there from the current position.
     fn reopen_audio(&mut self) -> Result<(), MessageKey> {
         let Some(a) = self.active.as_mut() else {
             return Ok(());

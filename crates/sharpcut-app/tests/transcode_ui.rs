@@ -51,7 +51,6 @@ impl Bound {
         std::mem::take(&mut self.sent.lock().unwrap())
     }
 
-    /// The last match: the dialog is above the main window, which has a "Start" too.
     fn one(&self, label: &str) -> ElementHandle {
         ElementHandle::find_by_accessible_label(&self.win, label)
             .filter(|e| e.size().width > 0.0)

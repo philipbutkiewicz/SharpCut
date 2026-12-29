@@ -81,7 +81,6 @@ export component DialogsProject inherits Rectangle {
         cancelled => {
             AppState.prompt-cancel();
         }
-        // Tab and the arrows move the choice, Enter takes it.
         key(event) => {
             if event.text == Key.Return {
                 AppState.prompt-choose(AppState.prompt-selected);
@@ -175,16 +174,14 @@ export component DialogsProject inherits Rectangle {
     }
 }
 
-// Above every other dialog: Settings can raise them.
 export component ProjectQuestions inherits Rectangle {
     callback discard-answered(bool);
 
-    // Frames of questions stay instantiated: one that vanishes with the question would take the focus down with it.
+    // Frames stay instantiated: one that vanishes with its question takes the focus with it.
     DialogFrame {
         open: AppState.discard-question;
         title: @tr("Unsaved changes");
         card-width: 420px;
-        // Enter does not discard.
         enter-accepts: false;
         primary-text: @tr("Discard");
         primary-icon: Icons.trash;

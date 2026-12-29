@@ -1,5 +1,3 @@
-//! MPEG-2 and AC-3 in a program stream, within DVD-Video limits.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -76,7 +74,6 @@ fn probe(path: &Path, args: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// The first picture's grey values.
 fn luma(path: &Path) -> Vec<u8> {
     Command::new(ffmpeg_bin())
         .args(["-loglevel", "error", "-i"])

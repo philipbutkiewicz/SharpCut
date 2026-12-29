@@ -1,9 +1,6 @@
-//! Picture to tensor and tensor to boxes.
-
 use crate::manifest::{Background, BoxFormat, Channels, Input, Layout, Manifest, Scores};
 
 pub const DEFAULT_IOU: f32 = 0.45;
-/// Boxes of one picture that go into suppression.
 const CANDIDATES: usize = 1000;
 
 /// `x`, `y` (top left), `w` and `h` are fractions of the picture.
@@ -17,7 +14,6 @@ pub struct Detection {
     pub h: f32,
 }
 
-/// Size of a picture scaled into the input, keeping its aspect ratio.
 pub fn fit(width: u32, height: u32, in_width: u32, in_height: u32) -> (u32, u32) {
     let r = f64::min(
         f64::from(in_width) / f64::from(width.max(1)),
@@ -27,8 +23,7 @@ pub fn fit(width: u32, height: u32, in_width: u32, in_height: u32) -> (u32, u32)
     (side(width, in_width), side(height, in_height))
 }
 
-/// Planar input from packed RGB already scaled by [`Input::scaled`]; at the top
-/// left, padded.
+/// `rgb` is already scaled by [`Input::scaled`]; padded at the top left.
 pub fn tensor(rgb: &[u8], width: u32, height: u32, input: &Input) -> Vec<f32> {
     let (tw, th) = (input.width as usize, input.height as usize);
     let (w, h) = ((width as usize).min(tw), (height as usize).min(th));
@@ -50,7 +45,6 @@ pub fn tensor(rgb: &[u8], width: u32, height: u32, input: &Input) -> Vec<f32> {
     out
 }
 
-/// Packed RGB scaled by averaging the source pixels under each new one.
 pub(crate) fn scale(rgb: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
     let span = |at: u32, from: u32, to: u32| {
         let edge = |i: u32| (u64::from(i) * u64::from(from) / u64::from(to)) as usize;
@@ -95,7 +89,7 @@ fn best(scores: impl Iterator<Item = f32>) -> (usize, f32) {
     found
 }
 
-/// A box in input pixels: class, score, centre and size.
+/// Class, score, [centre and size] in input pixels.
 type Raw = (usize, f32, [f32; 4]);
 
 fn candidates(outputs: &[&[f32]], manifest: &Manifest, confidence: f32) -> Vec<Raw> {
@@ -112,7 +106,6 @@ fn candidates(outputs: &[&[f32]], manifest: &Manifest, confidence: f32) -> Vec<R
             });
             let mut found = Vec::new();
             for row in output.chunks_exact(5 + classes) {
-                // Only the raw head has a cell per row.
                 let cell = if grid {
                     let Some(cell) = cells.next() else { break };
                     Some(cell)
@@ -179,7 +172,6 @@ fn candidates(outputs: &[&[f32]], manifest: &Manifest, confidence: f32) -> Vec<R
     }
 }
 
-/// Score columns of one box as probabilities of the manifest's classes.
 fn probabilities(row: &[f32], manifest: &Manifest) -> Vec<f32> {
     let mut row: Vec<f32> = match manifest.output.scores() {
         Scores::Probability => row.to_vec(),
@@ -228,10 +220,8 @@ fn pairs(scores: &[f32], boxes: &[f32], manifest: &Manifest, confidence: f32) ->
         .collect()
 }
 
-/// Best class of each box at `confidence` or above, then suppression per class
-/// of boxes overlapping more than `iou`. `outputs` are the model's, scores before
-/// boxes for `detr` and `ssd`. `scaled` is the size [`Input::scaled`] gave; the
-/// results are fractions of it. `wanted` limits the classes, `None` is all.
+/// `outputs` are the model's, scores before boxes for `detr` and `ssd`; `scaled` is from
+/// [`Input::scaled`]. The results are fractions of it. `wanted`: `None` is all classes.
 pub fn decode(
     outputs: &[&[f32]],
     manifest: &Manifest,

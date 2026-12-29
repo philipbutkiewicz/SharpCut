@@ -306,7 +306,6 @@ fn missing_preset_encoder_is_an_issue_not_a_substitute() {
     };
     let src = input(false, &[]);
     assert_eq!(issue_codec(resolve(&o, &src, &encoders(), 4)), "H.264");
-    // Present, but for another codec.
     let o = TranscodeOptions {
         encoder: Some("libx265".into()),
         ..Default::default()
@@ -395,7 +394,6 @@ fn presets_round_trip_and_survive_corruption() {
     );
     assert!(!file.exists());
 
-    // Saving over a corrupt file keeps the old bytes aside.
     fs::write(&file, b"\xff").unwrap();
     Presets::save(&dir, "new", &small).unwrap();
     assert_eq!(fs::read(dir.join("presets.ron.bad2")).unwrap(), b"\xff");

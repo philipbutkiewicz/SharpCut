@@ -109,7 +109,6 @@ const ALL: [Dialog; 9] = [
     Dialog::Settings,
 ];
 
-/// Stands in for the Rust side of the dialogs that are driven by Session events.
 fn emulate_rust(win: &MainWindow) {
     let s = win.global::<AppState>();
     s.on_submit_segment_dialog(|_| true);
@@ -267,11 +266,6 @@ fn dialog_layer_covers_the_window_and_nothing_overlaps() {
 
 type Case<'a> = (&'a str, Box<dyn Fn() + 'a>, &'a str);
 
-/// Every callback that must reach the Session, with the command it produces.
-/// UI-local on purpose: quit (event loop), scrub and scrub-end and timeline-resized (need an open
-/// clip), select-at, request-rename, the typed-time openers (they open dialogs), prompt-*,
-/// notices-close, banner-* and settings-* (covered by their modules' tests).
-/// Native dialogs, not invoked here: open-media, add-media, open-project, save-as, relink.
 #[test]
 fn state_callbacks_reach_the_session() {
     let b = bound_window();

@@ -165,7 +165,6 @@ fn selected_segment_outline_stands_out_on_every_segment_colour() {
             let (edge, lane) = (pick("segment-selected"), pick("lane-segments"));
             assert!(ratio(edge, lane) >= 3.0, "scheme {si} mode {idx}: lane");
             for c in &colors {
-                // The selected block's fill: the segment colour at half strength on the lane.
                 let fill = std::array::from_fn(|i| ((c[i] as u16 + lane[i] as u16) / 2) as u8);
                 let r = ratio(edge, fill);
                 assert!(r >= 3.0, "scheme {si} mode {idx}: {c:?} fill = {r:.2}");

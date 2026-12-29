@@ -1,5 +1,3 @@
-//! ONNX Runtime session with the platform's accelerator and a CPU fallback.
-
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -17,7 +15,6 @@ pub enum Accel {
     Cpu,
 }
 
-/// What the session was created with. Operators the accelerator lacks still run on the CPU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
     Cpu,
@@ -37,7 +34,6 @@ impl Provider {
     }
 }
 
-/// Whether [`Accel::Auto`] can mean a GPU in this build.
 pub const HAS_ACCELERATOR: bool = cfg!(any(
     target_os = "macos",
     windows,
@@ -52,19 +48,16 @@ pub struct Detector {
     wanted: Option<Vec<usize>>,
 }
 
-/// A box with the name of its class.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     pub label: String,
     pub detection: Detection,
 }
 
-/// Loads the model with the spec and runs it once on black.
 pub fn validate(model: &Path, spec: &Manifest) -> Result<(), MlError> {
     Detector::open(model, spec.clone(), Accel::Cpu).map(|_| ())
 }
 
-/// One frame of packed RGB of any size, at the spec's thresholds.
 pub fn run(
     model: &Path,
     spec: &Manifest,
@@ -151,13 +144,11 @@ fn accelerate(_: SessionBuilder) -> Option<(SessionBuilder, Provider)> {
 }
 
 impl Detector {
-    /// `folder` holds `manifest.toml` and `model.onnx`.
     pub fn load(folder: &Path, accel: Accel) -> Result<Detector, MlError> {
         let manifest = Manifest::read(&folder.join(MANIFEST_FILE))?;
         Detector::open(&folder.join(MODEL_FILE), manifest, accel)
     }
 
-    /// A `.onnx` file with a spec that need not be saved.
     pub fn open(model: &Path, manifest: Manifest, accel: Accel) -> Result<Detector, MlError> {
         manifest.check().map_err(|e| MlError::Manifest(e.into()))?;
         let new = |session, provider| Detector {
@@ -192,12 +183,10 @@ impl Detector {
         self.provider
     }
 
-    /// Only these classes are returned; `None` is all of them.
     pub fn set_classes(&mut self, wanted: Option<&[usize]>) {
         self.wanted = wanted.map(<[usize]>::to_vec);
     }
 
-    /// Overlap above which the weaker of two boxes of a class is dropped.
     pub fn set_iou(&mut self, iou: f32) {
         self.iou = iou;
     }
@@ -208,7 +197,6 @@ impl Detector {
         self.detect(&black, size.0, size.1, 1.0).map(|_| ())
     }
 
-    /// [`Detector::detect`] for a picture of any size.
     pub fn detect_frame(
         &mut self,
         rgb: &[u8],
@@ -224,7 +212,7 @@ impl Detector {
         self.detect(&small, to.0, to.1, confidence)
     }
 
-    /// `rgb` is the picture already scaled to [`crate::Input::scaled`].
+    /// `rgb` is already scaled to [`crate::Input::scaled`].
     pub fn detect(
         &mut self,
         rgb: &[u8],
@@ -272,7 +260,6 @@ impl Detector {
         ))
     }
 
-    /// Indices of the outputs the layout reads, in the order [`decode`] takes them.
     fn picked(&self) -> Result<Vec<usize>, MlError> {
         let output = &self.manifest.output;
         if !matches!(output.layout, Layout::Detr | Layout::Ssd) {

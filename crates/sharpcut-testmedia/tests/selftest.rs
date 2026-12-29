@@ -49,7 +49,6 @@ fn open_gop_fixture_has_leading_pictures() {
         return;
     }
     let fx = generate(Kind::OpenGopH264, Cont::Mp4);
-    // One per keyframe after the first.
     assert!(leading_pictures(&fx.path) >= 11);
     assert_clean(&inspect(&fx.path));
 }
@@ -60,7 +59,6 @@ fn open_gop_hevc_fixture_has_leading_pictures() {
         return;
     }
     let fx = generate(Kind::OpenGopHevc, Cont::Mkv);
-    // One per keyframe after the first.
     assert!(leading_pictures(&fx.path) >= 11);
 }
 
@@ -108,7 +106,7 @@ fn long_sparse_fixture_is_cheap_to_generate() {
     }
     let t = Instant::now();
     let fx = generate(Kind::LongSparse, Cont::Mp4);
-    // Loose bound: only meant to catch a slow encoder preset on a loaded machine.
+    // Loose: only meant to catch a slow encoder preset on a loaded machine.
     assert!(t.elapsed().as_secs() < 60, "took {:?}", t.elapsed());
     let f = inspect(&fx.path);
     assert!((f.duration_us - 1_800_000_000).abs() < 1_000_000);

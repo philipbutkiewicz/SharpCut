@@ -1,5 +1,3 @@
-//! Blank, frozen, low-motion and quiet ranges.
-
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +12,7 @@ use crate::messages::MessageKey;
 
 /// A picture held this long is still, whatever came before it.
 const HELD_SECS: f64 = 10.0;
-/// Rounding slack when comparing times.
+/// In seconds.
 const SLACK: f64 = 0.001;
 const QUIET_SPAN_DB: f64 = 30.0;
 
@@ -22,16 +20,14 @@ const QUIET_SPAN_DB: f64 = 30.0;
 pub struct BlankOptions {
     /// Grey levels either side of the median.
     pub tolerance: u8,
-    /// Share of pixels that must be within the tolerance.
     pub coverage: f32,
     pub min_secs: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenOptions {
-    /// Grey levels a pixel must differ by to count as changed.
+    /// Grey levels.
     pub pixel_delta: u8,
-    /// Share of pixels that may change.
     pub max_changed: f32,
     pub min_secs: f32,
 }
@@ -40,7 +36,6 @@ pub struct FrozenOptions {
 pub struct LowMotionOptions {
     pub pixel_delta: u8,
     pub max_changed: f32,
-    /// Pictures this far apart are compared.
     pub interval_secs: f32,
     pub min_secs: f32,
     pub max_gap_secs: f32,
@@ -96,14 +91,12 @@ impl Default for QuietOptions {
     }
 }
 
-/// `None` leaves a kind out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DetectOptions {
     pub blank: Option<BlankOptions>,
     pub frozen: Option<FrozenOptions>,
     pub low_motion: Option<LowMotionOptions>,
     pub quiet: Option<QuietOptions>,
-    /// The position in `MediaInfo::audio_tracks`, or the default track.
     pub audio_track: Option<usize>,
 }
 
@@ -146,7 +139,6 @@ struct Open {
     covered: f64,
 }
 
-/// Joins the hits of one kind into ranges.
 struct Ranges {
     kind: MarkerKind,
     min: f64,
@@ -246,12 +238,9 @@ struct Scan {
     frozen: Option<Ranges>,
     low_motion: Option<Ranges>,
     quiet: Option<Ranges>,
-    /// Waiting for the next one to know how long it lasts.
     last: Option<(f64, Vec<u8>)>,
     step: f64,
-    /// Recent pictures for the low-motion comparison.
     history: VecDeque<(f64, Vec<u8>)>,
-    /// The picture the frozen run is compared with.
     still: Option<Still>,
 }
 
@@ -405,8 +394,6 @@ impl Ranges {
     }
 }
 
-/// The markers of one file, by start time. Kinds that need a stream the file
-/// lacks find nothing; with no kind left that is an error.
 pub fn detect(
     path: &Path,
     options: &DetectOptions,
@@ -428,7 +415,6 @@ pub fn detect(
     Ok(scan.finish())
 }
 
-/// A queue job for one file.
 pub fn job(path: PathBuf, options: DetectOptions) -> JobSpec {
     let name = remote::name(&path)
         .file_name()

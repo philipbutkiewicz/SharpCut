@@ -13,29 +13,23 @@ use super::sync::Pop;
 use super::{ClipRt, ClipSpan, Event, Item, MICROS, OpenKind, Pipeline, PresentedFrame, VideoSink};
 use crate::messages::MessageKey;
 
-/// Hardware surface pools are finite: frames held here plus the one held by the
-/// sink must stay a few at most.
+/// Hardware surface pools are finite: pending plus the sink's frames must stay few.
 const MAX_PENDING: usize = 3;
-/// Hardware frames kept up to the one on screen, so that stepping back does not decode from the
-/// key frame again each time. Each pins a surface of the decoder's pool.
+/// Kept up to the one on screen for back steps; each pins a surface of the decoder's pool.
 const MAX_HISTORY: usize = 16;
-/// Pictures kept the same way where they do not pin a pooled surface (software, or surfaces
-/// that are not pooled): a whole long group of pictures at small sizes.
+/// Frames that pin no pooled surface.
 const MAX_SOFT_HISTORY: usize = 256;
 // The history, the pending frames, up to four held by the sink and two by a late decoder.
 const _: () = assert!(MAX_HISTORY + MAX_PENDING + 4 + 2 < EXTRA_HW_FRAMES as usize);
-/// A frame of a seek, step or still picture that the sink keeps refusing is given up after this.
+/// A frame the sink keeps refusing is given up after this.
 const REFUSE_LIMIT: Duration = Duration::from_secs(5);
-/// The pause between offers of a first frame that was refused past the limit.
 const PARKED_WAIT: Duration = Duration::from_millis(250);
 const MAX_WAIT: Duration = Duration::from_millis(20);
 const FEED_WAIT: Duration = Duration::from_millis(10);
 const DEFAULT_PERIOD_US: i64 = 40_000;
-/// However late, a picture goes up this often: passing frames over must not freeze the video.
+/// However late, a picture goes up this often, so the video does not freeze.
 const LATE_PICTURE: Duration = Duration::from_millis(100);
-/// Consecutive decode errors tolerated before the rest of the video is given up.
 const MAX_ERRORS: u32 = 8;
-/// How long Ended waits for audio that never reports its end.
 const AUDIO_TAIL_GRACE_US: i64 = 2_000_000;
 
 pub(super) struct Context {
@@ -43,42 +37,31 @@ pub(super) struct Context {
     pub sink: Arc<dyn VideoSink>,
     pub hardware: bool,
     pub spans: Vec<ClipSpan>,
-    /// Bounds the history of large software pictures.
     pub history_bytes: usize,
 }
 
 struct Frame {
     pts: Timestamp,
     picture: VideoPicture,
-    /// Late, and kept all the same so that the video goes on moving.
+    /// Late, but kept so the video keeps moving.
     due: bool,
-    /// Frames are missing before this one.
     after_gap: bool,
 }
 
-/// The screen while a frame is offered to the sink.
 struct Claim {
     version: u64,
     playing: bool,
-    /// The frame up before, and its neighbours in the history.
     before: (Option<Timestamp>, Option<Timestamp>, Option<Timestamp>),
 }
 
 enum Action {
     Present,
-    /// Offer the frame refused during playback again, now that playback stopped.
     Retry,
-    /// Present a frame of the history again.
     Replay,
-    /// A late frame, passed over during playback.
     Drop,
-    /// A frame before the goal, passed over while decoding forward.
     Skip,
-    /// The generation ended without a frame for its goal.
     GiveUp,
-    /// A step without a frame list found no frame on its side: the clip ended or began.
     StepOver,
-    /// The video ended without a picture and nothing is playing: the open is still over.
     NoPicture,
     NeedMore,
     Wait(Duration),
@@ -94,9 +77,8 @@ struct Worker {
     rt: Arc<ClipRt>,
     ahead: Option<(Arc<ClipRt>, VideoDecoder)>,
     ahead_failed: Option<Arc<ClipRt>>,
-    /// An item of a later clip, waiting until this clip's frames are out.
     stash: Option<Item>,
-    /// Nothing of this generation has reached `dec` yet, so it may be swapped.
+    /// So `dec` may be swapped.
     fresh: bool,
     hardware: bool,
     notified: bool,
@@ -104,21 +86,15 @@ struct Worker {
     history_bytes: usize,
     generation: u64,
     pending: VecDeque<Frame>,
-    /// Since when the sink has refused the frame that has to be shown.
     refused_since: Option<Instant>,
     refuse_limit: Duration,
-    /// The latest frame the sink refused during playback, or the late one held back when a pause
-    /// came: it goes up while paused. The history is empty then. It pins a surface beyond
-    /// `MAX_PENDING` (`EXTRA_HW_FRAMES` covers it): a lower limit in `fill` would leave the
-    /// decoder undrained while packets are still fed to it, and it drops those.
+    /// The frame refused in playback or held by a pause; goes up while paused. It pins a surface
+    /// beyond `MAX_PENDING`: a lower `fill` limit would leave the decoder undrained and dropping.
     unshown: Option<Frame>,
-    /// `unshown` is a first frame given up on after the limit: it is kept for when the sink frees
-    /// up, and offered at a slow pace.
+    /// Given up after the limit, kept and offered slowly.
     parked: bool,
-    /// An unbroken run of decoded frames, followed by `pending`.
     history: VecDeque<Frame>,
-    /// Time of the key frame decoding began at. Frames before it are its
-    /// leading pictures, which may lack their references: never kept.
+    /// Frames before the key frame decoded from may lack references: never kept.
     floor: Option<Timestamp>,
     shown: bool,
     fed_eof: bool,
@@ -127,36 +103,27 @@ struct Worker {
     period_us: i64,
     broken: bool,
     errors: u32,
-    /// Video packets of this generation taken from the queue.
     received: u64,
-    /// The rest of the video was given up on: running out of frames is not the clip's end.
+    /// Running out of frames is then not the clip's end.
     failed: bool,
     goal: Option<Goal>,
-    /// The first frame of this generation was checked against the goal.
     landed: bool,
     settled: bool,
     halted: bool,
     low_latency: bool,
-    /// The gate's `playing` at the top of this turn of the loop.
     playing: bool,
-    /// `LATE_PICTURE`, and when the next late picture is due.
     late_picture: Duration,
     due_at: Option<Instant>,
-    /// The time of the last frame the decoder put out in this generation.
     decoded: Option<i64>,
-    /// The decoder has a late frame that is wanted after all if the next one is not due.
+    /// The decoder has a late frame wanted after all if the next one is not due.
     held: bool,
-    /// Frames are missing between the last one queued and the next.
     gap: bool,
-    /// The decoder was told to leave frames out: any of this generation may follow a gap.
     discarded: bool,
-    /// Leaving frames undecoded left too few pictures in this clip: it is not done again.
+    /// Leaving frames undecoded left too few pictures: not done again.
     keep_decoding: bool,
 }
 
-/// What playback that is behind the clock does with the frames the decoder puts out.
 struct Lateness {
-    /// Timeline time of the clock.
     now: i64,
     period: i64,
     speed: f64,
@@ -167,8 +134,7 @@ struct Lateness {
 }
 
 impl Lateness {
-    /// What is wanted of the frame, whether it is late and kept all the same, and whether the
-    /// decoder is to leave frames out: `None` for as before. `held`: the frame before it was due.
+    /// `None` leaves the decoder's discard as it was. `held`: the frame before was due.
     fn judge(&mut self, pts: Timestamp, real: Instant, held: bool) -> (Wanted, bool, Option<bool>) {
         let at = pts.rescale(MICROS).pts;
         // How long past the time of the next frame, as far as the frame rate tells.
@@ -186,7 +152,7 @@ impl Lateness {
         }
         let step = self.decoded.replace(at).map_or(0, |last| at - last);
         let far = self.interval.as_secs_f64() * 1e6 * self.speed;
-        // So many frames are unused ones here that leaving them out leaves too few.
+        // So many unused frames that leaving them out leaves too few.
         if step > self.period && step as f64 > far {
             self.keep_decoding = true;
         }
@@ -275,7 +241,6 @@ impl Worker {
         Some(worker)
     }
 
-    /// One notice per open, however many clips fall back.
     fn note_fallback(&mut self, clip: usize) {
         let decoder = match (clip == self.clip, &self.ahead) {
             (true, _) => Some(&self.dec),
@@ -301,7 +266,6 @@ impl Worker {
         pref(self.hardware)
     }
 
-    /// Opens the next clip's decoder as soon as the demuxer has registered it.
     /// A decoder opened for a clip that an undo removed is dropped.
     fn preopen(&mut self) {
         let next = self.clip + 1;
@@ -335,7 +299,6 @@ impl Worker {
         }
     }
 
-    /// False when the clip cannot be decoded.
     fn switch_to(&mut self, clip: usize) -> bool {
         let Some(rt) = self.p.clip(clip) else {
             return false;
@@ -438,7 +401,6 @@ impl Worker {
             {
                 self.goal = Some(g);
                 self.settled = false;
-                // A step moved on from a frame still waiting to be shown.
                 self.unshown = None;
                 self.parked = false;
                 self.refused_since = None;
@@ -509,7 +471,6 @@ impl Worker {
         }
     }
 
-    /// Nothing is left out unless playing.
     fn follow(&mut self, playing: bool) {
         self.playing = playing;
         if !playing {
@@ -556,7 +517,6 @@ impl Worker {
         self.discarded = false;
     }
 
-    /// A video that keeps failing to decode ends where it is, with an error.
     fn note_error(&mut self) {
         // A frame may be missing from the run now.
         self.forget();
@@ -580,7 +540,7 @@ impl Worker {
         while self.pending.len() < limit {
             let (rt, mut lateness) = (self.rt.clone(), self.lateness());
             if lateness.is_none() {
-                // Frames that go by unjudged are no gap in what the decoder put out.
+                // Frames that go by unjudged are no gap.
                 self.decoded = None;
             }
             let (p, generation, held) = (&self.p, self.generation, self.held);
@@ -591,13 +551,12 @@ impl Worker {
                 let pts = rt.timeline(pts);
                 if let Some(late) = &mut lateness {
                     (want, due, discard) = late.judge(pts, Instant::now(), held);
-                    // A step that has just gone out may decode on from here: then nothing is
-                    // passed over. Else it has to seek.
+                    // A step just out may decode on from here; else it has to seek.
                     if want == Wanted::No && !p.drop_frame(generation, serial) {
                         want = Wanted::Yes;
                     }
                 } else if held && pts.rescale(MICROS).pts > p.clock.now().rescale(MICROS).pts {
-                    // A pause came in between, and the time of the held frame is not over.
+                    // A pause came in between, and the held frame's time is not over.
                     want = Wanted::Before;
                 }
                 verdict = Some(want);
@@ -630,8 +589,7 @@ impl Worker {
                         after_gap,
                     };
                     if was_held && self.paused_on(frame.pts) {
-                        // While paused nothing goes up from the queue, and what it holds is
-                        // older: it must not follow this one.
+                        // The older queued frames must not follow this one.
                         let older = self.pending.drain(..).count() as u64;
                         self.p.probe.late_frames.fetch_add(older, Ordering::SeqCst);
                         self.unshown = Some(frame);
@@ -666,8 +624,7 @@ impl Worker {
         }
     }
 
-    /// `None` when every frame the decoder puts out is shown: anything but playback that is
-    /// under way, and video below the rate that late playback keeps.
+    /// `None` when every frame is shown.
     fn lateness(&self) -> Option<Lateness> {
         let period = period_of(&self.rt);
         let under_way = self.playing
@@ -687,8 +644,7 @@ impl Worker {
         })
     }
 
-    /// The decoder leaves out what it can until playback has caught up. Not when a goal has
-    /// gone out: it is decoded in full.
+    /// Not once a goal is out: it is decoded in full.
     fn discard(&mut self) {
         if self
             .p
@@ -700,20 +656,18 @@ impl Worker {
         }
     }
 
-    /// Paused with the clock on this frame or past it. Mostly a pause sets the clock back to the
-    /// picture on screen, and the frame after it waits for playback to go on.
+    /// A pause usually leaves the clock on the shown frame; the next one waits for playback.
     fn paused_on(&self, pts: Timestamp) -> bool {
         !self.p.gate.snapshot().playing && pts <= self.p.clock.now()
     }
 
-    /// A late frame was never made into a picture.
     fn note_passed(&mut self) {
         self.p.probe.late_frames.fetch_add(1, Ordering::SeqCst);
         self.gap = true;
     }
 
     fn fall_back(&mut self) {
-        // The clip may be opened again: decoding runs ahead of the clock, and the seek goes back.
+        // Decoding runs ahead, so the seek back may reopen the clip.
         self.rt.software.store(true, Ordering::Release);
         match open_decoder(&self.p, &self.rt.clone(), self.clip, HwPreference::Off) {
             Ok(dec) => {
@@ -734,7 +688,6 @@ impl Worker {
         }
     }
 
-    /// The demuxer landed past an exact goal; a new seek is on its way.
     fn overshot(&mut self) -> bool {
         let (false, Some(goal), Some(head)) = (self.landed, self.goal, self.pending.front()) else {
             return false;
@@ -874,7 +827,6 @@ impl Worker {
         Duration::from_micros(micros as u64)
     }
 
-    /// False when the queue was closed.
     fn feed(&mut self, wait: Duration) -> bool {
         if self.halted || self.broken {
             return true;
@@ -902,7 +854,7 @@ impl Worker {
         if generation != self.generation {
             return true;
         }
-        // Decoding on without the packets in between makes a hardware decoder give up.
+        // Skipping packets makes a hardware decoder give up.
         if let Item::Packet { number, .. } = &item
             && !known
         {
@@ -970,7 +922,6 @@ impl Worker {
         (self.history_bytes / bytes.max(1)).clamp(1, MAX_SOFT_HISTORY)
     }
 
-    /// Whether the history takes a decoded frame of this time.
     fn keeps(&self, pts: Timestamp) -> bool {
         let scrub = self.goal.is_some_and(|g| g.kind == GoalKind::Scrub);
         !scrub && self.floor.is_some_and(|floor| pts >= floor)
@@ -991,7 +942,6 @@ impl Worker {
         self.publish_neighbours(None);
     }
 
-    /// Tells the control thread which steps can be answered from the history.
     fn publish_neighbours(&self, shown: Option<usize>) {
         let at = |i: usize| self.history.get(i).map(|f| f.pts);
         let mut screen = self.p.screen();
@@ -999,8 +949,7 @@ impl Worker {
         screen.next = shown.and_then(|i| at(i + 1));
     }
 
-    /// Marks `pts` as going up. `None` when a seek or a pause got in first and the frame is to be
-    /// kept back; `again` for a frame a pause is waiting for.
+    /// `None` when a seek or pause got in first; `again` for a frame a pause is waiting for.
     fn claim_screen(&self, pts: Timestamp, again: bool) -> Option<Claim> {
         let mut screen = self.p.screen();
         let state = self.p.gate.snapshot();
@@ -1021,9 +970,7 @@ impl Worker {
         Some(claim)
     }
 
-    /// Hands the claimed frame to the sink. `Some` is a refused picture: the screen is then as it
-    /// was before the claim. Otherwise `answer` has to follow, through `delivered` for all but
-    /// `retry`.
+    /// `Some` is a refused picture, the screen restored. Else `answer` must follow.
     fn offer(&self, pts: Timestamp, picture: VideoPicture, claim: &Claim) -> Option<VideoPicture> {
         let rotation = self.rt.info.video.as_ref().map_or(0, |v| v.rotation);
         let refused = self.sink.try_present(PresentedFrame {
@@ -1033,7 +980,7 @@ impl Worker {
             rotation,
         })?;
         if self.goal_settled() {
-            // Before the screen is given back: a step must not wait for the frame that is lost.
+            // Before the screen is given back: a step must not wait for the lost frame.
             self.p.note_gap(self.generation);
         }
         let mut screen = self.p.screen();
@@ -1042,7 +989,7 @@ impl Worker {
         Some(refused.picture)
     }
 
-    /// The claimed frame is up. Only now may a step count the goal as done.
+    /// Only now may a step count the goal as done.
     fn answer(&self) {
         let mut screen = self.p.screen();
         screen.answered = (self.generation, self.goal.map_or(0, |g| g.serial));
@@ -1072,14 +1019,14 @@ impl Worker {
                 due: false,
                 after_gap,
             };
-            // A seek, a step or a still picture must not be lost: nothing later replaces it.
+            // A seek, step or still picture must not be lost: nothing later replaces it.
             if !claim.playing || !self.goal_settled() {
                 if self.refused_too_long() {
-                    // The frame is gone: nothing after it follows on from the history.
+                    // The frame is gone: nothing after it follows from the history.
                     self.forget();
                     self.p.note_gap(self.generation);
                     self.last = Some(pts);
-                    // With no picture up, the frame is kept for when the sink frees up.
+                    // With no picture up, keep the frame for when the sink frees up.
                     if self.p.screen().pts.is_none() {
                         self.unshown = Some(frame);
                         self.parked = true;
@@ -1093,7 +1040,7 @@ impl Worker {
             self.forget();
             self.unshown = Some(frame);
             self.refused_since = None;
-            // Playback is under way: the open is over whether or not this picture comes.
+            // The open is over whether or not this picture comes.
             self.announce_open();
         } else {
             self.unshown = None;
@@ -1142,7 +1089,7 @@ impl Worker {
         let Some(claim) = self.claim_screen(target, false) else {
             return;
         };
-        // The history keeps the frame, so a refused one is simply replayed again.
+        // The history keeps the frame, so a refused one is replayed again.
         if self.offer(target, picture, &claim).is_some() {
             if self.refused_too_long() {
                 return self.abandon();
@@ -1193,7 +1140,7 @@ impl Worker {
         self.p.clock_to_picture(self.generation, pts);
     }
 
-    /// Not when a step has gone out since the clock was read: it may lead to this very frame.
+    /// Not once a step is out: it may lead to this very frame.
     fn drop_late(&mut self) {
         if self
             .p
@@ -1216,8 +1163,7 @@ impl Worker {
             >= self.refuse_limit
     }
 
-    /// The sink has refused the frame for too long. The goal is settled without it and the time
-    /// goes back to the picture that is still up, so the two agree. Cut marks follow the picture.
+    /// The goal is settled without it and time returns to the picture still up, which cuts follow.
     fn abandon(&mut self) {
         self.refused_since = None;
         self.shown = true;
@@ -1235,8 +1181,7 @@ impl Worker {
     }
 
     fn give_up(&mut self, goal: Goal) {
-        // `play` reads the queued steps and holds the clock for them under this lock: the steps
-        // must not be dropped in between.
+        // `play` reads queued steps under this lock: they must not be dropped in between.
         let p = self.p.clone();
         let _guard = p.lock_seek();
         self.settled = true;
@@ -1253,15 +1198,13 @@ impl Worker {
         }
     }
 
-    /// What follows a frame going up.
     fn delivered(&mut self, pts: Timestamp) {
         self.last = Some(pts);
         self.shown = true;
         if let Some(goal) = self.goal
             && !self.settled
         {
-            // A step may move the clock as soon as the frame is answered: `settle` comes first,
-            // and no command gets in between.
+            // `settle` comes first, as a step may move the clock once the frame is answered.
             let p = self.p.clone();
             let _guard = p.lock_seek();
             self.settled = true;
@@ -1278,7 +1221,6 @@ impl Worker {
         self.announce_open();
     }
 
-    /// Steps that came while a frame was going up, or before it was answered.
     fn resume_steps(&self) {
         if *self.p.pending_steps() != 0 {
             self.p.continue_steps();
@@ -1319,7 +1261,6 @@ mod tests {
         (worker, dem, pipeline)
     }
 
-    /// Refuses every frame until `open` is set.
     #[derive(Default)]
     struct BusySink {
         open: AtomicBool,
@@ -1388,7 +1329,6 @@ mod tests {
         *number += 1;
     }
 
-    /// Feeds and decodes until the queue is full.
     fn fill_up(w: &mut Worker, dem: &mut Demuxer, number: &mut u64) -> Vec<i64> {
         while w.pending.len() < MAX_PENDING {
             queue_video(&w.p.clone(), dem, number);
@@ -1403,8 +1343,6 @@ mod tests {
         at.collect()
     }
 
-    /// The times in the queue once it is full, decoding from the start with the clock at
-    /// `clock_ms`: a decoder that is that far behind.
     fn behind_in(
         path: &std::path::Path,
         clock_ms: i64,
@@ -1438,8 +1376,7 @@ mod tests {
 
     #[test]
     fn a_step_that_has_just_gone_out_loses_no_frame() {
-        // The step retargeted the decoder after the loop last looked: its goal is not the
-        // worker's yet.
+        // The step retargeted after the loop last looked.
         let (w, p, at) = behind(1000, |w| {
             w.p.gate.update(|g| g.goal = Some(goal(2)));
             (w.goal, w.settled) = (Some(goal(1)), true);
@@ -1459,7 +1396,6 @@ mod tests {
         w.late_picture = Duration::from_millis(150);
         let mut number = 0;
         fill_up(&mut w, &mut dem, &mut number);
-        // A pause, over which the queue is refilled.
         w.playing = false;
         for _ in 0..6 {
             w.pending.pop_front();
@@ -1476,7 +1412,6 @@ mod tests {
     fn the_frame_before_a_still_stretch_is_shown_although_late() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.mp4");
-        // 25 frames 40 ms apart, then nothing until 4 s.
         let made = std::process::Command::new(sharpcut_testmedia::ffmpeg_bin())
             .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
             .arg("testsrc2=size=320x240:rate=25:duration=2")
@@ -1495,8 +1430,6 @@ mod tests {
         assert_eq!(at, [0, 960, 4000]);
     }
 
-    /// Late playback at 1000 ms with the frame of that time held back, then a pause that leaves
-    /// the clock at `clock_ms`.
     fn paused_with_a_held_frame(
         w: &mut Worker,
         dem: &mut Demuxer,
@@ -1514,7 +1447,6 @@ mod tests {
             w.fill();
         }
         assert!(w.held);
-        // The one that was due at once.
         assert_eq!(queued(w), [0]);
         assert!(w.pending[0].due);
         p.gate.update(|g| g.playing = false);
@@ -1527,7 +1459,6 @@ mod tests {
         let s = generate(Sample::AvH264);
         let (mut w, mut dem, p) = rig(&s.path);
         let mut number = 0;
-        // As a rule it goes back to the picture on screen, which is an earlier one.
         paused_with_a_held_frame(&mut w, &mut dem, &mut number, 960);
         assert_eq!(fill_up(&mut w, &mut dem, &mut number), [0, 1000, 1040]);
         assert!(w.unshown.is_none());
@@ -1550,7 +1481,6 @@ mod tests {
         assert_eq!(p.screen().pts.unwrap().rescale(MICROS), at);
         assert_eq!(p.clock.now().rescale(MICROS), at);
         assert!(matches!(w.decide(at, false), Action::Idle));
-        // Playing on goes forward from there.
         p.gate.update(|g| g.playing = true);
         w.playing = true;
         while !w.pending.is_empty() {
@@ -1590,7 +1520,6 @@ mod tests {
         let mut dem = Demuxer::open(&s.path, Some(usize::MAX)).unwrap();
         sink.open.store(true, Ordering::Relaxed);
         p.clock.reset(Timestamp::new(5_970_000, MICROS), 1);
-        // Playing when the loop last looked.
         (w.playing, w.shown) = (true, true);
         p.gate.update(|g| g.playing = false);
         w.late_picture = Duration::from_secs(3600);
@@ -1605,12 +1534,10 @@ mod tests {
         w.fed_eof = true;
         w.fill();
         assert!(w.drained);
-        // An older one would go up after it.
         assert!(w.pending.is_empty());
         w.retry();
         let at = Timestamp::new(5_960_000, MICROS);
         assert_eq!(p.screen().pts.unwrap().rescale(MICROS), at);
-        // It stays up for its time.
         assert!(matches!(w.decide(at, true), Action::Wait(_)));
     }
 
@@ -1628,14 +1555,11 @@ mod tests {
     #[test]
     fn frames_whose_time_is_over_are_not_made_into_pictures() {
         let (w, p, at) = behind(1000, |_| {});
-        // One late picture is due at once; then nothing until the frame the clock is on.
         assert_eq!(at, [0, 1000, 1040]);
         assert!(w.pending[0].due && !w.pending[1].due);
         assert_eq!(p.probe.late_frames.load(Ordering::SeqCst), 24);
-        // A forward step may not decode on: it has to seek.
         assert!(!p.gate.snapshot().contiguous);
         assert!(w.history.is_empty());
-        // The one that is due goes up although the next one's time has come.
         assert!(matches!(
             w.decide(Timestamp::new(2_000_000, MICROS), true),
             Action::Present
@@ -1658,7 +1582,6 @@ mod tests {
                     cached: false,
                 });
             },
-            // A video below the rate that late playback keeps, as one under 10 fps.
             |w| w.late_picture = Duration::from_millis(30),
         ];
         for set in not {
@@ -1683,7 +1606,7 @@ mod tests {
     #[test]
     fn late_playback_keeps_ten_pictures_a_second() {
         let start = Instant::now();
-        // A decoder that puts out 60 fps video at 50 frames a second, far behind.
+        // A decoder putting out 60 fps video at 50 frames a second, far behind.
         let mut late = lateness(100_000_000, 16_667);
         let shown = (0..100u32)
             .filter(|&i| {
@@ -1703,7 +1626,6 @@ mod tests {
         let mut late = lateness(1_000_000, 40_000);
         assert_eq!(late.judge(at(880_000), now, false).2, None);
         assert_eq!(late.judge(at(820_000), now, false).2, Some(true));
-        // Its slot is not over, then it is not even due.
         assert_eq!(late.judge(at(980_000), now, false).2, Some(false));
         assert_eq!(
             late.judge(at(1_020_000), now, false),
@@ -1760,7 +1682,6 @@ mod tests {
         let at = |ms: i64| Timestamp::new(ms * 1000, MICROS);
         p.gate.update(|g| g.playing = true);
         (w.last, w.period_us) = (Some(at(0)), 40_000);
-        // The gap is between the two queued frames.
         w.pending.push_back(blank(at(40)));
         w.pending.push_back(Frame {
             after_gap: true,
@@ -1893,7 +1814,6 @@ mod tests {
             );
         }
         w.unshown = Some(blank(Timestamp::new(0, MICROS)));
-        // Feeding only while there is room is what the run loop does.
         for _ in 0..25 {
             w.fill();
             if w.pending.len() < MAX_PENDING {
@@ -1920,7 +1840,6 @@ mod tests {
         assert_eq!(w.pending.len(), 1, "kept while the limit has not passed");
         assert!(!w.settled);
         assert!(p.gate.snapshot().contiguous);
-        // The refusal began longer ago than the limit.
         w.refused_since = Instant::now().checked_sub(Duration::from_secs(2));
         w.present();
         assert!(w.pending.is_empty());
@@ -1956,7 +1875,6 @@ mod tests {
                 let _guard = p.lock_seek();
                 held.send(()).unwrap();
                 std::thread::sleep(Duration::from_millis(150));
-                // Still queued: the play that holds the lock has not been overtaken.
                 assert_eq!(*p.pending_steps(), -1);
             })
         };
@@ -1987,7 +1905,7 @@ mod tests {
         let (held, taken) = std::sync::mpsc::channel();
         let answered_early = std::thread::scope(|scope| {
             let other = scope.spawn(|| {
-                // `settle` needs the clip list before it touches the clock, so it stops there.
+                // `settle` needs the clip list before the clock, so it stops there.
                 let clips = p.lock_clips();
                 held.send(()).unwrap();
                 let answered = until(&|| p.settled(&p.gate.snapshot(), &p.screen()));
@@ -2035,7 +1953,6 @@ mod tests {
         Timestamp::new(2_080_000, MICROS),
     ];
 
-    /// The first of `FRAMES` is on screen and playback is late: the others are both due.
     fn late_playback(w: &mut Worker, p: &Pipeline) {
         p.set_frames(0, super::super::Frames::All(Arc::new(FRAMES.to_vec())));
         p.seek(FRAMES[0], GoalKind::Exact);
@@ -2070,12 +1987,10 @@ mod tests {
         sink.open.store(true, Ordering::Relaxed);
         late_playback(&mut w, &p);
         w.drop_late();
-        // The step had looked at the gate before the drop.
         assert!(!p.retarget(w.generation, FRAMES[1], None));
         assert_eq!(p.gate.snapshot().goal.unwrap().target, FRAMES[0]);
     }
 
-    /// Refuses a frame while a forward step comes in.
     #[derive(Default)]
     struct StepSink {
         p: std::sync::OnceLock<Arc<Pipeline>>,
@@ -2152,7 +2067,6 @@ mod tests {
         w.reset(generation);
         p.replay(generation, back);
         w.goal = p.gate.snapshot().goal;
-        // A step that came meanwhile is still to be taken from the picture sought.
         *p.pending_steps() = -1;
         w.replay();
         let snap = p.gate.snapshot();
@@ -2175,7 +2089,7 @@ mod tests {
         w.reset(p.gate.snapshot().seek_gen);
         let goal = w.goal.unwrap();
         w.give_up(goal);
-        // The hold a queued play left behind when the steps were dropped under it.
+        // The hold a queued play left when the steps were dropped under it.
         p.gate.update(|g| g.hold = true);
         p.play();
         let snap = p.gate.snapshot();
@@ -2258,7 +2172,6 @@ mod tests {
         assert!(events.try_iter().any(|e| matches!(e, Event::Opened(_))));
         assert!(matches!(w.decide(now, false), Action::Idle));
 
-        // A seek that ends without a frame says so too.
         let (mut w, p2, _sink, events) = busy_rig(&s.path);
         p2.seek(Timestamp::new(1_000_000, MICROS), GoalKind::Exact);
         w.reset(p2.gate.snapshot().seek_gen);
@@ -2312,8 +2225,7 @@ mod tests {
         assert_eq!(w.pending.front().map(|f| f.pts.pts), Some(0));
     }
 
-    /// A seek clears the queue just before the generation changes, and the demuxer may add one
-    /// more packet of the old one in between.
+    /// A seek clears the queue before the generation changes; the demuxer may add one old packet.
     #[test]
     fn nothing_is_decoded_past_packets_a_seek_threw_away() {
         let s = generate(Sample::AvH264);
@@ -2321,7 +2233,6 @@ mod tests {
         seek_lands_while_blocked(&p);
         for number in 0..30 {
             let packet = dem.read().unwrap().unwrap();
-            // Without the keyframe.
             if number > 0 {
                 let item = Item::Packet {
                     generation: 2,
@@ -2470,7 +2381,6 @@ mod tests {
             assert_eq!(step(true), (3480 - 40 * k, first.1));
         }
         assert_eq!(step(true), (3520, first.1));
-        // Past the key frame there is nothing kept: it seeks.
         for k in 1..=13 {
             assert_eq!(step(false).0, 3520 - 40 * k);
         }
@@ -2503,7 +2413,7 @@ mod tests {
                 .try_iter()
                 .any(|e| matches!(e, Event::Error(MessageKey::PlayerDecodeFailed)))
         );
-        // A frame that was still inside the decoder does not undo the failure.
+        // A frame still inside the decoder does not undo the failure.
         w.errors = 0;
         assert!(matches!(w.decide(last, false), Action::Present));
         w.present();
@@ -2511,7 +2421,6 @@ mod tests {
         assert_eq!(p.clock.now().rescale(MICROS), last);
         assert!(w.settled);
 
-        // The next seek decodes again, so running out of frames is the clip's end once more.
         p.seek_from(
             Timestamp::new(last.pts + 1, MICROS),
             GoalKind::Exact,
@@ -2600,7 +2509,6 @@ mod tests {
             "{asked:?}"
         );
 
-        // Another clip refused later says nothing new.
         assert!(w.switch_to(0));
         w.fall_back();
         let notices = events
@@ -2615,14 +2523,12 @@ mod tests {
         let s = generate(Sample::AvH264);
         let (mut w, _dem, p) = rig(&s.path);
         let target = Timestamp::new(2_000_000, MICROS);
-        // Not seen by the worker yet: it stands as it is.
         p.seek(target, GoalKind::Scrub);
         let before = p.gate.snapshot();
         w.fall_back();
         let after = p.gate.snapshot();
         assert_eq!(after.seek_gen, before.seek_gen);
         assert_eq!(after.goal.unwrap().kind, GoalKind::Scrub);
-        // The one being decoded is done over, a scrub even after its picture is up.
         for settled in [false, true] {
             w.reset(p.gate.snapshot().seek_gen);
             w.settled = settled;

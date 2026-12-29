@@ -2,7 +2,6 @@ use std::process::Command;
 
 use sharpcut_testmedia::{Cont, EVEN_CUT, Kind, cropped_clip, ffmpeg_bin, generate, spatial_clip};
 
-/// Runs the real program, the way a script would.
 #[test]
 fn export_writes_the_segments_of_a_project_file() {
     let media = generate(Kind::ClosedGop, Cont::Mp4);
@@ -139,7 +138,6 @@ fn export_warns_once_about_a_crop_and_a_rotation_that_are_lost() {
         .unwrap()
         .as_millis();
     let project = dir.path().join("p.sharpcut");
-    // Two segments: one line for the run, not one for each file.
     std::fs::write(
         &project,
         format!(
@@ -172,7 +170,6 @@ fn export_warns_once_about_a_crop_and_a_rotation_that_are_lost() {
     assert_eq!(warnings("--container mp4", "MP4"), [0, 0]);
     let reencoded = "--container ts --reencode --audio none";
     assert_eq!(warnings(reencoded, "MPEG-TS"), [0, 0]);
-    // Refused for want of --boundary: nothing is written, so nothing shows.
     assert_eq!(warnings("--container ts --cut exact", "MPEG-TS"), [0, 0]);
 }
 

@@ -1,10 +1,11 @@
 # 2.1.0
 
-SharpCut now runs on Linux, and has three new tools for changing the picture: Rotate, Crop and Resize.
+SharpCut now runs on Linux and on Windows on ARM, and has three new tools for changing the picture: Rotate, Crop and Resize.
 
 ## New
 
 - Linux: AppImage and `.deb` packages for Ubuntu 24.04 and 26.04, x64 and ARM, with hardware decoding and encoding where the graphics driver offers it
+- Windows on ARM: installer and `.zip`
 - Tools > Transformation: Rotate, Crop and Resize. Rotating and cropping work without re-encoding where the file allows it, and the dialog says which files have to be re-encoded
 - Tools > Other > Pre-cache Media Previews makes thumbnails and waveforms for a whole folder
 - Recovery copy: with project autosave off, unsaved changes survive a crash or a logout and are offered at the next start
@@ -20,6 +21,7 @@ SharpCut now runs on Linux, and has three new tools for changing the picture: Ro
 - Playback follows the system's default sound output when it changes or is unplugged, also after one that could not be used
 - Opening a file shows a progress window at once, and errors say what went wrong
 - The window fits smaller screens
+- The FFmpeg in the packages has the same wide set of formats and filters on every system
 - Hardware HEVC export on AMD, Intel and NVIDIA aims for smaller files at the same quality setting
 
 ## Fixed
@@ -27,6 +29,7 @@ SharpCut now runs on Linux, and has three new tools for changing the picture: Ro
 - HEVC export in software works on computers with 19 or more processor threads
 - Capture Frame takes the right picture near the start of MPEG-TS files
 - Windows: video keeps playing while a menu is open or the window is moved
+- Windows: SharpCut now opens on a computer without a working graphics driver for video, and decodes in software
 - PCM sound in MKV and AVI files is no longer silent
 - Waveforms and sound of MP3, Opus and AC-3 are in the right place
 - H.264 recordings with open GOPs no longer show damaged pictures after a jump. On Windows a picture can still repeat once
@@ -43,14 +46,16 @@ SharpCut now runs on Linux, and has three new tools for changing the picture: Ro
 - Interlaced video that is marked as turned needs Deinterlace to be re-encoded
 - Windows: H.264 recordings with intra refresh can still show damaged pictures after a jump. Turning off hardware decoding in the settings avoids it
 - On x64 computers, SharpCut needs a processor with AVX2
-- NVIDIA encoding on Linux and the ARM packages have not been tested on real hardware
+- Training a model is not available on Windows on ARM and Linux on ARM
+- Linux: decoding and encoding on NVIDIA cards has not been tried on a real card, and the ARM packages not on a real computer
+- Windows on ARM: tried in a virtual machine only, so hardware decoding and encoding have not been tried
 
 ## Installing
 
 The builds are not signed, so macOS and Windows warn before opening them.
 
 - macOS 13.4 or later, Apple Silicon: drag SharpCut to Applications. On first start open System Settings > Privacy & Security and click Open Anyway.
-- Windows 10 22H2 or later, x64: click More info, then Run anyway.
+- Windows 10 22H2 or later on x64, Windows 11 on ARM: click More info, then Run anyway. Take the `arm64` file for a computer with an ARM processor, else the `x64` one.
 - Ubuntu: `sudo apt install ./sharpcut_2.1.0.ubuntu24.04_amd64.deb`, with the file for your release (24.04 or 26.04) and processor (amd64 or arm64). Other distributions: make the AppImage executable and start it.
 
 # 2.0.0

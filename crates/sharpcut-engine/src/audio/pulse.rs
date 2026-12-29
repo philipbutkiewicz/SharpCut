@@ -1,5 +1,4 @@
-//! Shared output on Linux through the PulseAudio protocol, which PipeWire also speaks.
-//! ALSA cannot name the server's devices, nor tell that the server is gone.
+//! PulseAudio protocol, also PipeWire. ALSA cannot name the server's devices or tell it is gone.
 
 use std::any::Any;
 use std::collections::VecDeque;
@@ -31,15 +30,14 @@ use super::{
 use crate::messages::MessageKey;
 
 const APP_NAME: &CStr = c"SharpCut";
-/// What the server stands in with when it has no output, so that streams have somewhere to go.
+/// The sink the server makes when it has no output.
 const DUMMY_SINK: &CStr = c"auto_null";
 const APP_ID: &CStr = c"co.conflagrate.sharpcut";
 /// The server asks for this much at a time and holds twice as much.
 const PERIODS_PER_SEC: u32 = 50;
 const TIMING_INTERVAL: Duration = Duration::from_millis(100);
-/// While the server is about to play, or too busy to take a connection.
 const SHORT_WAIT: Duration = Duration::from_millis(10);
-/// Together longer than the longest cycle of PipeWire, 8192 samples.
+/// Together longer than the longest PipeWire cycle, 8192 samples.
 const TIMING_POLLS: usize = 10;
 const COOKIE_LENGTH: usize = 256;
 const SAMPLE_BYTES: usize = size_of::<f32>();
@@ -48,7 +46,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Where libpulse looks too. A server on the network is skipped, the client has no way to it.
+/// Where libpulse looks too. A network server is skipped: the client cannot reach it.
 fn socket_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let server = var("PULSE_SERVER").and_then(|s| {
         let s = s.into_string().ok()?;
@@ -67,8 +65,8 @@ fn cookie(file: Option<Vec<u8>>) -> Vec<u8> {
         .unwrap_or_else(|| vec![0; COOKIE_LENGTH])
 }
 
-/// The one connection of a backend. The client waits for the server without an end and
-/// may leave its thread behind when dropped; shutting the socket ends both.
+/// The client waits for the server without end and may leave its thread when dropped;
+/// shutting the socket ends both.
 pub(super) struct Line {
     sockets: Vec<PathBuf>,
     state: Mutex<LineState>,
@@ -93,7 +91,6 @@ impl Line {
         }
     }
 
-    /// `None` without a sound server.
     pub(super) fn begin(&self) -> Option<Client> {
         {
             let mut state = lock(&self.state);
@@ -114,7 +111,6 @@ impl Line {
         client
     }
 
-    /// A new connection, and what the server wants to see first.
     fn dial(&self) -> Option<(UnixStream, Vec<u8>)> {
         let socket = self.sockets.iter().find_map(|path| self.reach(path))?;
         {
@@ -159,7 +155,6 @@ impl Line {
         self.disconnect();
     }
 
-    /// Hangs up for good.
     pub(super) fn quit(&self) {
         {
             let mut state = lock(&self.state);
@@ -176,13 +171,11 @@ impl Drop for Line {
     }
 }
 
-/// A connection that is told when the default sink may have changed. The client of the crate
-/// cannot subscribe to that.
+/// The crate's client cannot subscribe to default sink changes.
 struct Subscription {
     socket: BufReader<UnixStream>,
     version: u16,
     seq: u32,
-    /// An event came that `wait` has not returned for.
     news: bool,
 }
 
@@ -210,7 +203,6 @@ impl Subscription {
         Ok(s)
     }
 
-    /// The next message, and what comes after its tag.
     fn read(&mut self) -> Result<(u32, Command, Vec<u8>), ProtocolError> {
         let length = protocol::read_descriptor(&mut self.socket)?.length;
         let mut message = vec![0; length as usize];
@@ -252,7 +244,6 @@ impl Subscription {
         }
     }
 
-    /// Returns after the next event.
     fn wait(&mut self) -> Result<(), ProtocolError> {
         while !std::mem::take(&mut self.news) {
             self.news = matches!(self.read()?.1, Command::SubscribeEvent(_));
@@ -261,7 +252,6 @@ impl Subscription {
     }
 }
 
-/// Reports a default sink other than `tried`, until the line is hung up or the server is gone.
 fn listen(line: &Line, tried: Option<u32>, lost: &Lost) {
     let mut seen = Seen(tried);
     loop {
@@ -289,7 +279,6 @@ fn listen(line: &Line, tried: Option<u32>, lost: &Lost) {
     }
 }
 
-/// Left behind by an open that failed on the default sink.
 struct Listener {
     line: Arc<Line>,
     thread: Option<JoinHandle<()>>,
@@ -345,7 +334,7 @@ pub(super) fn list_devices() -> Vec<DeviceInfo> {
         .collect()
 }
 
-/// In the order FFmpeg gives the channels. The server mixes stereo to any other sink.
+/// In FFmpeg's channel order. The server mixes stereo to any other sink.
 fn channel_map(sink_channels: u8) -> ChannelMap {
     use ChannelPosition::*;
     let surround = [
@@ -365,7 +354,6 @@ fn channel_map(sink_channels: u8) -> ChannelMap {
     }
 }
 
-/// When a byte of the stream is heard, from what the server last said.
 struct Timeline {
     bytes_per_sec: f64,
     written: AtomicU64,
@@ -374,9 +362,8 @@ struct Timeline {
 
 #[derive(Default)]
 struct Polls {
-    /// When the first byte would have been heard, had playback never stopped. The server
-    /// updates its position once a cycle and does not say how old it is, so each is too
-    /// late by up to a cycle and the earliest is the best.
+    /// When the first byte would have been heard had playback never stopped. The server's position
+    /// is up to a cycle old, so the earliest estimate is best.
     starts: VecDeque<Instant>,
     playing_for: u64,
     outdated: bool,
@@ -393,9 +380,8 @@ impl Timeline {
         }
     }
 
-    /// `t` is what the server said at `at`.
     fn update(&self, at: Instant, t: &PlaybackLatency) {
-        // Before the first cycle the position and the delay of the sink are both zero.
+        // Before the first cycle the position and the sink delay are both zero.
         if !t.playing {
             return;
         }
@@ -414,7 +400,6 @@ impl Timeline {
         polls.starts.extend(start);
     }
 
-    /// The next poll replaces all earlier ones.
     fn outdate(&self) {
         lock(&self.polls).outdated = true;
     }
@@ -423,7 +408,6 @@ impl Timeline {
         lock(&self.polls).starts.iter().min().copied()
     }
 
-    /// Counts `len` more bytes and returns how long after `now` the first of them is heard.
     fn write(&self, now: Instant, len: usize) -> Duration {
         let before = self.written.fetch_add(len as u64, Ordering::Relaxed);
         let queued = Duration::from_secs_f64(before as f64 / self.bytes_per_sec);
@@ -433,7 +417,6 @@ impl Timeline {
     }
 }
 
-/// Kept by whichever stream plays it, until the output is closed.
 struct Playback {
     renderer: Renderer,
     samples: Vec<f32>,
@@ -528,16 +511,14 @@ impl Output {
         }
     }
 
-    /// Returns when the output is closed or lost. Asks the server for its position; its
-    /// answer is also the only sign that the stream was ended there, because the client
-    /// ignores that message.
+    /// Asking for the position is also the only sign that the server ended the stream:
+    /// the client ignores that message.
     fn play(&self, stream: &mut Stream, stopped: mpsc::Receiver<()>) {
         let mut answered = false;
         loop {
             match stream.ask() {
                 Ok(()) => answered = true,
-                // The client also gives up when its wait is interrupted, as it is when
-                // the session is frozen for a suspend. The server is still there then.
+                // A frozen session interrupts the wait, also read so; the server is there.
                 Err(ClientError::Disconnected | ClientError::Io(_)) if answered => {
                     answered = false;
                     match self.restart() {
@@ -560,7 +541,6 @@ impl Output {
 
 struct Stream {
     client: Client,
-    /// By name, rather than the system default.
     chosen: bool,
     sink: u32,
     stream: PlaybackStream,
@@ -598,7 +578,7 @@ struct Playing {
 
 impl Drop for Playing {
     fn drop(&mut self) {
-        // The client may ask for sound once more before it sees that the socket is shut.
+        // The client may ask for sound once more before it sees the socket is shut.
         lock(&self.playback).take();
         self.stop.take();
         self.line.hang_up();
@@ -697,7 +677,6 @@ mod tests {
     use crate::audio::{AudioBackend, AudioSettings, CpalBackend, CpalMixer};
     use crate::clock::PlaybackClock;
 
-    /// What the server says about its sink and the stream.
     #[derive(Clone, Copy)]
     struct Position {
         sink: u32,
@@ -732,17 +711,13 @@ mod tests {
         }
     }
 
-    /// Answers so many requests of each connection and then hangs without closing it.
     struct FakeServer {
         path: PathBuf,
         open: Arc<AtomicUsize>,
         sink_gone: Arc<AtomicBool>,
-        /// The sink is the one the server stands in with when it has no output.
         dummy: Arc<AtomicBool>,
         position: Arc<Mutex<Position>>,
-        /// Connections that asked to be told of changes.
         subscribed: Arc<Mutex<Vec<UnixStream>>>,
-        /// How often they were told what the default sink is.
         told: Arc<AtomicUsize>,
         _dir: tempfile::TempDir,
     }
@@ -793,14 +768,12 @@ mod tests {
             }
         }
 
-        /// The default is another sink: the stand-in, or a real one.
         fn switch(&self, sink: u32, dummy: bool) {
             lock(&self.position).sink = sink;
             self.dummy.store(dummy, Ordering::SeqCst);
             self.tell();
         }
 
-        /// Something changed, as every server says without details.
         fn tell(&self) {
             let event = Command::SubscribeEvent(SubscriptionEvent {
                 event_facility: SubscriptionEventFacility::Server,
@@ -812,12 +785,10 @@ mod tests {
             }
         }
 
-        /// Listeners have been told the default sink so many times.
         fn has_told(&self, times: usize) -> bool {
             eventually(|| self.told.load(Ordering::SeqCst) == times)
         }
 
-        /// As a restart does.
         fn drop_listeners(&self) {
             for socket in lock(&self.subscribed).drain(..) {
                 let _ = socket.shutdown(Shutdown::Both);
@@ -833,7 +804,6 @@ mod tests {
             CpalBackend::with(Arc::new(CpalMixer { line }), None)
         }
 
-        /// A stream to the default sink that is asked by hand, and its connection.
         fn stream(&self) -> (Stream, Arc<Line>) {
             let line = Arc::new(self.line());
             let client = line.begin().unwrap();
@@ -848,7 +818,6 @@ mod tests {
             (output.start(&client, &sink).unwrap(), line)
         }
 
-        /// Asks once more, and returns how many ms after `since` the first byte is heard.
         fn ask(&self, s: &mut Stream, since: Instant, p: Position) -> Option<u128> {
             *lock(&self.position) = p;
             s.ask().unwrap();
@@ -856,7 +825,6 @@ mod tests {
             Some(start.duration_since(since).as_millis())
         }
 
-        /// The client has let go of every connection.
         fn left(&self) -> bool {
             eventually(|| self.open.load(Ordering::SeqCst) == 0)
         }
@@ -1067,7 +1035,6 @@ mod tests {
         let mut backend = server.backend();
         let opened = backend.open(&AudioSettings::default(), feed().0);
         assert_eq!(opened, Err(MessageKey::AudioNoDevice));
-        // Asked for by name it plays.
         let mut sink = SinkInfo::new_dummy(7);
         sink.name = DUMMY_SINK.to_owned();
         let chosen = named(&sink);
@@ -1093,13 +1060,11 @@ mod tests {
         let count = || moved.load(Ordering::SeqCst);
         assert!(backend.open(&AudioSettings::default(), feed).is_err());
         assert!(server.has_told(1));
-        // Told of something else.
         server.tell();
         assert!(server.has_told(2));
         assert_eq!(count(), 0);
         server.switch(7, false);
         assert!(eventually(|| count() == 1));
-        // The same sink again, and then again after there was none.
         server.tell();
         assert!(server.has_told(4));
         assert_eq!(count(), 1);
@@ -1142,7 +1107,6 @@ mod tests {
         assert!(eventually(|| moved.load(Ordering::SeqCst) == 1));
     }
 
-    /// Another sink can have the number then.
     #[test]
     fn after_a_restart_any_default_is_news() {
         let server = FakeServer::new(usize::MAX);
@@ -1186,7 +1150,6 @@ mod tests {
 
     #[test]
     fn a_listener_on_a_server_that_hangs_holds_up_neither_close_nor_quitting() {
-        // Two for the handshake, one to find that there is only the stand-in.
         for (answers, quits) in (3..7).flat_map(|n| [(n, false), (n, true)]) {
             let server = FakeServer::new(answers);
             server.dummy.store(true, Ordering::SeqCst);
@@ -1208,7 +1171,7 @@ mod tests {
         }
     }
 
-    /// Counts the threads of the process, so it runs in one of its own.
+    /// Counts the process's threads, so it runs in one of its own.
     #[test]
     fn a_client_that_played_nothing_leaves_no_thread_behind() {
         const ALONE: &str = "SHARPCUT_TEST_ALONE";
@@ -1283,7 +1246,6 @@ mod tests {
     fn a_position_up_to_a_cycle_old_does_not_delay_the_sound() {
         let t = Timeline::new(MONO);
         let start = Instant::now();
-        // The position moves every 170 ms and is asked for every 100 ms.
         let poll = |ms: u64, late: u64| {
             let at = ms.saturating_sub(late) / 170 * 170;
             let read = SECOND * at as i64 / 1000;
@@ -1294,7 +1256,6 @@ mod tests {
             poll(i * 100, 0);
         }
         assert!(start_of() <= Duration::from_millis(20), "{:?}", start_of());
-        // A delay of half a second that the server does not report as an underrun.
         for i in 20..40 {
             poll(i * 100, 500);
         }
@@ -1339,7 +1300,6 @@ mod tests {
     fn until_the_server_plays_all_that_was_written_is_still_to_come() {
         let server = FakeServer::new(usize::MAX);
         let (mut stream, _line) = server.stream();
-        // The fake server asks for some at once.
         assert!(eventually(|| stream
             .timeline
             .written
@@ -1374,7 +1334,6 @@ mod tests {
         };
         let first = server.ask(&mut stream, since, playing).unwrap();
         thread::sleep(Duration::from_millis(100));
-        // The position stood still meanwhile.
         let again = Position {
             playing_for: 1,
             ..playing
@@ -1402,7 +1361,6 @@ mod tests {
         server.ask(&mut stream, since, slow).unwrap();
         let after = server.ask(&mut stream, since, slow).unwrap();
         assert!(after >= 220, "{after}");
-        // Asked again on the same sink the window fills as before.
         let same = server.ask(&mut stream, since, slow).unwrap();
         assert_eq!(same, after);
     }

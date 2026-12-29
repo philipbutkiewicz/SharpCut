@@ -1,5 +1,3 @@
-//! Object detection over one clip, as a cancellable job.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -20,17 +18,14 @@ pub struct DetectRequest {
     pub model: String,
     pub every_ms: u32,
     pub confidence: f32,
-    /// Overlap above which the weaker of two boxes of a class is dropped; `None`
-    /// takes the model's.
+    /// `None` takes the model's.
     pub iou: Option<f32>,
-    /// Indices into the model's classes to detect and mark; `None` is all.
     pub classes: Option<Vec<usize>>,
     pub accel: Accel,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameBoxes {
-    /// From the start of the clip.
     pub time_ms: i64,
     pub boxes: Vec<Detection>,
 }
@@ -51,7 +46,6 @@ pub struct DetectResult {
     pub error: Option<DetectError>,
 }
 
-/// Progress is the fraction of the clip done.
 pub struct DetectJob(pub DetectRequest);
 
 impl Job for DetectJob {
@@ -84,7 +78,6 @@ fn run(request: &DetectRequest, job: &CancelToken, progress: &dyn Fn(f32)) -> De
     result
 }
 
-/// A queue job for one file.
 pub fn job(request: DetectRequest) -> JobSpec {
     let title = remote::name(&request.source)
         .file_name()
@@ -193,8 +186,7 @@ fn at(ms: i64) -> Rational {
     Rational::new(i32::try_from(ms).unwrap_or(i32::MAX), 1000)
 }
 
-/// One marker per class and run of hits, bridging a single missed sample.
-/// `duration_ms` of 0 means unknown.
+/// Bridges a single missed sample. `duration_ms` 0 means unknown.
 pub fn markers(
     frames: &[FrameBoxes],
     classes: &[String],

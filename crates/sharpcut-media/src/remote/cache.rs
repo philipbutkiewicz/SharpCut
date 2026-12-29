@@ -20,7 +20,7 @@ pub(crate) struct Saved {
     pub blocks: Vec<bool>,
 }
 
-/// Runs what it is given unless the file of that key is open, and says whether it did.
+/// Runs what it is given unless the key's file is open, and says whether it did.
 pub type Remover<'a> = &'a dyn Fn(&str, &dyn Fn()) -> bool;
 
 impl CacheDir {
@@ -51,7 +51,7 @@ impl CacheDir {
         fs::rename(part, self.map(key))
     }
 
-    /// `len` is the length of the data file: one cut short must not pass for complete.
+    /// `len` is the data file's length: one cut short must not pass for complete.
     pub(crate) fn load(&self, key: &str, len: u64) -> Option<Saved> {
         let data = fs::read(self.map(key)).ok()?;
         let rest = data.strip_prefix(MAGIC)?;
@@ -81,12 +81,11 @@ impl CacheDir {
         }
     }
 
-    /// Bytes on disk.
     pub fn size(&self) -> u64 {
         self.keys().iter().map(|k| self.size_of(k)).sum()
     }
 
-    /// Not by the map alone: until a transfer in order has ended, it says that nothing is there.
+    /// The map says nothing is there until a transfer in order has ended.
     fn size_of(&self, key: &str) -> u64 {
         let Ok(data) = fs::metadata(self.data(key)) else {
             return 0;
@@ -113,8 +112,6 @@ impl CacheDir {
         keys
     }
 
-    /// Removes the longest unused files until the rest fit in `limit` bytes.
-    /// Open ones count but stay.
     pub fn evict(&self, limit: u64, remove: Remover) {
         let mut found = Vec::new();
         for key in self.keys() {
@@ -146,7 +143,6 @@ impl CacheDir {
         }
     }
 
-    /// Removes every file that is not open.
     pub fn clear(&self, remove: Remover) {
         for key in self.keys() {
             remove(&key, &|| self.remove(&key));
@@ -154,13 +150,12 @@ impl CacheDir {
     }
 }
 
-/// The files are sparse, so their length says little.
 #[cfg(unix)]
 fn on_disk(data: &fs::Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::blocks(data) * 512
 }
 
-/// Not marked as sparse here, so all of the length is allocated.
+/// Not sparse here, so all of the length is allocated.
 #[cfg(not(unix))]
 fn on_disk(data: &fs::Metadata) -> u64 {
     data.len()

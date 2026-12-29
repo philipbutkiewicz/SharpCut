@@ -21,16 +21,13 @@ use crate::{AppState, ExportResultRow, JobsState, MainWindow};
 
 #[derive(Default)]
 struct View {
-    /// The job the dialog shows, once known.
     job: Option<JobId>,
     background: HashSet<JobId>,
-    /// Sent to the background before their job id arrived.
+    /// Jobs sent to the background before their id arrived.
     unnamed: usize,
     segments: Vec<Segment>,
     reveal: Option<PathBuf>,
-    /// The job whose result is shown.
     result: Option<JobId>,
-    /// Paused jobs, the dialog's own perhaps not yet named.
     paused: HashSet<JobId>,
 }
 
@@ -69,7 +66,6 @@ pub fn bind_export_progress(win: &MainWindow, app: &AppHandle) {
     let (a, weak) = (app.clone(), win.as_weak());
     s.on_export_retry(move || {
         let Some(win) = weak.upgrade() else { return };
-        // The retry is a new job: the Jobs panel follows it.
         if let Some(job) = VIEW.with_borrow(|v| v.result) {
             a.send(UiCommand::Tools(ToolCommand::RetrySoftware(job)));
             win.global::<JobsState>().invoke_open();
@@ -84,7 +80,6 @@ pub fn bind_export_progress(win: &MainWindow, app: &AppHandle) {
     });
 }
 
-/// Shows a file in the system's file manager.
 pub fn reveal(path: &Path) {
     #[cfg(target_os = "linux")]
     crate::linux::show_in_folder(path);
@@ -110,7 +105,7 @@ pub fn reveal_command(path: &Path) -> Command {
     c
 }
 
-/// Only for a desktop without a file manager on the bus: cannot select the file.
+/// For a desktop with no file manager on the bus; cannot select the file.
 #[cfg(not(any(target_os = "macos", windows)))]
 pub fn reveal_command(path: &Path) -> Command {
     let mut c = Command::new("xdg-open");
@@ -190,8 +185,7 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
         SessionEvent::ExportDone(id, report) => {
             let hidden = VIEW.with_borrow_mut(|v| match id {
                 Some(id) => v.background.remove(id),
-                // Refused before it became a job. A cancelled one is the newest,
-                // the dialog's own; failures answer the oldest first.
+                // A cancelled job is the newest, the dialog's own; failures answer the oldest first.
                 None if v.unnamed > 0 && !report.cancelled => {
                     v.unnamed -= 1;
                     true

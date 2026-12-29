@@ -116,7 +116,6 @@ fn full_screen_keeps_transport_keys_and_escape_leaves() {
     s.invoke_toggle_fullscreen();
     press(&r.win, " ");
     assert_eq!(r.plays.get(), 1);
-    // Over the hidden side panel the click still lands on the video.
     click(&r.win, 900.0, 600.0);
     assert_eq!(r.plays.get(), 2);
     press(&r.win, Key::Escape);

@@ -1,5 +1,3 @@
-//! Rotate, Crop and Resize: the requests they send, the crop rectangle and the picture.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
@@ -127,7 +125,6 @@ impl Rig {
         settle();
     }
 
-    /// Two seconds of one colour.
     fn clip(&self, name: &str, fill: &str, size: &str) -> PathBuf {
         let out = self.dir.path().join(name);
         ffmpeg(&["-f", "lavfi", "-i", &colour(fill, size, 2)], &out);
@@ -141,7 +138,6 @@ impl Rig {
         self.inputs().get_rows().iter().last().unwrap().id as u64
     }
 
-    /// Lists the file as the engine reads it.
     fn add(&self, path: &Path) -> InputInfo {
         let id = self.list(path);
         let info = sharpcut_engine::tools::inspect::inspect(id, path, None).unwrap();
@@ -163,7 +159,6 @@ impl Rig {
         self.requests().pop().expect("no preview request")
     }
 
-    /// Answers as the planner would.
     fn answer(&self, r: &ToolRequest, infos: &[&InputInfo]) -> Vec<TransformPlan> {
         let ToolSpec::Transform { change, method, .. } = r.spec else {
             panic!("{:?}", r.spec);
@@ -221,14 +216,12 @@ impl Rig {
         .map(Into::into)
     }
 
-    /// Left, top, width and height of the picture on screen.
     fn canvas(&self) -> [f32; 4] {
         let e = self.one("Crop area");
         let (p, s) = (e.absolute_position(), e.size());
         [p.x, p.y, s.width, s.height]
     }
 
-    /// The position of a fraction of the picture.
     fn at(&self, x: f32, y: f32) -> LogicalPosition {
         let [left, top, w, h] = self.canvas();
         LogicalPosition::new(left + x * w, top + y * h)
@@ -281,7 +274,6 @@ impl Rig {
         self.release(at);
     }
 
-    /// Opens the dropdown and moves this many entries down, or up below zero.
     fn pick(&self, dropdown: &str, by: i32) {
         self.click(&self.one(dropdown));
         for _ in 0..by.abs() {
@@ -305,7 +297,6 @@ impl Rig {
         }
     }
 
-    /// Hands events to the window until `done`.
     fn until(&self, what: &str, done: impl Fn(&Rig) -> bool) {
         let end = Instant::now() + Duration::from_secs(60);
         while !done(self) {
@@ -317,7 +308,6 @@ impl Rig {
         }
     }
 
-    /// The colour in the middle of the picture, and its size.
     fn picture(&self) -> ([u8; 3], (u32, u32)) {
         let p = self.state().get_picture().to_rgba8().unwrap();
         let (w, h) = (p.width(), p.height());
@@ -448,7 +438,6 @@ fn a_method_that_no_file_allows_is_off_with_the_reason() {
     let method = b.one("Method");
     assert_eq!(method.accessible_enabled(), Some(false));
     assert_eq!(method.accessible_value().unwrap(), "Re-encode");
-    // The choice comes back with a file that allows it.
     b.add(&mp4);
     let method = b.one("Method");
     assert_eq!(method.accessible_enabled(), Some(true));
@@ -467,7 +456,6 @@ fn dragging_shows_and_asks_for_what_will_be_cut() {
     let info = b.add(&path);
     b.answer(&b.request(), &[&info]);
     assert!(!b.start_enabled(), "nothing is cut yet");
-    // The hint of the edges that stay is there from the start: nothing moves in a drag.
     b.one("The hidden edges stay in the file and can be recovered.");
 
     b.press(b.at(1.0, 0.5));
@@ -492,7 +480,6 @@ fn dragging_shows_and_asks_for_what_will_be_cut() {
     assert!((left - 128).abs() <= 4 && (top - 144).abs() <= 4);
     let size = (b.state().get_result_width(), b.state().get_result_height());
 
-    // Moved, it keeps its size and stays in the picture.
     b.press(b.at(0.4, 0.5));
     for x in 0..40 {
         b.move_to(b.at(0.4 + x as f32 * 0.01, 0.5));
@@ -541,7 +528,6 @@ fn a_typed_number_becomes_what_is_really_cut() {
     b.key(Key::Return);
     assert_eq!(b.fields()[0], "100");
 
-    // Too much, or no number: the last good crop stays, and leaving the field says so.
     for bad in ["1279", "x"] {
         b.type_into("Left", bad);
         assert_eq!(b.state().get_bad_side(), 0, "{bad}");
@@ -551,7 +537,6 @@ fn a_typed_number_becomes_what_is_really_cut() {
         assert_eq!(b.fields()[0], b.cut()[0].to_string());
     }
 
-    // A drag while the field has the focus.
     b.type_into("Right", "33");
     b.press(b.at(1.0 - 32.0 / 1280.0, 0.5));
     b.move_to(b.at(0.5, 0.5));
@@ -631,7 +616,6 @@ fn a_method_that_changes_in_a_drag_moves_nothing_and_comes_back() {
         assert_eq!(b.canvas(), canvas);
     };
     off(&b);
-    // The preview follows while the button is still down.
     mock_elapsed_time(Duration::from_millis(250));
     let cut = b.cut()[0];
     assert!(cut > 0);
@@ -639,7 +623,6 @@ fn a_method_that_changes_in_a_drag_moves_nothing_and_comes_back() {
     assert!(plan.reencoded && !plan.lossless);
     off(&b);
 
-    // The same drag goes on.
     b.move_to(LogicalPosition::new(grabbed.x + 40.0, grabbed.y));
     assert!((b.cut()[0] - 2 * cut).abs() <= 2);
     off(&b);
@@ -730,7 +713,6 @@ fn touch_drags_the_crop_and_does_not_scroll_the_dialog() {
     assert_eq!(b.canvas(), canvas);
     let expected = (60.0 / canvas[3] * 720.0) as i32;
     assert!((b.cut()[2] - expected).abs() <= 4, "{:?}", b.cut());
-    // Upwards is where the dialog has something to scroll to.
     for i in (0..6).rev() {
         let to = LogicalPosition::new(from.x, from.y + 10.0 * i as f32);
         b.touch(to, TouchPhase::Moved);
@@ -771,14 +753,12 @@ fn the_note_about_hidden_edges_is_on_screen_in_a_short_window() {
         let above_the_buttons = |text: &str| {
             let note = b.one(text);
             let (at, size) = (note.absolute_position(), note.size());
-            // Two lines of it have their place, so nothing moves.
             assert!(size.height <= 32.0, "{height}: {}", size.height);
             assert!(at.y > height as f32 / 2.0, "{height}: {}", at.y);
             assert!(at.y + size.height <= b.one("Start").absolute_position().y);
         };
         above_the_buttons(hidden);
 
-        // With files that are re-encoded and as many names as are listed.
         let s = b.state();
         s.set_reencodes(true);
         s.set_reencoded_names(
@@ -892,7 +872,6 @@ fn a_locked_size_does_not_distort_files_of_another_shape() {
     b.one("720x720 → 360x360");
 }
 
-/// The width and height that are typed, and what is asked for.
 fn typed_size(b: &Rig) -> (String, String, Change) {
     let s = b.state();
     let change = change(&b.request());
@@ -927,7 +906,6 @@ fn a_locked_size_follows_the_files_that_are_left() {
     assert_eq!(typed_size(&b), ("360".into(), "640".into(), portrait));
     b.one("720x1280 → 360x640");
 
-    // Typed, it is taken as it is for one shape again.
     b.type_into("Width", "180");
     assert_eq!(b.state().get_height_text(), "320");
 }
@@ -957,7 +935,6 @@ fn a_locked_size_of_the_last_time_fits_the_new_file() {
     let plan = b.answer(&r, &[&info])[0];
     assert_eq!(plan.result, (360, 640));
 
-    // Without the lock the size is the user's own.
     b.click(&b.one("Keep aspect ratio"));
     b.type_into("Width", "640");
     assert_eq!(b.state().get_height_text(), "640");
@@ -1008,7 +985,6 @@ fn a_wrong_number_holds_start_back() {
         "the field says 1279, {:?} is cut",
         b.cut()
     );
-    // Left, the field says what is cut.
     b.key(Key::Tab);
     assert_eq!(b.fields()[0], "126");
     assert_eq!(b.cut(), [126, 0, 0, 0]);
@@ -1072,7 +1048,6 @@ fn a_shape_is_met_exactly_where_the_grid_allows_it() {
     b.one("1366x768 → 768x768");
     let plan = b.answer(&b.request(), &[&info])[0];
     assert_eq!(plan.result, (768, 768));
-    // Dragged by the left top corner, the far one stays where it is.
     let right = b.cut()[1];
     b.press(b.at(b.cut()[0] as f32 / 1366.0, 0.0));
     for i in 1..30 {
@@ -1182,7 +1157,6 @@ fn the_picture_is_that_of_the_chosen_file() {
     b.open(DialogId::Rotate);
     let red = b.add(&red);
     let blue = b.add(&blue);
-    // Chosen while the first one is still being read.
     b.inputs().invoke_select(blue.id as i32);
     assert!(!b.state().get_has_picture());
     b.until("picture", |b| b.state().get_has_picture());
@@ -1200,7 +1174,6 @@ fn the_picture_is_that_of_the_chosen_file() {
     b.one("180°").invoke_accessible_default_action();
     assert_eq!(b.picture().1, (320, 180));
 
-    // Closed while one is on its way.
     b.inputs().invoke_select(blue.id as i32);
     b.state().invoke_close();
     std::thread::sleep(Duration::from_millis(300));
@@ -1331,7 +1304,6 @@ fn the_picture_has_the_shape_the_crop_is_planned_on() {
     assert_eq!(shown(&b), (180, 427));
     let [_, _, w, h] = b.canvas();
     assert!((w / h - 180.0 / 427.0).abs() < 0.01);
-    // Its left side is up now.
     let p = b.state().get_picture().to_rgba8().unwrap();
     let at = |y: usize| {
         let c = p.as_slice()[y * 180 + 90];
@@ -1373,7 +1345,6 @@ fn a_mirrored_file_is_shown_as_it_is_cropped() {
     }
     let b = rig(1200, 800);
     let plain = b.dir.path().join("plain.mp4");
-    // Red, green, blue and black corners, clockwise from the top left.
     let c = |name| colour(name, "160x90", 1);
     let parts = [c("red"), c("lime"), c("black"), c("blue")];
     let mut args = Vec::new();
@@ -1396,7 +1367,6 @@ fn a_mirrored_file_is_shown_as_it_is_cropped() {
                 .status()
                 .unwrap();
             assert!(done.success());
-            // FFmpeg turns and mirrors it by the display matrix.
             let expected = by_ffmpeg(&out);
             let info = b.add(&out);
             b.inputs().invoke_select(info.id as i32);
@@ -1441,7 +1411,6 @@ fn quality_is_only_there_where_it_counts() {
     b.one("Quality");
 }
 
-/// Opens the tool on a real file, changes it with `edit`, starts it and waits for the job.
 fn run(b: &Rig, id: DialogId, path: &Path, edit: impl Fn(&Rig)) -> sharpcut_media::Capture {
     b.open(id);
     b.list(path);
@@ -1462,7 +1431,6 @@ fn run(b: &Rig, id: DialogId, path: &Path, edit: impl Fn(&Rig)) -> sharpcut_medi
     sharpcut_media::capture_at(&out, Timestamp::new(0, Rational::new(1, 1))).unwrap()
 }
 
-/// The first frame as FFmpeg shows it, flips included.
 fn by_ffmpeg(path: &Path) -> Vec<u8> {
     let out = Command::new(ffmpeg_bin())
         .args(["-loglevel", "error", "-i"])
@@ -1480,7 +1448,7 @@ fn a_band_cropped_off_a_mirrored_file_is_gone() {
         return;
     }
     let b = rig(1200, 800);
-    // The band is on the left or top of the stored picture, so on the right or bottom as shown.
+    // A band on the stored left or top shows on the right or bottom.
     for (flip, band, grab, to, size) in [
         (
             "-display_hflip",
@@ -1554,7 +1522,6 @@ fn each_tool_makes_the_file_it_shows() {
         [c.rgb[at], c.rgb[at + 1], c.rgb[at + 2]]
     };
     for name in ["a.mp4", "a.mkv", "a.ts"] {
-        // Red on the left, blue on the right.
         let path = b.dir.path().join(name);
         let halves = [colour("red", "320x360", 2), colour("blue", "320x360", 2)];
         let mut args = vec![
@@ -1570,7 +1537,6 @@ fn each_tool_makes_the_file_it_shows() {
             "{name}"
         );
 
-        // Dragged from the left, just past the red half.
         let c = run(&b, DialogId::Crop, &path, |b| {
             b.press(b.at(0.0, 0.5));
             b.move_to(b.at(0.51, 0.5));
@@ -1600,7 +1566,6 @@ fn each_tool_makes_the_file_it_shows() {
     }
 }
 
-/// Nothing here is made up: list, plan and answer come from the engine.
 #[test]
 fn the_engine_answers_the_dialog() {
     if !x264_or_skip() {

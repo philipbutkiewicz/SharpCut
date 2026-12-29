@@ -32,13 +32,11 @@ impl Dir {
         (out.stdout, log)
     }
 
-    /// A lossless source from a lavfi graph.
     fn source(&self, name: &str, graph: &str) -> PathBuf {
         self.ffmpeg(&["-f", "lavfi", "-i", graph, "-c:v", "ffv1", name]);
         self.file(name)
     }
 
-    /// A textured still with a box crossing it, `frames` pictures at `rate`.
     fn moving(&self, name: &str, rate: &str, frames: u32) -> PathBuf {
         let graph = format!(
             "mandelbrot=s={W}x{H}:r={rate},trim=end_frame=1,loop=-1:1,setpts=N/({rate})/TB[bg];\
@@ -55,7 +53,6 @@ impl Dir {
         self.file(name)
     }
 
-    /// Pictures flagged by a block comb detector.
     fn combed(&self, path: &Path) -> usize {
         let path = path.to_str().unwrap();
         let vf = "setfield=prog,fieldmatch=order=tff:mode=pc:combmatch=full,showinfo";
@@ -63,7 +60,6 @@ impl Dir {
         log.matches(" i:T").count() + log.matches(" i:B").count()
     }
 
-    /// Lowest luma PSNR over pictures `range` of `b` against those `skip` later in `a`.
     fn psnr(&self, a: &Path, b: &Path, skip: usize, range: std::ops::Range<usize>) -> f64 {
         let (a, b) = (self.luma(a), self.luma(b));
         range
@@ -79,7 +75,6 @@ impl Dir {
             .fold(f64::MAX, f64::min)
     }
 
-    /// Y, U and V planes of every picture, 8-bit 4:2:0.
     fn planes(&self, path: &Path) -> Vec<[Vec<u8>; 3]> {
         let s = &inspect(path).streams[0];
         let (w, h) = (s.width as usize, s.height as usize);
@@ -352,7 +347,6 @@ fn interlaced_output_has_the_asked_field_order() {
         let psnr = dir.psnr(&fast, &back, 0, 2..98);
         assert!(psnr > 25.0, "{first:?}: {psnr}");
 
-        // Interlaced already: only the order changes.
         let woven = dir.filtered(&fast, "woven.mkv", "interlace=scan=tff:lowpass=off");
         let again = encode(
             &dir,
@@ -484,7 +478,6 @@ fn interlacing_needs_an_encoder_that_codes_fields() {
     }
 }
 
-/// Luma 40, 90 above 140, 200.
 fn quadrants(dir: &Dir, name: &str) -> PathBuf {
     dir.source(
         name,
@@ -556,7 +549,6 @@ fn rotate_flip_and_crop() {
             (160, 120),
             [140, 200, 40, 90],
         ),
-        // Cropped after turning: the left of the turned picture goes.
         (
             Filters {
                 rotate: Rotate::Quarter,
@@ -635,7 +627,6 @@ fn grayscale_leaves_no_colour() {
     }
 }
 
-/// Mean step between horizontal neighbours.
 fn roughness(plane: &[u8], width: usize) -> f64 {
     let steps = plane
         .chunks(width)
@@ -733,7 +724,6 @@ fn deblock_smooths_block_edges() {
     assert!(filtered < plain * 0.9, "{filtered} {plain}");
 }
 
-/// Even lines at 60, odd at 180, flagged top first.
 fn stripes(dir: &Dir) -> PathBuf {
     dir.source(
         "stripes.mkv",
@@ -894,7 +884,6 @@ fn joined_inputs_are_each_filtered() {
     assert_eq!(f.decode_errors + f.dts_errors, 0);
 }
 
-/// The source picture each output picture is closest to.
 fn matches(dir: &Dir, film: &Path, out: &Path) -> Vec<usize> {
     let (film, out) = (dir.luma(film), dir.luma(out));
     out.iter()
@@ -974,7 +963,6 @@ fn flagged_only_leaves_progressive_pictures_alone() {
     let out = encode(&dir, &src, "out.mkv", filters);
     assert_eq!(frames(&out), 25);
     assert!(dir.psnr(&src, &out, 0, 0..25) > 45.0);
-    // The old flag at a field rate must not interpolate a progressive source.
     let mut j = job(&src, &dir.file("rate.mkv"), Filters::default());
     j.video.deinterlace = true;
     j.video.fps = Some(Rational::new(25, 1));

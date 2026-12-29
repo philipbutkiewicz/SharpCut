@@ -1,5 +1,3 @@
-//! The end of the file: the readout is the duration and play starts over.
-
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -24,7 +22,6 @@ struct Rig {
     log: Arc<Mutex<Vec<SessionEvent>>>,
     sink: Arc<RecordingSink>,
     clock: PlaybackClock,
-    /// Microseconds.
     total: i64,
     last_frame: i64,
     _dir: tempfile::TempDir,
@@ -108,7 +105,6 @@ impl Rig {
         self.log.lock().unwrap().len()
     }
 
-    /// The frame on screen once every command sent so far has taken effect, in microseconds.
     fn still(&self) -> i64 {
         let deadline = Instant::now() + WAIT;
         // `None` while a decode outlasts the player's own limit.
@@ -119,7 +115,7 @@ impl Rig {
         self.sink.frames().last().unwrap().pts.rescale(MICROS).pts
     }
 
-    /// The player reports the time after the frame is up: a command is over once it has.
+    /// The player reports the time after the frame is up.
     fn wait_readout(&self, mark: usize, us: i64) {
         self.wait_log(mark, |e| {
             matches!(e, SessionEvent::Player(Event::Clock { position, .. }) if (position.pts - us).abs() <= 1)
@@ -127,7 +123,6 @@ impl Rig {
         });
     }
 
-    /// What the time readout shows.
     fn readout(&self) -> i64 {
         self.log
             .lock()
@@ -234,7 +229,6 @@ fn end_of_file(media: &[PathBuf]) {
     r.check_at_end("drag");
     r.check_play_restarts("drag");
 
-    // Dragging while playing.
     let n = r.sink.len();
     r.session.send(UiCommand::Play);
     assert!(
@@ -249,7 +243,6 @@ fn end_of_file(media: &[PathBuf]) {
     r.check_at_end("drag while playing");
     r.check_play_restarts("drag while playing");
 
-    // Playing into the end.
     r.go_to_end();
     r.step(false);
     let m = r.mark();
@@ -259,7 +252,6 @@ fn end_of_file(media: &[PathBuf]) {
     });
     r.check_at_end("played to the end");
 
-    // Stepping off the last frame.
     r.go_to_end();
     r.step(false);
     r.step(true);

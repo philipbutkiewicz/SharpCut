@@ -1,5 +1,3 @@
-//! Turns or crops the video of a stream copy.
-
 use ff::ffi;
 use ff::ffi::AVPacketSideDataType::{
     AV_PKT_DATA_DISPLAYMATRIX, AV_PKT_DATA_FRAME_CROPPING, AV_PKT_DATA_NEW_EXTRADATA,
@@ -17,19 +15,15 @@ use crate::vdec::uses_bt709;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reshape {
-    /// On top of the rotation the container has. Lost if the output's keeps none.
     Turn(Rotate),
-    /// All of the stored picture that is hidden, so with `DisplayParams::crop`. Only for a stream
-    /// with a `crop_grid`. The video stream takes the right and bottom, as far as they are on that
-    /// grid, and the container the rest: many players start at the top left corner whatever the
-    /// video says.
+    /// The video stream takes right and bottom as far as the grid allows, the container the rest:
+    /// many players start at the top left corner whatever the video says.
     Crop(ContainerCrop),
 }
 
 const ONE: i32 = 1 << 16;
 const IDENTITY: [i32; 9] = [ONE, 0, 0, 0, ONE, 0, 0, 0, 1 << 30];
 
-/// Changes the parameters of `s`. The answer, if any, is for its packets.
 pub(super) fn apply(
     s: &mut SourceStream,
     change: Reshape,
@@ -47,7 +41,6 @@ pub(super) fn apply(
         Reshape::Crop(all) => {
             let grid = crop_grid(s).ok_or(MediaError::Unsupported)?;
             let (right, bottom) = (all.right / grid.x * grid.x, all.bottom / grid.y * grid.y);
-            // In the order of the side data.
             let rest = [
                 grid.top.saturating_add(all.top),
                 all.bottom - bottom,
@@ -82,7 +75,6 @@ pub(super) fn apply(
                 let bytes = rest.map(u32::to_le_bytes);
                 let data = (rest != [0; 4]).then_some(bytes.as_flattened());
                 set_side_data(p, AV_PKT_DATA_FRAME_CROPPING, data)?;
-                // The track has another size now.
                 turn_matrix(p, Rotate::None, container)?;
                 Ok(Some(edit))
             }
@@ -111,7 +103,6 @@ unsafe fn turn_matrix(
     }
 }
 
-/// The size of the track, which the matrix is applied to.
 fn track_size(p: &ffi::AVCodecParameters, container: Container) -> (i64, i64) {
     let sar = p.sample_aspect_ratio;
     let (w, h) = (i64::from(p.width), i64::from(p.height));
@@ -122,7 +113,6 @@ fn track_size(p: &ffi::AVCodecParameters, container: Container) -> (i64, i64) {
     }
 }
 
-/// `m` followed by the turn, with the picture's corner back at the origin.
 fn turned(m: [i32; 9], turn: Rotate, (w, h): (i64, i64)) -> [i32; 9] {
     let row = |x: i32, y: i32| match turn {
         Rotate::None => (x, y),
@@ -138,7 +128,6 @@ fn turned(m: [i32; 9], turn: Rotate, (w, h): (i64, i64)) -> [i32; 9] {
     [a, b, m[2], c, d, m[5], corner(a, c), corner(b, d), m[8]]
 }
 
-/// The packet with its units edited.
 pub(super) fn packet(edit: &mut NalEdit, p: ff::Packet) -> Result<ff::Packet, MediaError> {
     let mut size = 0;
     // SAFETY: the packet is valid and owns its side data, whose size is given.
@@ -146,7 +135,7 @@ pub(super) fn packet(edit: &mut NalEdit, p: ff::Packet) -> Result<ff::Packet, Me
         let data = ffi::av_packet_get_side_data(p.as_ptr(), AV_PKT_DATA_NEW_EXTRADATA, &mut size);
         (!data.is_null()).then(|| std::slice::from_raw_parts(data, size).to_vec())
     };
-    // First: it can say that lengths have another size from here on.
+    // First: it can change the length size from here on.
     let extradata = extradata.map(|e| edit.new_extradata(&e)).transpose()?;
     let mut p = match p.data().map(|d| edit.packet(d)).transpose()?.flatten() {
         None => p,
@@ -174,7 +163,7 @@ pub(super) fn packet(edit: &mut NalEdit, p: ff::Packet) -> Result<ff::Packet, Me
 }
 
 /// # Safety
-/// `p` is valid, and its side data stays as it is while the answer is used.
+/// `p` is valid; its side data must not change while the answer is used.
 unsafe fn side_data<'a>(
     p: *const ffi::AVCodecParameters,
     kind: ffi::AVPacketSideDataType,

@@ -1,8 +1,5 @@
-//! Crops H.264 and HEVC without re-encoding, by the cropping fields of the sequence parameter
-//! sets. Not with FFmpeg's `h264_metadata` and `hevc_metadata`: those set one crop on every set,
-//! whatever crop and size it had. Only the right and bottom: VLC 3, QuickTime and Chrome take the
-//! size from the set but start at the coded top left corner, so with a left or top offset they
-//! show the wrong part of the picture.
+//! Right and bottom only: VLC 3, QuickTime and Chrome ignore a left or top offset in the set.
+//! Not `h264_metadata`/`hevc_metadata`: they set one crop on every set.
 
 use ffmpeg_next as ff;
 
@@ -11,17 +8,15 @@ use super::splice::{Bits, annexb_nals, avcc_nals, prefixed_nals, sps_until_size,
 use super::streams::SourceStream;
 use crate::error::MediaError;
 
-/// The steps, in stored pixels, such a crop can take.
+/// In stored pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CropGrid {
     pub x: u32,
     pub y: u32,
-    /// Hidden inside the video stream already. A crop hands these over to the container.
     pub left: u32,
     pub top: u32,
 }
 
-/// None: this stream cannot be cropped without re-encoding.
 pub fn crop_grid(s: &SourceStream) -> Option<CropGrid> {
     use ff::ffi::AVFieldOrder::{AV_FIELD_PROGRESSIVE, AV_FIELD_UNKNOWN};
     // SAFETY: the pointer is valid while `s` lives.
@@ -48,7 +43,6 @@ pub fn crop_grid(s: &SourceStream) -> Option<CropGrid> {
         if (g.left, g.top) != (left, top) {
             return None;
         }
-        // Steps are 1, 2 or 4.
         g.x = g.x.max(sps.unit.0);
         g.y = g.y.max(sps.unit.1);
         if !matches!(p.field_order, AV_FIELD_UNKNOWN | AV_FIELD_PROGRESSIVE) {
@@ -58,7 +52,6 @@ pub fn crop_grid(s: &SourceStream) -> Option<CropGrid> {
     grid
 }
 
-/// HEVC with more than one layer: a second view, or alpha.
 pub(super) fn has_layers(s: &SourceStream) -> bool {
     // SAFETY: the pointer is valid while `s` lives.
     let p = unsafe { &*s.params.as_ptr() };
@@ -68,7 +61,6 @@ pub(super) fn has_layers(s: &SourceStream) -> bool {
     })
 }
 
-/// The SEI message of a rotation, in both codecs.
 const DISPLAY_ORIENTATION: u32 = 47;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,9 +70,7 @@ enum Sets {
 }
 
 struct Sps {
-    /// Without emulation prevention.
     data: Vec<u8>,
-    /// Bit positions around the cropping flag and offsets.
     before: usize,
     after: usize,
     size: (u32, u32),
@@ -91,7 +81,6 @@ struct Sps {
 }
 
 impl Sps {
-    /// Pixels hidden on the left and top.
     fn corner(&self) -> Option<(u32, u32)> {
         Some((
             self.crop[0].checked_mul(self.unit.0)?,
@@ -131,7 +120,6 @@ impl Sets {
         }
     }
 
-    /// More than one layer: spatial video, or alpha.
     fn layered(self, nal: &[u8]) -> bool {
         // Six bits after the first six are the number of layers less one.
         self == Sets::Hevc
@@ -198,18 +186,15 @@ impl Sets {
     }
 }
 
-/// Edits the NAL units of a stream: the crop of every sequence parameter set, and no rotation of
-/// the video's own, which would come on top of the container's.
+/// Also removes the video's own rotation, which would come on top of the container's.
 pub(super) struct NalEdit {
     sets: Sets,
     crop: Option<SpsCrop>,
     length_size: Option<usize>,
 }
 
-/// Crops the right and bottom.
 #[derive(Clone, Copy)]
 pub(super) struct SpsCrop {
-    /// What every set hides on the left and top, and is to show.
     corner: (u32, u32),
     right: u32,
     bottom: u32,
@@ -227,7 +212,6 @@ impl SpsCrop {
 }
 
 impl NalEdit {
-    /// None for a stream without such units.
     pub(super) fn new(
         p: &ff::ffi::AVCodecParameters,
         extradata: &[u8],
@@ -282,7 +266,7 @@ impl NalEdit {
         Some(escaped(&nal[..self.sets.header()], &w.close()))
     }
 
-    /// What becomes of a unit: None if it stays, empty if it goes.
+    /// `None` if the unit stays, empty if it goes.
     fn edited(&self, nal: &[u8]) -> Result<Option<Vec<u8>>, MediaError> {
         if let Some(crop) = self.crop.as_ref().filter(|_| self.sets.is_sps(nal)) {
             return self.sps(crop, nal).map(Some).ok_or(MediaError::Unsupported);
@@ -297,8 +281,6 @@ impl NalEdit {
         Ok(None)
     }
 
-    /// `data` with the edited units, each behind a length of `prefix` bytes or a start code; None
-    /// if there are none. Everything else stays as it is.
     fn replace(
         &self,
         data: &[u8],
@@ -347,13 +329,11 @@ impl NalEdit {
             .unwrap_or_else(|| data.to_vec()))
     }
 
-    /// As [`NalEdit::extradata`], for what the stream goes on with.
     pub(super) fn new_extradata(&mut self, data: &[u8]) -> Result<Vec<u8>, MediaError> {
         self.length_size = self.sets.extradata_nals(data).0;
         self.extradata(data)
     }
 
-    /// None if the packet stays as it is.
     pub(super) fn packet(&self, data: &[u8]) -> Result<Option<Vec<u8>>, MediaError> {
         match self.length_size {
             Some(size) => self.replace(data, &prefixed_nals(data, size), size),
@@ -381,7 +361,6 @@ mod tests {
     #[test]
     fn a_rotation_of_the_videos_own_goes_and_other_messages_stay() {
         let long = vec![7; 300];
-        // An unregistered message of 300 bytes around one of type 47.
         let mut both = vec![0x06, 47, 3, 1, 2, 0x80, 5, 255, 45];
         both.extend(&long);
         both.push(0x80);
@@ -393,11 +372,8 @@ mod tests {
         assert_eq!(without(&kept), None);
         let alone = [&both[..6], &[0x80]].concat();
         assert_eq!(without(&alone), Some(Vec::new()));
-        // Its stop bit is missing.
         assert_eq!(without(&both[..6]), None);
-        // Trailing zeros are no message.
         assert_eq!(without(&[&both[..], &[0, 0]].concat()), Some(kept));
-        // The second message says it is longer than the unit: nothing is known of what follows.
         let mut broken = both[..6].to_vec();
         broken.extend([5, 9, 1, 2, 3, 0x80]);
         assert_eq!(without(&broken), None);

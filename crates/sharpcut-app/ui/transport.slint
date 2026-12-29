@@ -57,7 +57,6 @@ export component TransportBar inherits Rectangle {
         }
     }
 
-    // The rate may not change (1 entered at 1x), so nothing else would resync.
     function submit-speed() {
         if (!AppState.set-custom-speed(custom-text)) {
             speed-error = true;
@@ -310,7 +309,6 @@ export component TransportBar inherits Rectangle {
         padding-top: 8px;
         padding-bottom: 8px;
         spacing: 4px;
-        // The audio track box gives way before the buttons are overlapped.
         width: min(self.preferred-width, parent.width - left.width - mid.width - 56px);
         x: parent.width - self.width - 12px;
         VC {
@@ -326,7 +324,6 @@ export component TransportBar inherits Rectangle {
                 model: root.presets;
                 label: @tr("Playback speed");
                 width: 88px;
-                // Custom leaves the focus to its field.
                 closed => {
                     if (self.current-index < 6) {
                         root.restore-focus();

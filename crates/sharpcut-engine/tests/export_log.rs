@@ -1,5 +1,3 @@
-//! The optional `<output>.log` next to each exported file.
-
 mod export_rig;
 mod support;
 

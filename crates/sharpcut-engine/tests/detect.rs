@@ -1,5 +1,3 @@
-//! Signal analysis on generated media.
-
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,13 +32,11 @@ fn scratch() -> &'static Path {
     DIR.get_or_init(|| process_dir("detect"))
 }
 
-/// Moving picture: the whole frame scrolls.
 fn moving(secs: f32) -> String {
     format!("testsrc2=s=320x240:r=25:d={secs},scroll=horizontal=0.01,format=yuv420p")
 }
 
-/// 0-4 moving, 4-6.4 black, 6.4-10 moving, 10-14 still, 14-16 moving.
-/// Tone except 4-7.
+/// 0-4 moving, 4-6.4 black, 6.4-10 moving, 10-14 still, 14-16 moving. Tone except 4-7.
 fn programme() -> &'static Path {
     static FILE: OnceLock<PathBuf> = OnceLock::new();
     FILE.get_or_init(|| {
@@ -77,7 +73,7 @@ fn programme() -> &'static Path {
     })
 }
 
-/// 1 fps camera: noisy still scene with a blinking clock, a figure from 15 to 25 s.
+/// 1 fps: noisy still scene with a blinking clock, a figure from 15 to 25 s.
 fn camera() -> &'static Path {
     static FILE: OnceLock<PathBuf> = OnceLock::new();
     FILE.get_or_init(|| {

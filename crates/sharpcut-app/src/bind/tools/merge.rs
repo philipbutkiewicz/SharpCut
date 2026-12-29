@@ -1,5 +1,3 @@
-//! The Merge dialog.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -36,20 +34,17 @@ struct View {
     win: Weak<MainWindow>,
     open: bool,
     request: u64,
-    /// The Enqueue waiting for its answer.
     enqueue: Option<u64>,
-    /// Inputs of the last request.
     asked: Vec<u64>,
-    /// The last preview and the inputs its cells refer to.
     preview: Option<(Vec<u64>, ToolPreview)>,
     current: bool,
     custom: Vec<OutputTrack>,
     followed: Option<u64>,
     folder: Option<PathBuf>,
     reencoding: bool,
-    /// The panel's options from before re-encoding, to give back.
+    /// The options from before re-encoding, to give back.
     previous: Option<TranscodeOptions>,
-    /// One per opening, so the previewed name is the one written.
+    /// One per opening, so that the previewed name is the one written.
     epoch_ms: u64,
 }
 
@@ -182,7 +177,7 @@ fn inputs_changed() {
     request(false);
 }
 
-/// What the dropdown stands for with these inputs; entry 0 is the first file's own container.
+/// Entry 0 is the first file's own container.
 fn chosen(index: i32, infos: &[InputInfo]) -> Resolved {
     match usize::try_from(index - 1) {
         Ok(at) => Resolved {
@@ -193,7 +188,6 @@ fn chosen(index: i32, infos: &[InputInfo]) -> Resolved {
     }
 }
 
-/// The panel's starting point: the first file's codec, audio to AAC.
 fn prefill(first: &InputInfo, container: Container) -> TranscodeOptions {
     let codec = match first.params.video.as_ref().map(|v| v.codec.as_str()) {
         Some("hevc") => VideoCodec::Hevc,
@@ -214,7 +208,6 @@ fn prefill(first: &InputInfo, container: Container) -> TranscodeOptions {
     }
 }
 
-/// The only way into re-encoding.
 fn reencode() {
     let Some(win) = window() else { return };
     let s = win.global::<MergeState>();
@@ -262,7 +255,6 @@ fn options_changed() {
     request(false);
 }
 
-/// A control of the dialog was used.
 fn changed() {
     let Some(win) = window() else { return };
     let s = win.global::<MergeState>();
@@ -530,7 +522,6 @@ fn kind_code(kind: StreamType) -> i32 {
     }
 }
 
-/// `stream` is None for a file without a source in this track.
 fn cell(
     s: &MergeState<'_>,
     input: &InputInfo,
@@ -568,7 +559,6 @@ fn cell(
     }
 }
 
-/// Stream per file, for each output track.
 fn layout_rows(
     v: &View,
     custom: bool,
@@ -674,7 +664,6 @@ fn render() {
         });
         s.set_dropped(model(dropped));
         let issues: &[ToolIssue] = preview.map_or(&[], |p| &p.issues);
-        // Those of one file are shown on its row.
         let lines = |blocks: bool| {
             model(
                 issues

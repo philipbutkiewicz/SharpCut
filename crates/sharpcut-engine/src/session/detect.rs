@@ -1,5 +1,3 @@
-//! Detection jobs and the markers they return.
-
 use std::path::{Path, PathBuf};
 
 use sharpcut_media::remote;
@@ -23,18 +21,16 @@ use crate::store::MediaIdentity;
 use crate::tools::detect::{self, DetectOptions};
 use crate::tools::{ToolEvent, service};
 
-/// What the app draws for one clip.
 #[derive(Clone, Debug)]
 pub struct ClipDetections {
     pub source: PathBuf,
     pub every_ms: u32,
     pub classes: Vec<String>,
     pub frames: Vec<FrameBoxes>,
-    /// Its object markers, for the dialog's list.
     pub markers: Vec<Marker>,
 }
 
-/// Replaces what an earlier run found for `clip`: markers among `kinds`, and the boxes if given.
+/// Replaces markers among `kinds`, and the boxes if given.
 fn replace(
     project: &mut Project,
     clip: ClipId,
@@ -61,7 +57,6 @@ fn replace(
     }));
 }
 
-/// Takes away the boxes a deleted object marker stood for.
 fn remove_boxes(list: &mut Vec<DetectionData>, clip: ClipId, marker: &Marker) {
     let ms = |r: Rational| i64::from(r.num) * 1000 / i64::from(r.den);
     let (start, end) = (ms(marker.start), ms(marker.end));
@@ -79,7 +74,6 @@ fn remove_boxes(list: &mut Vec<DetectionData>, clip: ClipId, marker: &Marker) {
     list.retain(|d| !d.frames.is_empty());
 }
 
-/// The project that opening `path` alone would load.
 fn own_project(path: &Path, implicit: &Path) -> Option<(Project, PathBuf)> {
     let single = |p: &Project| p.clips.len() == 1;
     if !remote::is_remote(path) {
@@ -146,7 +140,6 @@ impl Controller {
         Some(clip.path.clone())
     }
 
-    /// Stores what a job found, replacing the kinds it looked for.
     pub(super) fn store_detected(&mut self, job: JobId, found: &Detected) {
         if let Some(kinds) = self.detecting.remove(&job) {
             self.store_markers(&kinds, found, None);
@@ -161,14 +154,12 @@ impl Controller {
         self.store_markers(&[MarkerKind::Object], &markers, Some(found));
     }
 
-    /// Sends the app what the open project has stored.
     pub(super) fn emit_detections(&self) {
         let Some(l) = &self.loaded else { return };
         let stored: Vec<ClipId> = l.project.detections.iter().map(|d| d.clip).collect();
         self.emit_detections_of(&stored);
     }
 
-    /// A clip with nothing stored is sent empty, which takes its boxes away.
     fn emit_detections_of(&self, clips: &[ClipId]) {
         let Some(l) = &self.loaded else { return };
         let list: Vec<ClipDetections> = clips
@@ -237,7 +228,6 @@ impl Controller {
         )));
     }
 
-    /// For a file that is not open: its own project, made if there is none.
     fn save_markers(
         &mut self,
         id: MediaIdentity,
@@ -334,7 +324,6 @@ impl Controller {
         self.edit(move |e, _| e.create_segments(&ranges, keep_markers));
     }
 
-    /// The markers of the clips on the timeline, in timeline order.
     pub(super) fn marker_spans(&self) -> Vec<MarkerSpan> {
         let Some(l) = &self.loaded else {
             return Vec::new();

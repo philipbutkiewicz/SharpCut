@@ -1,5 +1,3 @@
-//! Exclusive mode on Windows: event-driven WASAPI on a thread of its own.
-
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -53,7 +51,7 @@ const SECOND: f64 = 10_000_000.0;
 const WAIT_MILLIS: u32 = 200;
 const MAX_MISSED_EVENTS: u32 = 10;
 
-/// What each device offered last, in case it will not say while it is held.
+/// A held device may not say what it offers.
 static SEEN: Mutex<BTreeMap<String, Vec<HwFormat>>> = Mutex::new(BTreeMap::new());
 
 /// Declare before any COM object, so that it is dropped after them.
@@ -61,7 +59,7 @@ struct Com(bool);
 
 impl Com {
     fn new() -> Com {
-        // RPC_E_CHANGED_MODE means the thread already has COM, and is not ours to undo.
+        // RPC_E_CHANGED_MODE: the thread already has COM, not ours to undo.
         Com(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
     }
 }
@@ -106,7 +104,7 @@ fn text(device: &IMMDevice, key: &PROPERTYKEY) -> Option<String> {
     })
 }
 
-/// Named the way cpal names it, so that the stored setting means the same device.
+/// Named as cpal does, so that the stored setting means the same device.
 fn name(device: &IMMDevice) -> Option<String> {
     text(device, &PKEY_Device_DeviceDesc).or_else(|| text(device, &PKEY_Device_FriendlyName))
 }
@@ -130,12 +128,10 @@ fn find(wanted: Option<&str>) -> Result<IMMDevice, HwError> {
     }
 }
 
-/// Told by the system, on a thread of its own, which device is the default.
 #[implement(IMMNotificationClient)]
 struct DefaultClient(Arc<Follower>);
 
 struct Follower {
-    /// The id of the default, at first the one that the stream is opened on.
     seen: Mutex<Seen<String>>,
     lost: Arc<Lost>,
 }
@@ -152,7 +148,7 @@ impl Follower {
     }
 }
 
-/// A callback must not block or call into the device API: it compares and sends a message.
+/// A callback must not block or call into the device API: it compares and sends.
 impl IMMNotificationClient_Impl for DefaultClient_Impl {
     fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> windows::core::Result<()> {
         Ok(())
@@ -194,8 +190,7 @@ fn default_id(enumerator: &IMMDeviceEnumerator) -> Option<String> {
     }
 }
 
-/// Reports when the default is another device, also without a stream. Drop it after the stream
-/// it watches for.
+/// Also reports without a stream. Drop it after the stream it watches for.
 pub(super) struct DefaultWatch {
     enumerator: IMMDeviceEnumerator,
     client: IMMNotificationClient,
@@ -212,7 +207,7 @@ impl Drop for DefaultWatch {
     }
 }
 
-/// Made before the stream picks its device, so that no change falls between the two.
+/// Made before the stream picks its device, so no change falls between the two.
 pub(super) fn watch_default(lost: Arc<Lost>) -> Option<DefaultWatch> {
     let com = Com::new();
     let enumerator: IMMDeviceEnumerator =
@@ -276,8 +271,6 @@ fn wave(format: HwFormat, mix: Option<(u16, u32)>) -> WAVEFORMATEXTENSIBLE {
     }
 }
 
-/// The format and channel mask a `WAVEFORMATEXTENSIBLE` describes.
-///
 /// # Safety
 /// `data` points at `len` readable bytes.
 unsafe fn parse(data: *const u8, len: usize) -> Option<(HwFormat, u32)> {
@@ -310,7 +303,6 @@ unsafe fn parse(data: *const u8, len: usize) -> Option<(HwFormat, u32)> {
     ))
 }
 
-/// The format set in the Sound control panel.
 fn device_format(device: &IMMDevice) -> Option<(HwFormat, u32)> {
     property(device, &PKEY_AudioEngine_DeviceFormat, |value| unsafe {
         let v = &value.Anonymous.Anonymous;
@@ -338,8 +330,7 @@ fn supported(client: &IAudioClient, wave: &WAVEFORMATEXTENSIBLE) -> bool {
     unsafe { client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, ptr, None) }.0 == 0
 }
 
-/// Event-driven exclusive mode wants the buffer and the period equal, and some
-/// drivers then want both aligned to a whole number of their frames.
+/// Exclusive event mode needs buffer equal to period, which some drivers also want frame aligned.
 fn initialize(
     device: &IMMDevice,
     format: HwFormat,

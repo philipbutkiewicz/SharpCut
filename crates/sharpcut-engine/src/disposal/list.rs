@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use super::Candidate;
 
-/// The folder and name stem for a run's list: the first output's.
 pub fn list_target(outputs: &[PathBuf]) -> Option<(PathBuf, String)> {
     let first = outputs.first()?;
     let stem = first.file_stem()?.to_string_lossy().into_owned();
@@ -12,7 +11,7 @@ pub fn list_target(outputs: &[PathBuf]) -> Option<(PathBuf, String)> {
     Some((dir.unwrap_or(Path::new(".")).to_path_buf(), stem))
 }
 
-/// `<stem>-delete-list.txt`, numbered when taken; one absolute path per line.
+/// One absolute path per line.
 pub fn write_list(candidates: &[Candidate], dir: &Path, stem: &str) -> io::Result<PathBuf> {
     let mut text = String::new();
     for c in candidates {

@@ -10,7 +10,7 @@ pub const TONE_HZ: f32 = 440.0;
 const TONE_LEVEL: f32 = 0.2;
 const FADE_MILLIS: u32 = 8;
 
-/// Translated by the UI (`@tr`) and handed in, because the model has no gettext.
+/// The UI translates these with `@tr`: the model has no gettext.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Texts {
     pub system_default: String,
@@ -18,7 +18,6 @@ pub struct Texts {
     pub float_depth: String,
 }
 
-/// Translated by the UI (`@tr`) and handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VideoTexts {
     pub fit: String,
@@ -47,9 +46,7 @@ pub fn rate_name(rate: u32) -> String {
     }
 }
 
-/// Edits a copy of the audio settings against the devices found on the machine.
-/// Option index 0 is always "System default"; a stored device that is gone is kept
-/// as the last option so that Apply never silently drops it.
+/// Index 0 is "System default"; a stored device that is gone stays last, so Apply keeps it.
 #[derive(Clone, Debug)]
 pub struct DialogModel {
     devices: Vec<DeviceInfo>,
@@ -57,7 +54,7 @@ pub struct DialogModel {
     device: Option<String>,
     rate: Option<u32>,
     depth: Option<BitDepth>,
-    /// Override the system settings; without it rate and depth are only shown.
+    /// Overrides the system settings; without it rate and depth are only shown.
     pub exclusive: bool,
     pub hardware_decode: bool,
     pub hardware_encode: bool,
@@ -77,7 +74,6 @@ pub struct DialogModel {
     pub disk: CacheDisk,
 }
 
-/// Renderers this platform can run; the first is always `Auto`.
 pub fn renderers() -> &'static [Renderer] {
     #[cfg(target_os = "macos")]
     return &[Renderer::Auto, Renderer::Metal];
@@ -87,7 +83,7 @@ pub fn renderers() -> &'static [Renderer] {
     &[Renderer::Auto]
 }
 
-/// The backend a setting really selects. Mirrors `gpu::backends_for`: one native backend per platform.
+/// Mirrors `gpu::backends_for`: one native backend per platform.
 pub fn resolved_renderer(_: Renderer) -> Renderer {
     if cfg!(target_os = "windows") {
         Renderer::Dx12
@@ -98,14 +94,12 @@ pub fn resolved_renderer(_: Renderer) -> Renderer {
     }
 }
 
-/// Whether the choice can change anything; it cannot while every option resolves to one backend.
 pub fn renderer_choice_matters() -> bool {
     let mut all = renderers().iter().map(|&r| resolved_renderer(r));
     let first = all.next();
     all.any(|r| Some(r) != first)
 }
 
-/// Falls back to `Auto` for a renderer this platform lacks.
 pub fn effective_renderer(r: Renderer) -> Renderer {
     if renderers().contains(&r) {
         r
@@ -212,7 +206,7 @@ impl DialogModel {
         self.current().and_then(|d| d.current)
     }
 
-    /// A choice the device's list cannot confirm (it is not connected) is listed as it is.
+    /// A choice the device's list cannot confirm (not connected) is listed as it is.
     fn rates(&self) -> Vec<u32> {
         let mut rates: Vec<u32> = self.formats().iter().map(|f| f.rate).collect();
         if rates.is_empty() {
@@ -223,7 +217,6 @@ impl DialogModel {
         rates
     }
 
-    /// Those that go with the rate in effect.
     fn depths(&self) -> Vec<BitDepth> {
         let rate = self.rate.or(self.system().map(|f| f.rate));
         let at_rate = |f: &&DeviceFormat| Some(f.rate) == rate;
@@ -304,8 +297,7 @@ impl DialogModel {
         self.drop_unsupported();
     }
 
-    /// Index 0 means "System default" and clears the device, rate and depth.
-    /// A device keeps the rate and depth it also supports and drops the rest.
+    /// Index 0 clears device, rate and depth; a device keeps those it also supports.
     pub fn select_device(&mut self, index: usize) {
         let Some(device) = index.checked_sub(1).and_then(|i| self.devices.get(i)) else {
             self.device = None;
@@ -352,7 +344,6 @@ impl DialogModel {
             .collect()
     }
 
-    /// The offered steps, and a hand-edited one so that it stays.
     pub fn wheel_steps(&self) -> Vec<u32> {
         let mut steps = vec![250, 500, 1000, 5000, 10_000, self.wheel_step_ms];
         steps.sort_unstable();
@@ -380,7 +371,6 @@ impl DialogModel {
         }
     }
 
-    /// The offered percentages, and one set by hand in the settings file.
     fn cache_percents(&self) -> Vec<u32> {
         let mut percents = vec![1, 2, 5, 10, 20, 30, self.cache_limit_percent];
         percents.sort_unstable();
@@ -522,7 +512,7 @@ impl DialogModel {
         }
     }
 
-    /// Only the edited fields change; volume, mute and window stay as the Session last reported.
+    /// Volume, mute and window stay as the Session last reported.
     pub fn apply_to(&self, latest: &Settings) -> Settings {
         Settings {
             hardware_decode: self.hardware_decode,
@@ -546,7 +536,7 @@ impl DialogModel {
     }
 }
 
-/// Interleaved f32 with short fades so that the start and end do not click.
+/// Interleaved, with short fades so that the ends do not click.
 pub fn tone(sample_rate: u32, channels: u16, millis: u32) -> Vec<f32> {
     let frames = (sample_rate as u64 * millis as u64 / 1000) as usize;
     let fade = ((sample_rate as u64 * FADE_MILLIS as u64 / 1000) as usize).max(1);

@@ -1,5 +1,3 @@
-//! The Transcode dialog.
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -16,7 +14,7 @@ use crate::bind::{project, state};
 use crate::{InputsState, JobsState, MainWindow, OptionsState, TranscodeState};
 
 const DEFAULT_TEMPLATE: &str = "${FILENAME}-transcoded${EXT}";
-// Apart from the other tools' ids, whose late previews must not be taken for ours.
+// Apart from other tools' ids, so that their late previews are not taken for ours.
 const FIRST_ID: u64 = 3 << 32;
 
 #[derive(Default)]
@@ -26,11 +24,9 @@ struct View {
     folder: Option<PathBuf>,
     encoders_known: bool,
     request_id: u64,
-    // The preview of `request_id` arrived and nothing in it blocks.
     ready: bool,
-    /// The id of an `Enqueue` not yet answered.
     waiting: Option<u64>,
-    // Counts openings, so a late folder dialog does not report into a newer one.
+    // Counts openings, so that a late folder dialog does not report into a newer one.
     opening: u32,
 }
 
@@ -100,7 +96,6 @@ fn clear_preview(win: &MainWindow) {
     s.set_warnings(ModelRc::default());
 }
 
-/// None while there is nothing to plan.
 fn request(win: &MainWindow) -> Option<ToolRequest> {
     let s = win.global::<TranscodeState>();
     let ids = inputs::ids();
@@ -130,7 +125,6 @@ fn request(win: &MainWindow) -> Option<ToolRequest> {
     })
 }
 
-/// Something the plan depends on changed: ask for a new preview.
 fn replan() {
     let Some(win) = shown() else { return };
     VIEW.with_borrow_mut(|v| {
@@ -148,7 +142,7 @@ fn start(win: &MainWindow) {
     if !win.global::<TranscodeState>().get_can_start() {
         return;
     }
-    // Its own id, so that a refusal is told apart from a late preview.
+    // A new id tells a refusal apart from a late preview.
     VIEW.with_borrow_mut(|v| v.request_id += 1);
     let Some(r) = request(win) else { return };
     VIEW.with_borrow_mut(|v| v.waiting = Some(r.request_id));

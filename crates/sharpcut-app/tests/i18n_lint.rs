@@ -1,6 +1,3 @@
-//! Fails when a user-visible string slips into the UI without `@tr`, or when a catalog is
-//! incomplete. Pure text checks: no window, no gettext tools.
-
 use std::path::{Path, PathBuf};
 
 const TEXT_PROPS: &[&str] = &[
@@ -27,11 +24,9 @@ const TEXT_PROPS: &[&str] = &[
     "field-name",
 ];
 
-/// Files that are developer-only and never shipped to users.
 const SKIPPED_FILES: &[(&str, &str)] = &[("gallery.slint", "developer gallery of the controls")];
 
-/// (file, literal, reason). Anything else without `@tr` is a failure. Literals with no
-/// letters (clocks, separators, numbers) and single characters are always fine.
+/// (file, literal, reason). Literals without letters and single characters are always fine.
 const ALLOWED_LITERALS: &[(&str, &str, &str)] = &[
     (
         "dialogs_segments.slint",
@@ -128,7 +123,6 @@ fn strip_comments(src: &str) -> String {
     out
 }
 
-/// Replaces `@tr(...)` and `@image-url(...)` calls (balanced, string aware) with a blank.
 fn blank_calls(expr: &str) -> String {
     let mut out = String::new();
     let b: Vec<char> = expr.chars().collect();
@@ -190,7 +184,6 @@ fn is_symbolic(lit: &str) -> bool {
     lit.chars().count() <= 1 || !lit.chars().any(char::is_alphabetic)
 }
 
-/// `prop: expr;` statements for the given property names, plus string array literals.
 fn visible_expressions(src: &str) -> Vec<(String, String)> {
     let src = strip_comments(src);
     let chars: Vec<char> = src.chars().collect();
@@ -534,7 +527,7 @@ fn polish_writes_decimals_with_a_comma() {
     assert_eq!(dotted, Vec::<String>::new());
 }
 
-/// 動画 is the file or clip, 映像 the picture stream next to 音声. ビデオ stays in product names.
+/// 動画 is the file or clip, 映像 the picture stream. ビデオ stays in product names.
 #[test]
 fn japanese_uses_one_word_for_each_sense_of_video() {
     let entries = catalog("ja");
@@ -559,7 +552,6 @@ fn japanese_uses_one_word_for_each_sense_of_video() {
     }
 }
 
-/// The owner wants licences behind Help > Licenses and nowhere else.
 #[test]
 fn only_the_licenses_window_mentions_licences() {
     const ALLOWED: &[&str] = &["Licenses", "Open licenses folder"];

@@ -1,5 +1,3 @@
-//! Sample values for UI tests.
-
 use std::path::PathBuf;
 
 use sharpcut_media::export::cutplan::VideoCut;
@@ -46,7 +44,6 @@ fn output(name: &str, part: PartPlan) -> OutputPlan {
 }
 
 impl ExportPlan {
-    /// Two outputs, a video and an audio stream, no blockers.
     pub fn sample() -> ExportPlan {
         let stream = |index, kind, codec: &str| StreamPlan {
             key: StreamKey {
@@ -94,7 +91,6 @@ impl ExportPlan {
 }
 
 impl ExportReport {
-    /// Both outputs of `ExportPlan::sample` done.
     pub fn sample() -> ExportReport {
         let plan = ExportPlan::sample();
         ExportReport {

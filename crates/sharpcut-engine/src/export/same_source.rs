@@ -1,5 +1,3 @@
-//! "Same as source": the container a source came in, or the nearest one that can hold its streams.
-
 use std::path::Path;
 
 use sharpcut_media::export::Container;
@@ -12,11 +10,9 @@ use crate::tools::InputInfo;
 
 pub struct Resolved {
     pub container: Container,
-    /// The source's own container, when the streams do not fit it.
     pub changed_from: Option<Container>,
 }
 
-/// The container of a source file, from its extension, else from the format FFmpeg probed.
 pub fn container_of_source(path: &Path, probed_format: &str) -> Option<Container> {
     let ext = sharpcut_media::remote::name(path)
         .extension()
@@ -62,7 +58,6 @@ pub fn container_of_source(path: &Path, probed_format: &str) -> Option<Container
     })
 }
 
-/// What to try after `wanted`, nearest first; MKV takes nearly everything.
 pub(crate) fn fallbacks(wanted: Container) -> &'static [Container] {
     use Container::*;
     match wanted {
@@ -90,7 +85,6 @@ fn kept_fit(p: &StreamParams, clip: ClipId, req: &ExportRequest, c: Container) -
         && p.other.iter().all(|o| fits(o.stream, &o.unsupported_in))
 }
 
-/// Resolves against the first clip's container and the streams of every clip in `clips`.
 pub fn resolve(clips: &[&ClipInput], req: &ExportRequest) -> Resolved {
     let wanted = clips
         .first()
@@ -102,7 +96,6 @@ pub fn resolve(clips: &[&ClipInput], req: &ExportRequest) -> Resolved {
     })
 }
 
-/// As [`resolve`], for the inputs of a tool, all of whose streams are kept.
 pub fn resolve_inputs(inputs: &[InputInfo]) -> Resolved {
     let wanted = inputs
         .first()
@@ -111,7 +104,6 @@ pub fn resolve_inputs(inputs: &[InputInfo]) -> Resolved {
     resolve_params(wanted, &params)
 }
 
-/// As [`resolve_inputs`], from the source's own container and the streams alone.
 pub(crate) fn resolve_params(wanted: Option<Container>, params: &[&StreamParams]) -> Resolved {
     let fits = |p: &StreamParams, c| {
         let all = |u: &[Container]| !u.contains(&c);

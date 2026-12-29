@@ -55,7 +55,6 @@ fn run_ffmpeg(args: &[&str], out: &Path) {
 
 const X264: &[&str] = &["-c:v", "libx264", "-pix_fmt", "yuv420p"];
 
-/// Ten pictures of moving detail.
 fn clip(dir: &Path, name: &str, (w, h): (u32, u32), codec: &[&str]) -> PathBuf {
     let out = dir.join(name);
     let source = format!("testsrc2=s={w}x{h}:r=25:d=0.4");
@@ -65,7 +64,6 @@ fn clip(dir: &Path, name: &str, (w, h): (u32, u32), codec: &[&str]) -> PathBuf {
     out
 }
 
-/// A stream copy that is shown turned clockwise.
 fn turned(src: &Path, name: &str, degrees: i32) -> PathBuf {
     let out = src.with_file_name(name);
     let angle = (-degrees).to_string();
@@ -151,7 +149,6 @@ fn transform(path: &Path, change: Change, method: Method) -> TransformPlan {
     p.preview.transforms[0]
 }
 
-/// The shares of `cut` in a picture of `size`, as the dialog sends them.
 fn shares(cut: Crop, (w, h): (u32, u32)) -> Change {
     Change::Crop(CropShare {
         left: f64::from(cut.left) / f64::from(w),
@@ -172,7 +169,6 @@ const fn cut(left: u32, right: u32, top: u32, bottom: u32) -> Crop {
 
 const QUARTER: Change = Change::Rotate(Rotate::Quarter);
 
-/// A copy goes into the container that the name says.
 #[test]
 fn a_turned_file_with_the_wrong_ending_is_not_copied_where_the_rotation_is_lost() {
     if !x264_or_skip() {
@@ -588,7 +584,6 @@ fn players_that_do_not_follow_the_container_are_named() {
     assert_eq!(ask(&mkv, QUARTER, lossless), [rotation("a.mkv")]);
     assert_eq!(ask(&mkv, QUARTER, Method::Reencode), []);
     assert_eq!(ask(&mp4, QUARTER, lossless), []);
-    // Upright again.
     assert_eq!(ask(&back, QUARTER, lossless), []);
 
     let size = (320, 192);
@@ -663,13 +658,11 @@ fn the_encoder_is_hardware_unless_it_would_lose_something() {
         let bars = shares(cut(0, 0, 16, 16), (320, 192));
         let p = planned_with(&[open(1, &path)], bars, Method::Reencode, &encoders);
         assert_eq!(said(&p, true), [], "{name}");
-        // Only a hardware job can be tried again in software.
         let retry = p.jobs[0].work.software_retry().is_some();
         assert_eq!(retry, hardware, "{name}");
     }
 }
 
-/// Runs the only job and answers its output.
 fn done(input: &InputInfo, change: Change, method: Method) -> (TransformPlan, PathBuf) {
     let mut p = planned_with(
         std::slice::from_ref(input),
@@ -686,7 +679,6 @@ fn done(input: &InputInfo, change: Change, method: Method) -> (TransformPlan, Pa
     (p.preview.transforms[0], report.outputs[0].clone())
 }
 
-/// The pictures as the ffmpeg CLI shows them, upright and cropped as the container says.
 fn shown(path: &Path, filter: &str) -> Vec<u8> {
     let out = Command::new(ffmpeg_bin())
         .args(["-v", "error", "-i", path.to_str().unwrap()])
@@ -702,7 +694,6 @@ fn shown(path: &Path, filter: &str) -> Vec<u8> {
     out.stdout
 }
 
-/// As the app shows it.
 fn first_picture(path: &Path) -> SampledPicture {
     let mut first = None;
     sample_pictures(path, 1000, &|w, h| (w, h), &|| false, &mut |p| {
@@ -713,7 +704,6 @@ fn first_picture(path: &Path) -> SampledPicture {
     first.unwrap()
 }
 
-/// The mean difference of two pictures of this size.
 fn differs(a: &[u8], b: &[u8], what: &str) -> f64 {
     assert_eq!(a.len(), b.len(), "{what}");
     let sum: u64 = a
@@ -724,7 +714,6 @@ fn differs(a: &[u8], b: &[u8], what: &str) -> f64 {
     sum as f64 / a.len() as f64
 }
 
-/// `rgb` without what `c` cuts.
 fn part(p: &SampledPicture, c: Crop) -> Vec<u8> {
     let (w, h) = (p.width as usize, p.height as usize);
     let columns = c.left as usize * 3..(w - c.right as usize) * 3;
@@ -808,7 +797,6 @@ fn a_resize_makes_the_size_typed_without_black_bars() {
         return;
     }
     let d = tempfile::tempdir().unwrap();
-    // White to every edge.
     let args = [
         "-f",
         "lavfi",
@@ -1074,7 +1062,6 @@ fn a_rotation_inside_the_video_does_not_turn_the_result() {
         (&mp4, left, Method::Lossless),
         (&mp4, QUARTER, Method::Lossless),
         (&mp4, Change::Resize(Resize::Percent(50)), Method::Reencode),
-        // No matrix is left that would hide the one inside.
         (&back, QUARTER, Method::Lossless),
         (&back, QUARTER, Method::Reencode),
     ] {

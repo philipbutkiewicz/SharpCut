@@ -171,7 +171,6 @@ fn annotations_with_fields_we_do_not_keep_are_copied_before_the_first_write() {
     d.add_class("dog").unwrap();
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), foreign);
 
-    // Our own file needs no copy.
     std::fs::remove_file(&copy).unwrap();
     let mut d = Dataset::open(dir.path()).unwrap();
     d.add_class("fox").unwrap();

@@ -1,5 +1,3 @@
-//! Loopback HTTP and FTP test doubles.
-
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -12,26 +10,16 @@ use std::time::Duration;
 pub struct State {
     files: Mutex<HashMap<String, Arc<Vec<u8>>>>,
     etags: Mutex<HashMap<String, u64>>,
-    /// Ranges (HTTP) or REST (FTP) are refused.
     pub no_ranges: AtomicBool,
-    /// Send nothing after accepting a request.
     pub stall: AtomicBool,
-    /// Milliseconds slept before each 16 KiB of body.
     pub throttle_ms: AtomicU64,
-    /// Hangs up on everyone. Dropping the server instead frees its port for another one.
     pub hang_up: AtomicBool,
-    /// Body bytes sent.
     pub sent: AtomicU64,
-    /// Close the connection after this many body bytes of a response; 0 is off.
     pub cut_after: AtomicU64,
-    /// Once: stop sending after this many body bytes of a response and hold the connection open.
     pub stall_body_after: AtomicU64,
-    /// Added to the announced length, so that it is wrong.
     pub length_skew: AtomicI64,
-    /// No length is announced; the body ends with the connection.
     pub no_length: AtomicBool,
     redirects: Mutex<HashMap<String, String>>,
-    /// `user:password` that must be given.
     auth: Mutex<Option<(String, String)>>,
     requests: Mutex<Vec<String>>,
     stop: AtomicBool,
@@ -46,7 +34,6 @@ impl State {
             .insert(path.into(), Arc::new(data));
     }
 
-    /// Requests for `from` are answered with a redirect to `to`.
     pub fn redirect(&self, from: &str, to: &str) {
         self.redirects
             .lock()
@@ -58,7 +45,6 @@ impl State {
         *self.auth.lock().unwrap() = Some((user.into(), password.into()));
     }
 
-    /// Request lines: `GET /a bytes=0-9` or FTP commands.
     pub fn requests(&self) -> Vec<String> {
         self.requests.lock().unwrap().clone()
     }
@@ -67,7 +53,6 @@ impl State {
         self.requests.lock().unwrap().push(line);
     }
 
-    /// False when the connection has to end after the body.
     fn body(&self, out: &mut impl Write, data: &[u8]) -> bool {
         let cut = self.cut_after.load(Ordering::SeqCst);
         let (data, whole) = match cut {
@@ -94,7 +79,7 @@ impl State {
             if self.stop.load(Ordering::SeqCst) {
                 return false;
             }
-            // Ahead of the sending: a client can be done with it before the next line runs.
+            // Counted before sending: a client can finish before the next line runs.
             self.sent.fetch_add(chunk.len() as u64, Ordering::SeqCst);
             if out.write_all(chunk).is_err() {
                 return false;

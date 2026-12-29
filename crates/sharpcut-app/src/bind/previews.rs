@@ -1,5 +1,3 @@
-//! Feeds the preview service from Session events and draws what it has made.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,7 +29,7 @@ const WAVE_HEIGHT: u32 = 60;
 const MAX_WAVE_WIDTH: u32 = 4096;
 const MAX_PICTURES: usize = 600;
 
-/// Decoded pictures, keyed by the address of the JPEG they came from, which is kept alive.
+/// Keyed by the JPEG's address; the kept `Arc` stops its reuse.
 type Pictures = HashMap<usize, (Arc<Vec<u8>>, Image)>;
 
 struct Previews {
@@ -46,17 +44,14 @@ struct Previews {
     aspect: f64,
     hover: Option<f32>,
     drawn: u64,
-    /// The player is reading a whole file, or an export is writing.
+    /// Also set while an export is writing.
     indexing: bool,
     exporting: bool,
-    /// A queued job is running; it outlives the project.
     job_running: bool,
-    /// An open was sent; the session is still looking at the new files.
     opening: bool,
 }
 
 thread_local! {
-    // UI thread only.
     static PREVIEWS: RefCell<Option<Previews>> = const { RefCell::new(None) };
     static TIMER: Timer = Timer::default();
 }
@@ -74,7 +69,6 @@ fn config(s: &Settings) -> PreviewConfig {
     }
 }
 
-/// Without this call there are no previews.
 pub fn start(win: &MainWindow, dir: PathBuf) {
     let defaults = config(&Settings::default());
     PREVIEWS.with(|p| {
@@ -108,7 +102,6 @@ pub fn start(win: &MainWindow, dir: PathBuf) {
     });
 }
 
-/// Draws if anything new was made since the last drawing.
 pub fn refresh(win: &MainWindow) {
     if with(|p| p.service.revision() != p.drawn) == Some(true) {
         draw(win);
@@ -181,7 +174,6 @@ fn opens(cmd: &UiCommand) -> bool {
     )
 }
 
-/// Makes way before the session starts on a command.
 pub(crate) fn sending(cmd: &UiCommand) {
     if moves_playhead(cmd) {
         activity();
@@ -190,7 +182,6 @@ pub(crate) fn sending(cmd: &UiCommand) {
     }
 }
 
-/// Where previews go and how much room they have; `None` when there are none.
 pub(super) fn cache() -> Option<(PathBuf, u64)> {
     with(|p| (p.dir.clone(), p.limit))
 }
@@ -209,7 +200,6 @@ fn hold(change: impl FnOnce(&mut Previews)) {
 
 fn set_files(spans: &[ClipSpan]) {
     with(|p| {
-        // Lets the first frame and any first seek go ahead of the background work.
         p.service.activity();
         let n = spans.len().min(p.paths.len());
         let paths = p.paths[..n].to_vec();
@@ -286,7 +276,6 @@ pub(super) fn on_event(win: &MainWindow, event: &SessionEvent) {
     }
 }
 
-/// Clip and clip-local time of a timeline time.
 fn locate(clips: &[(i64, i64)], at_us: i64) -> Option<(usize, i64)> {
     let i = clips
         .partition_point(|&(offset, _)| offset <= at_us)
@@ -363,7 +352,7 @@ fn film(p: &mut Previews, shown: &Shown) -> (Vec<FilmTile>, f32) {
     (tiles, tile as f32)
 }
 
-/// A white mask of the envelope, one column per physical pixel; the UI colours it.
+/// A white mask, one column per physical pixel; the UI colours it.
 fn wave(p: &Previews, shown: &Shown, scale: f32) -> Image {
     let width = (shown.width_px * f64::from(scale)).round().max(0.0) as u32;
     let width = width.min(MAX_WAVE_WIDTH);

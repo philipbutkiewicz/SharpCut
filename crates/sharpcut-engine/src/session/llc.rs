@@ -1,9 +1,6 @@
-//! LosslessCut projects found beside a video that has no project of its own.
-
 use super::*;
 use crate::import::{find_llc, list_llc, read_llc};
 
-/// The `.llc` of each video that has one and no `.sharpcut`.
 pub(super) fn find<'a>(videos: impl Iterator<Item = &'a Path>) -> HashMap<PathBuf, PathBuf> {
     let mut listings: HashMap<&Path, Vec<PathBuf>> = HashMap::new();
     let mut found = HashMap::new();
@@ -21,7 +18,6 @@ pub(super) fn find<'a>(videos: impl Iterator<Item = &'a Path>) -> HashMap<PathBu
     found
 }
 
-/// The segments of `llc` that fit `clip`, empty when it has none or cannot be used.
 pub(super) fn segments(
     llc: &Path,
     video: &Path,

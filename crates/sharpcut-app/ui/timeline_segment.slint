@@ -3,9 +3,7 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "controls/icon.slint";
 
-// Shared by the drawn block and its grip, so what is seen is what takes the pointer.
 global LaneRow {
-    // Below 20px the normal tab is under the 14px its label needs.
     public pure function dense(row-h: length) -> bool {
         row-h < 20px
     }
@@ -14,10 +12,6 @@ global LaneRow {
     }
 }
 
-// One segment block in a timeline lane. A block at least `full-min-h` tall shows start,
-// end and duration on separate lines; shorter blocks (several lanes) put the times on the
-// tab row, and the text is dropped when the block is too narrow for it. In rows too short
-// for a tab label only the number is left (or the label, where it fits).
 export component SegmentBlock inherits Rectangle {
     in property <SegmentRect> seg;
     in property <length> total-width;
@@ -27,11 +21,10 @@ export component SegmentBlock inherits Rectangle {
     callback rename();
 
     property <length> block-w: max(2px, (seg.end - seg.start) * total-width);
-    // How far the block starts left of the timeline; its texts stay in view.
     property <length> lead: max(0px, -root.x);
     property <length> shown-w: max(2px, min(block-w, total-width - root.x) - root.lead);
     property <length> tab-w: min(shown-w, 132px);
-    // Short rows keep a smaller gap and give the tab the whole height, so the number fits.
+    // Short rows give the tab the whole height, so that the number fits.
     property <bool> dense: LaneRow.dense(root.row-h);
     property <length> tab-h: root.dense ? root.height : min(19px, root.height - 2px);
     property <bool> full: root.height >= 62px;
@@ -107,7 +100,6 @@ export component SegmentBlock inherits Rectangle {
         accessible-role: AccessibleRole.none;
     }
 
-    // Not when the block is cut at the window edge.
     if seg.open && seg.end <= 1: Rectangle {
         x: parent.width - 30px;
         width: 30px;
@@ -174,7 +166,7 @@ export component SegmentBlock inherits Rectangle {
         background: Theme.segment-selected;
     }
 
-    // Last, so the tab does not cover the top edge.
+    // Last, so that the tab does not cover the top edge.
     if seg.selected: Rectangle {
         border-radius: 4px;
         border-width: root.height >= 10px ? 2px : 1px;
@@ -182,8 +174,6 @@ export component SegmentBlock inherits Rectangle {
     }
 }
 
-// Takes the pointer for one block: its ends resize it, the rest moves it, a click
-// selects it, and a click on its tab renames it.
 export component SegmentGrip inherits Rectangle {
     in property <SegmentRect> seg;
     in property <length> total-width;
@@ -205,7 +195,6 @@ export component SegmentGrip inherits Rectangle {
     property <bool> dragging;
 
     visible: area.pressed || (seg.end >= 0 && seg.start <= 1);
-    // A hairline block gets a wider target.
     x: seg.start * total-width - (root.width - root.block-w) / 2;
     width: max(12px, root.block-w);
     y: seg.lane * row-h + LaneRow.inset(row-h);

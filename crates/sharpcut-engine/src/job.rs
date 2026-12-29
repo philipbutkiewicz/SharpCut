@@ -35,14 +35,12 @@ impl CancelToken {
         self.0.cancelled.load(Ordering::SeqCst)
     }
 
-    /// Takes effect at the job's next checkpoint.
     pub fn set_paused(&self, paused: bool) {
         *self.paused() = paused;
         self.0.changed.notify_all();
     }
 
-    /// Waits while paused, then says whether to stop. Never call it holding a
-    /// lock that others need.
+    /// Never call it holding a lock that others need.
     pub fn checkpoint(&self) -> bool {
         let mut paused = self.paused();
         while *paused && !self.is_cancelled() {
@@ -64,13 +62,11 @@ pub trait Job: Send + 'static {
     type Progress: Send + 'static;
     type Output: Send + 'static;
     fn run(self, ctx: &JobCtx<Self::Progress>) -> Self::Output;
-    /// Output delivered when `run` panics.
     fn failed() -> Self::Output;
 }
 
 pub struct JobCtx<P> {
     cancel: CancelToken,
-    /// The flag bypasses throttling.
     progress: Box<dyn Fn(P, bool) + Send + Sync>,
 }
 
@@ -86,7 +82,6 @@ impl<P: 'static> JobCtx<P> {
         self.cancel.clone()
     }
 
-    /// Blocks while the job is paused.
     pub fn cancel_check(&self) -> bool {
         self.cancel.checkpoint()
     }
@@ -95,7 +90,6 @@ impl<P: 'static> JobCtx<P> {
         (self.progress)(p, false);
     }
 
-    /// Delivered at once, for changes such as a new phase.
     pub fn progress_now(&self, p: P) {
         (self.progress)(p, true);
     }

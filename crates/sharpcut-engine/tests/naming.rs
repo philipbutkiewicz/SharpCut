@@ -659,7 +659,7 @@ fn pl(n: usize) -> String {
     "\u{105}".repeat(n)
 }
 
-// 83 = 251 bytes / 3: each decomposed ą is 3 bytes, and the byte limit is measured on the NFD form.
+// 83 = 251 bytes / 3: each decomposed ą is 3 bytes, and the limit is on the NFD form.
 #[test]
 fn hfs_plus_measures_the_decomposed_form() {
     let fs = FsProfile::hfs_plus(true);

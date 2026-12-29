@@ -1,5 +1,3 @@
-//! Looks for a newer release. Nothing is downloaded or installed.
-
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -66,7 +64,7 @@ fn plain(notes: &str) -> String {
     }
 }
 
-/// The link is handed to the system's opener, so only a plain address inside the repository passes.
+/// The link goes to the system's opener, so only a plain address inside the repository passes.
 fn page(url: &str) -> String {
     let safe = url.starts_with(REPOSITORY)
         && url
@@ -75,7 +73,7 @@ fn page(url: &str) -> String {
     if safe { url } else { RELEASES_PAGE }.to_string()
 }
 
-/// The highest published release above `current`. The C# 1.x releases never count.
+/// The C# 1.x releases never count.
 pub fn newest(json: &str, current: &str) -> Result<Option<Release>, CheckFailed> {
     let listed: Vec<Listed> = serde_json::from_str(json).map_err(|_| CheckFailed)?;
     let current = version(current).ok_or(CheckFailed)?;
@@ -92,7 +90,7 @@ pub fn newest(json: &str, current: &str) -> Result<Option<Release>, CheckFailed>
         }))
 }
 
-/// The system's own curl, so TLS, certificates and proxies are the system's.
+/// The system's curl, so TLS, certificates and proxies are the system's.
 fn curl() -> Command {
     #[cfg(windows)]
     {
@@ -127,7 +125,7 @@ pub fn check(url: &str, current: &str) -> Result<Option<Release>, CheckFailed> {
     newest(&String::from_utf8_lossy(&out.stdout), current)
 }
 
-/// True at most once a day. The attempt is recorded in `stamp`, so failures count too.
+/// The attempt is recorded in `stamp`, so failures count too.
 pub fn claim_daily(stamp: &Path, now: SystemTime) -> bool {
     let now = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let last = std::fs::read_to_string(stamp)

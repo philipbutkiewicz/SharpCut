@@ -1,5 +1,3 @@
-//! Every other output codec, encoded for real and probed.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

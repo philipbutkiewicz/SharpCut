@@ -1,5 +1,4 @@
-//! The session side of export: reading the sources around each cut on worker
-//! threads, planning, and queueing. Every method is called on the controller thread.
+//! Every method is called on the controller thread.
 
 use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -32,7 +31,6 @@ use crate::store::MediaIdentity;
 use crate::tools::inspect::stream_params;
 use crate::tools::options::software_encoder;
 
-/// The project as it was when the request arrived.
 #[derive(Clone)]
 pub struct ExportContext {
     pub media: Vec<MediaRef>,
@@ -41,7 +39,6 @@ pub struct ExportContext {
     pub project_file: Option<PathBuf>,
 }
 
-/// Results of worker threads, to be handed back to [`ExportService::on_msg`].
 pub enum ExportMsg {
     Scanned {
         key: Key,
@@ -52,7 +49,6 @@ pub enum ExportMsg {
         hardware: bool,
         list: Vec<EncoderInfo>,
     },
-    /// The wait with this number has lasted long enough to be shown.
     Slow(u64),
 }
 
@@ -63,13 +59,11 @@ pub struct ExportDeps {
     pub executor: Arc<dyn ExportExecutor>,
 }
 
-/// Shorter waits are not announced.
 const BUSY_AFTER: Duration = Duration::from_millis(300);
 
 /// Path, size and mtime: a changed file is read again.
 type Key = (PathBuf, u64, i64);
 
-/// Segment start and end.
 type Span = (Timestamp, Timestamp);
 
 #[derive(Clone)]
@@ -117,7 +111,7 @@ pub(crate) struct ExportWork {
     pub(crate) executor: Arc<dyn ExportExecutor>,
     pub(crate) plan: ExportPlan,
     pub(crate) _holds: Vec<remote::RemoteHold>,
-    /// Planned paths already written, which a software retry leaves alone.
+    /// A software retry leaves these alone.
     pub(crate) done: Arc<Mutex<Vec<PathBuf>>>,
 }
 
@@ -185,7 +179,6 @@ impl Work for ExportWork {
     }
 }
 
-/// The software encoder to fall back on, if the plan uses a hardware one.
 fn hardware(plan: &ExportPlan) -> Option<&'static str> {
     let options = plan.reencode.as_ref()?;
     let software = software_encoder(options.codec);
@@ -193,8 +186,7 @@ fn hardware(plan: &ExportPlan) -> Option<&'static str> {
     (!name.starts_with("lib") && name != software).then_some(software)
 }
 
-/// The inner context cannot say which reports must not be throttled: a new
-/// output or phase is one.
+/// A new output or phase must not be throttled.
 fn forward(rx: mpsc::Receiver<ExportProgress>, ctx: &JobCtx<TaskProgress>) {
     let mut last = None;
     for p in rx {
@@ -274,19 +266,15 @@ pub struct ExportService {
     cache: HashMap<Key, Result<Source, MessageKey>>,
     scans: HashMap<Key, (u64, CancelToken)>,
     next_scan: u64,
-    /// Detected encoders, with the hardware setting they were detected under.
     encoders: Option<(bool, Vec<EncoderInfo>)>,
     detecting: Option<bool>,
     busy_after: Duration,
-    /// The current wait, so that a late timer is ignored.
     wait: u64,
     prepare: Option<Waiting>,
-    /// Starts whose sources are still being read, oldest first.
     starts: VecDeque<Waiting>,
-    /// Queued jobs still to be answered with `ExportDone`, oldest first.
     jobs: Vec<JobId>,
     pushed: bool,
-    /// Request id and clock of the last preview, so start writes the names it showed.
+    /// Start writes the names the preview showed.
     previewed: Option<(u64, u64)>,
 }
 
@@ -323,7 +311,6 @@ impl ExportService {
         self.deps.executor = executor;
     }
 
-    /// Answered with an `ExportPlan`, unless a newer request replaces this one first.
     pub fn prepare(&mut self, req: ExportRequest, context: ExportContext, queue: &mut Queue) {
         // Reading is announced once, however often the request changes meanwhile.
         let announced = self.prepare.take().is_some_and(|w| w.announced);
@@ -336,7 +323,6 @@ impl ExportService {
         self.advance(queue);
     }
 
-    /// Answered with `ExportQueued` and later `ExportDone`, or with `ExportDone` alone.
     pub fn start(&mut self, req: ExportRequest, context: ExportContext, queue: &mut Queue) {
         let holds = context
             .media
@@ -358,13 +344,11 @@ impl ExportService {
         self.advance(queue);
     }
 
-    /// For a start that cannot even be planned.
     pub fn refuse(&self, reason: MessageKey) {
         self.emit(SessionEvent::Rejected(reason.clone()));
         self.emit(SessionEvent::ExportDone(None, ended(false, Some(reason))));
     }
 
-    /// Cancels the export asked for last.
     pub fn cancel(&mut self, queue: &mut Queue) {
         if self.starts.pop_back().is_some() {
             self.emit(SessionEvent::ExportDone(None, ended(true, None)));
@@ -374,7 +358,6 @@ impl ExportService {
         }
     }
 
-    /// The project goes away. Exports already asked for still run.
     pub fn close(&mut self) {
         self.prepare = None;
         if self.starts.is_empty() {
@@ -385,12 +368,10 @@ impl ExportService {
         }
     }
 
-    /// True once after a job was pushed.
     pub fn take_pushed(&mut self) -> bool {
         std::mem::take(&mut self.pushed)
     }
 
-    /// To be called after every change of the queue with all its jobs.
     pub fn jobs_changed(
         &mut self,
         views: &[JobView],
@@ -545,7 +526,6 @@ impl ExportService {
         }
     }
 
-    /// `None` while a needed source is still being read.
     fn try_plan(&mut self, waiting: &mut Waiting, now_ms: u64) -> Option<ExportPlan> {
         let Waiting { req, context, .. } = waiting;
         let mut clips = Vec::new();

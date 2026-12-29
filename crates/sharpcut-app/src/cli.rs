@@ -1,5 +1,3 @@
-//! `--export`: the Export dialog's choices as flags. What is not given stays as saved.
-
 use std::path::PathBuf;
 
 use sharpcut_engine::export::types::{
@@ -182,7 +180,6 @@ fn containers() -> Vec<(&'static str, Container)> {
 }
 
 impl Options {
-    /// Takes the flag if it is one of these; `next` gives its value.
     pub fn take(
         &mut self,
         flag: &str,
@@ -262,7 +259,7 @@ impl Options {
             }
             _ if VALUED.contains(&flag) || VALUED_MORE.contains(&flag) => {
                 let v = value()?;
-                // Checked now, so a typing mistake fails before anything is opened.
+                // Checked now, so that a typing mistake fails before anything is opened.
                 change(&mut TranscodeOptions::default(), flag, &v)?;
                 self.reencode.push((flag.into(), v));
                 self.reencodes = true;
@@ -279,7 +276,6 @@ impl Options {
         Ok(())
     }
 
-    /// `segments` in list order; `clips` of the project; `presets` from the config folder.
     pub fn apply(
         &self,
         request: &mut ExportRequest,
@@ -351,7 +347,6 @@ impl Options {
             for (flag, value) in &self.reencode {
                 change(&mut options, flag, value)?;
             }
-            // As in the dialog, the panel has its own container.
             if let Some(Some(c)) = self.container {
                 options.container = c;
             }
@@ -420,7 +415,6 @@ fn deinterlace(filters: &mut Filters) -> &mut Deinterlace {
     filters.deinterlace.get_or_insert_with(Deinterlace::default)
 }
 
-/// One field of the audio encode, turning a copy into AAC first.
 fn audio(o: &mut TranscodeOptions, set: impl FnOnce(&mut u32, &mut Option<u16>, &mut Option<u32>)) {
     if !matches!(o.audio, AudioTarget::Encode { .. }) {
         o.audio = encode(AudioCodec::Aac);

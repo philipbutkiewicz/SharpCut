@@ -15,7 +15,7 @@ use sharpcut_media::export::{Container, CutMode, SnapMode};
 const MAX_WINDOW_DIM: u32 = 16384;
 pub const LANGUAGES: [&str; 9] = ["en", "de", "es", "fr", "it", "ja", "ko", "pl", "zh-Hans"];
 
-/// A closed set stored in RON as a plain string; an unknown or foreign value reads as the default.
+/// An unknown or foreign value reads as the default.
 macro_rules! str_enum {
     ($(#[$m:meta])* $name:ident { $($var:ident = $s:literal),+ $(,)? } default $def:ident) => {
         $(#[$m])*
@@ -62,12 +62,11 @@ str_enum! {
 }
 
 str_enum! {
-    /// The wgpu backend; read once at start. `Auto` picks the platform's native one.
+    /// Read once at start.
     Renderer { Auto = "auto", Metal = "metal", Dx12 = "dx12" } default Auto
 }
 
 str_enum! {
-    /// What a dialog does with its source files once its job succeeded.
     AfterMode { Keep = "keep", SaveList = "list", Delete = "delete" } default Keep
 }
 
@@ -89,10 +88,8 @@ pub struct Settings {
     pub color_scheme: ColorScheme,
     pub appearance: Appearance,
     pub autosave_project: bool,
-    /// Open URL: fetch the whole file before opening it.
     pub download_first: bool,
     pub select_cut_under_playhead: bool,
-    /// At start, at most daily. Help > Check for Updates works either way.
     pub check_for_updates: bool,
     pub show_thumbnails: bool,
     pub show_waveform: bool,
@@ -100,28 +97,24 @@ pub struct Settings {
     pub segments_collapsed: bool,
     pub timeline_collapsed: bool,
     pub jobs_collapsed: bool,
-    /// Which dialogs show their advanced view.
     pub advanced: AdvancedViews,
-    /// Playhead move per wheel notch.
     pub wheel_step_ms: u32,
-    /// Wheel up goes forward; this turns it around.
     pub wheel_reverse: bool,
-    /// Share of the cache disk for the URL and preview caches together.
+    /// Of the cache disk, for both caches together.
     pub cache_limit_percent: u32,
     pub hardware_encode: bool,
-    /// Back-step frame history bound in MB, for the next opened project.
+    /// In MB; applies to the next opened project.
     pub history_mb: u32,
-    /// Name of the chapter added at zero; empty means the localized "Start".
+    /// Empty means the localized "Start".
     pub chapters_start_name: String,
     pub audio: AudioSettings,
     pub export: ExportSettings,
-    /// The last choice of each dialog.
     pub after: AfterSettings,
     pub volume: f32,
     pub muted: bool,
     pub window: Option<(u32, u32)>,
     pub language: Option<String>,
-    /// Action id to key sequence; only overrides of the app's defaults. An empty value unassigns the action. The app drops unknown ids and unparsable keys.
+    /// Overrides only; an empty value unassigns. Unknown ids and keys are dropped by the app.
     pub keymap: BTreeMap<String, String>,
 }
 
@@ -171,7 +164,6 @@ pub struct AfterSettings {
     pub remux: AfterMode,
     pub merge: AfterMode,
     pub transcode: AfterMode,
-    /// Rotate, Crop and Resize.
     pub transform: AfterMode,
 }
 
@@ -184,14 +176,12 @@ pub struct AdvancedViews {
     pub training: bool,
 }
 
-/// Stored as plain strings; an unknown value reads as the default.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "ExportSettingsRaw", into = "ExportSettingsRaw")]
 pub struct ExportSettings {
     pub mode: ExportMode,
     pub cut_mode: CutMode,
     pub snap: SnapMode,
-    /// None means the source's container.
     pub container: Option<Container>,
     pub chapters_merge: bool,
     pub chapters_separate: bool,
@@ -200,7 +190,6 @@ pub struct ExportSettings {
     pub location: OutputLocation,
     pub working_folder: Option<PathBuf>,
     pub on_exists: OnExists,
-    /// The last choice in the export dialog.
     pub write_log: bool,
     pub capture_format: ImageFormat,
 }
@@ -367,7 +356,7 @@ pub fn settings_path(dir: &Path) -> PathBuf {
 }
 
 impl Settings {
-    /// Never fails: a corrupt file is moved to `settings.ron.bad` (replacing any older one) so it is not overwritten by the next save.
+    /// A corrupt file is moved to `settings.ron.bad`, so the next save does not overwrite it.
     pub fn load(path: &Path) -> Settings {
         let text = match fs::read(path) {
             Ok(bytes) => String::from_utf8(bytes).ok(),

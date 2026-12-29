@@ -19,17 +19,15 @@ pub struct VolumeInfo {
     pub read_only: bool,
     pub free_bytes: u64,
     pub total_bytes: u64,
-    /// Windows only: the classic 260 limit is lifted. Always false elsewhere.
+    /// Windows only: the 260 limit is lifted.
     pub long_paths: bool,
 }
 
 pub trait VolumeProbe: Send + Sync {
-    /// Probes the nearest existing ancestor of `dir`.
     fn probe(&self, dir: &Path) -> io::Result<VolumeInfo>;
 }
 
-/// Creates a uniquely named entry in `dir` and removes it again. A folder is
-/// tried when `as_dir`, for destinations that still have to be created.
+/// `as_dir` for destinations that still have to be created.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn can_create(dir: &Path, as_dir: bool) -> bool {
     for n in 0..100u32 {
@@ -75,7 +73,7 @@ pub struct Caps {
     pub remote: bool,
 }
 
-/// `name` is the OS file system type name; callers resolve FAT16 vs FAT32 first.
+/// Callers resolve FAT16 vs FAT32 first.
 pub fn profile_from_fs(name: &str, caps: Caps, host: HostOs) -> FsProfile {
     // Unknown case rules fall back to insensitive, the safe side for duplicate checks.
     let insensitive = !caps.case_sensitive.unwrap_or(false);
@@ -106,7 +104,6 @@ pub fn profile_from_fs(name: &str, caps: Caps, host: HostOs) -> FsProfile {
     profile.for_host(host)
 }
 
-/// The profile of `dir`'s volume, or the strictest one when it cannot be probed.
 pub fn profile_or_strictest(probe: &dyn VolumeProbe, dir: &Path) -> FsProfile {
     probe
         .probe(dir)

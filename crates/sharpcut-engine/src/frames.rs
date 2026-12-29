@@ -1,6 +1,3 @@
-//! Frame times read around one position by a targeted seek, for files that
-//! seek without being read first.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -12,7 +9,7 @@ const MARGIN_US: i64 = 1_000_000;
 #[derive(Debug)]
 pub(crate) struct LazyFrames {
     path: PathBuf,
-    /// Container start; frame times are relative to it.
+    /// Frame times are relative to it.
     start: Timestamp,
     tb: Rational,
     windows: Mutex<Vec<Window>>,
@@ -20,18 +17,15 @@ pub(crate) struct LazyFrames {
     pub(crate) reads: std::sync::atomic::AtomicUsize,
 }
 
-/// Every frame from `from_us` up to the last one in `pts`.
 #[derive(Debug, Default)]
 struct Window {
     from_us: i64,
     pts: Vec<i64>,
     at_end: bool,
-    /// A read failed, so frames are missing.
     failed: bool,
 }
 
 impl Window {
-    /// Holds the neighbours of `t` on both sides, where the file has any.
     fn covers(&self, t: Timestamp, tb: Rational) -> bool {
         let at_start = self.from_us <= 0;
         (at_start || self.from_us <= t.rescale(MICROS).pts)
@@ -52,9 +46,7 @@ impl LazyFrames {
         }
     }
 
-    /// The frame at `t` and the ones on either side of it, among others.
-    /// Empty when the file cannot be read, or for a URL on a thread that does
-    /// not wait and lacks the data.
+    /// Empty when unreadable, or for a URL on a thread that does not wait and lacks the data.
     pub(crate) fn around(&self, t: Timestamp) -> Vec<i64> {
         if let Some(w) = self.lock().iter().find(|w| w.covers(t, self.tb)) {
             return w.pts.clone();
@@ -93,8 +85,7 @@ impl LazyFrames {
         self.windows.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// A seek near the end can land inside the last reordered group and miss
-    /// frames, which shows as almost nothing read.
+    /// A seek near the end can land inside the last reordered group and miss frames.
     fn landed_before(&self, w: &Window, t: Timestamp) -> bool {
         let seconds = |p: Option<&i64>| p.map_or(0.0, |&p| self.at(p).to_seconds());
         w.pts.iter().any(|&p| self.at(p) < t)
@@ -151,8 +142,7 @@ impl LazyFrames {
                 break;
             }
         }
-        // A seek can land mid-group (MPEG-TS): frames decoded before the landing
-        // but shown after it are missing, all of them below this.
+        // An MPEG-TS landing mid-group misses frames shown after it: all of them are below this.
         if let Some(first) = first_dts.filter(|_| from_us > 0) {
             pts.retain(|&p| p >= first.saturating_add(delay));
         }
@@ -165,14 +155,11 @@ impl LazyFrames {
     }
 }
 
-/// The read gives up after this long, so a stated length far too short for a big file cannot hold
-/// the control thread.
+/// Stops a far too short stated length from holding the control thread on a big file.
 const LAST_FRAME_READ: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// The time of the last frame, from the packets of the last group read to the real end of the
-/// file, relative to `start` in `tb`. `None` unless every packet up to the end was read and had a
-/// time, and the read started before the place asked for: a stated length too long can land a seek
-/// (MPEG-TS) on the last packet alone, whose time is not the largest with reordered frames.
+/// `None` unless every packet to the end was read with a time, from before the asked place:
+/// a too long stated length can land on the last packet alone, not the largest time.
 pub(crate) fn last_frame(
     path: &Path,
     start: Timestamp,
@@ -206,14 +193,10 @@ pub(crate) fn last_frame(
 #[derive(Debug, PartialEq, Eq)]
 enum Tail {
     Accept(i64),
-    /// Read again, from a key frame at or before this time (none when it is not after the start).
     Retry(i64),
 }
 
-/// What a read of the last group says, given the time `at` the seek was asked for: it counts only
-/// if it began no later than `at` and reached `at` or beyond. A stated length too long lands the
-/// seek past the tail: read again from `last - margin`. A key frame whose decode time is before
-/// `at` but whose picture time is after it (mp4, mov) starts too late: read again from `at - margin`.
+/// Counts only if the read began no later than `at` and reached it; else try again earlier.
 fn judge_tail(first: i64, last: i64, at: Option<i64>, margin: i64) -> Tail {
     match at {
         None => Tail::Accept(last),
@@ -225,13 +208,10 @@ fn judge_tail(first: i64, last: i64, at: Option<i64>, margin: i64) -> Tail {
 
 struct TailRead {
     first: i64,
-    /// The first video packet read was a key frame.
     first_key: bool,
     last: i64,
 }
 
-/// Reads video packets from the key frame at or before `at` to the end of the file; `None` unless
-/// the read reached the end with a time on every packet.
 fn read_tail(
     path: &Path,
     tb: Rational,
@@ -316,7 +296,6 @@ mod tests {
         path
     }
 
-    /// The last time of a straight read, and what `last_frame` says for a given container length.
     fn last_two_ways(path: &Path, duration_us: i64) -> (Option<i64>, Option<i64>) {
         let mut demuxer = Demuxer::open(path, Some(usize::MAX)).unwrap();
         let start = demuxer.info().start;
@@ -339,7 +318,6 @@ mod tests {
             ("reordered.mp4", &["-bf", "3"][..]),
         ] {
             let path = encode(dir.path(), name, extra);
-            // Shorter than the video by more than a second, none, exact, and far too long.
             for d in [0, 500_000, 1_000_000, 3_000_000, 6_000_000, 60_000_000] {
                 let (straight, found) = last_two_ways(&path, d);
                 assert!(straight.is_some());
@@ -382,7 +360,6 @@ mod tests {
             let p = dir.path().join(format!("x_{name}"));
             std::fs::write(&p, data).unwrap();
             let (straight, found) = last_two_ways(&p, 6_000_000);
-            // Either it says it does not know, or it is what a read to the end found.
             assert!(
                 found.is_none() || found == straight,
                 "{name}: {found:?} against {straight:?}"
@@ -418,12 +395,9 @@ mod tests {
     fn a_tail_read_counts_only_from_the_place_asked_for() {
         let m = 1000;
         assert_eq!(judge_tail(10, 20, None, m), Tail::Accept(20));
-        // The seek landed past the tail: read again from before the last time seen.
         assert_eq!(judge_tail(4500, 4900, Some(5000), m), Tail::Retry(3900));
         assert_eq!(judge_tail(5000, 4999, Some(5000), m), Tail::Retry(3999));
-        // A key frame by decode time whose picture is later: read again from before the ask.
         assert_eq!(judge_tail(5001, 9000, Some(5000), m), Tail::Retry(4000));
-        // The boundaries count.
         assert_eq!(judge_tail(5000, 5000, Some(5000), m), Tail::Accept(5000));
         assert_eq!(judge_tail(4000, 5000, Some(5000), m), Tail::Accept(5000));
         assert_eq!(judge_tail(0, 9000, Some(5000), m), Tail::Accept(9000));

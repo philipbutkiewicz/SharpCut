@@ -14,7 +14,6 @@ pub enum ChoiceKind {
 }
 
 impl ChoiceKind {
-    /// The numbering the Slint dialog uses to pick a label.
     pub fn code(self) -> i32 {
         match self {
             ChoiceKind::OpenInstead => 0,
@@ -44,7 +43,7 @@ pub struct PromptChoice {
     pub enabled: bool,
 }
 
-/// Cancel is always offered by the dialog and is not listed. `direct` means open without asking.
+/// Cancel is always offered and not listed. `direct` means open without asking.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromptSpec {
     pub direct: bool,
@@ -52,7 +51,6 @@ pub struct PromptSpec {
 }
 
 impl PromptSpec {
-    /// Merge opens a dialog instead of sending a command.
     pub fn with_merge_available(mut self, available: bool) -> PromptSpec {
         for c in &mut self.choices {
             if c.kind == ChoiceKind::MergeFiles {
@@ -92,7 +90,7 @@ pub fn open_prompt(open_project: bool, file_count: usize) -> PromptSpec {
     PromptSpec { direct, choices }
 }
 
-/// Collects files that arrive one at a time (a multi-file drop) into one list. The clock is passed in so tests need no sleeping.
+/// The clock is passed in so that tests need no sleeping.
 pub struct DropBurst {
     quiet: Duration,
     files: Vec<PathBuf>,
@@ -127,7 +125,6 @@ impl DropBurst {
     }
 }
 
-/// The next enabled choice in the direction of `delta` (wrapping), or `current` when none is enabled.
 pub fn next_enabled(choices: &[PromptChoice], current: usize, delta: i32) -> usize {
     let n = choices.len();
     if n == 0 {
@@ -151,7 +148,7 @@ pub enum Pushed {
     Dropped,
 }
 
-/// At most one modal is active; later requests wait in order. The queue is capped so a runaway drop source cannot grow it.
+/// Capped, so that a runaway drop source cannot grow it.
 pub struct ModalQueue<T> {
     active: Option<T>,
     waiting: VecDeque<T>,

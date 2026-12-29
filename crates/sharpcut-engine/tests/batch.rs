@@ -1,5 +1,3 @@
-//! Batch export: the pre-flight on real project files, then a real Session.
-
 #[path = "support/gate.rs"]
 mod gate;
 mod support;
@@ -44,7 +42,6 @@ fn options() -> BatchOptions {
     BatchOptions::from_settings(&settings())
 }
 
-/// Copies of one 30 fps fixture and project files that cut them.
 struct Folder(tempfile::TempDir);
 
 impl Folder {
@@ -109,7 +106,6 @@ impl Folder {
         path
     }
 
-    /// A video and its project, both named `stem`.
     fn pair(&self, stem: &str) -> PathBuf {
         let video = self.video(&format!("{stem}.mp4"));
         self.project(&format!("{stem}.sharpcut"), &[&video], &[(0, 1000, 3000)])
@@ -378,7 +374,6 @@ impl Rig {
         self.session.send(UiCommand::Batch(start));
     }
 
-    /// Every event up to the one where no job is left to do.
     fn finish(&self) -> (Vec<JobView>, Vec<SessionEvent>) {
         let mut seen = Vec::new();
         loop {
@@ -405,7 +400,6 @@ impl Rig {
     }
 }
 
-/// Counter values of the frames in the file, which must be clean.
 fn counters(path: &Path) -> Vec<u32> {
     let f = inspect(path);
     assert_clean(&f);
@@ -421,7 +415,6 @@ fn projects_are_exported_once_and_skipped_on_the_next_run() {
     let folder = Folder::new();
     let video = folder.video("a.mp4");
     let second = folder.video("second.mp4");
-    // Two segments from two videos, joined.
     folder.project(
         "a.sharpcut",
         &[&video, &second],
@@ -475,7 +468,6 @@ fn two_projects_with_one_output_name() {
     let done = rig.check(&folder, options());
     assert_eq!(done.ready(), 0);
 
-    // Interrupted after the first: the second is still to do.
     fs::remove_file(folder.path("x-cut-merged (1).mp4")).unwrap();
     let rest = rig.check(&folder, options());
     assert_eq!(statuses(&rest), [BatchStatus::Exported, BatchStatus::Ready]);
@@ -496,7 +488,6 @@ fn a_cancelled_export_is_not_skipped_on_the_next_run() {
     let plan = rig.check(&folder, options());
     rig.start(&plan);
     gate.wait_reached();
-    // Mid-write: the file under way has no final name.
     assert!(
         !folder.path("a-cut-merged.mp4").exists(),
         "{:?}",
@@ -526,7 +517,6 @@ fn a_failing_project_does_not_stop_the_others() {
     fs::write(&broken, vec![7u8; 4096]).unwrap();
     folder.project("a.sharpcut", &[&broken], &[(0, 1000, 3000)]);
     let video = folder.video("b.mp4");
-    // Past the end of the video.
     folder.project("b.sharpcut", &[&video], &[(0, 1000, 9_000_000)]);
     folder.pair("c");
     let rig = Rig::new();
@@ -736,7 +726,6 @@ impl Folder {
         path
     }
 
-    /// A copy of `from`, made first if it is not there, that is shown turned.
     fn turned(&self, name: &str, from: &str) -> PathBuf {
         let mut source = self.path(from);
         if !source.exists() {
@@ -754,7 +743,6 @@ impl Folder {
         path
     }
 
-    /// The fixture in another format.
     fn converted(&self, name: &str, args: &[&str]) -> PathBuf {
         let path = self.path(name);
         let done = std::process::Command::new(ffmpeg_bin())
@@ -769,7 +757,6 @@ impl Folder {
     }
 }
 
-/// What the dialog says about a batch of one project with these videos.
 fn said(folder: &Folder, videos: &[&Path], container: Option<Container>) -> Vec<MessageKey> {
     let cuts: Vec<(usize, i64, i64)> = (0..videos.len()).map(|i| (i, 1000, 2000)).collect();
     let project = folder.project("p.sharpcut", videos, &cuts);
@@ -934,7 +921,6 @@ fn only_a_container_that_loses_something_makes_start_wait() {
     let avi = folder.converted("b.avi", &["-c", "copy"]);
     assert!(waits(&[&avi, &cropped], None));
     assert!(!waits(&[&avi], None));
-    // No video that could carry either.
     assert!(!waits(&[&ts], None));
 }
 
@@ -953,7 +939,7 @@ fn what_to_read_is_known_from_the_check_alone() {
     assert_eq!(said, [crop_shows(Container::MpegTs)]);
 }
 
-/// A project with so many videos that reading them outlasts a command sent on `Checked`.
+/// So many videos that reading them outlasts a command sent on `Checked`.
 fn many_videos(folder: &Folder) {
     let first = folder.cropped("v0.mkv");
     let mut videos = vec![first.clone()];
@@ -967,7 +953,6 @@ fn many_videos(folder: &Folder) {
     folder.project("p.sharpcut", &videos, &cuts);
 }
 
-/// Checks, sends `then` once the list is answered, and says whether the reading still reported.
 fn reads_after(then: impl FnOnce(BatchPlan) -> BatchCommand) {
     let folder = Folder::new();
     many_videos(&folder);
@@ -1001,7 +986,6 @@ fn a_cancelled_check_reports_no_reading() {
 #[test]
 fn a_start_stops_the_reading() {
     reads_after(|mut plan| {
-        // Nothing to queue: only the reading matters here.
         plan.items.clear();
         BatchCommand::Start(Box::new(plan))
     });

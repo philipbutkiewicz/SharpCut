@@ -1,5 +1,3 @@
-//! File > Working Folder: the open project's own folder, with the Settings default behind it.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -15,9 +13,7 @@ use crate::{MainWindow, WorkingFolderState};
 #[derive(Default)]
 struct View {
     app: Option<AppHandle>,
-    /// The open project's own folder.
     own: Option<PathBuf>,
-    /// The default in Settings.
     setting: Option<PathBuf>,
     draft: Option<PathBuf>,
     invalid: bool,
@@ -59,7 +55,6 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     }
 }
 
-/// The folder an export from the open project goes to, and where it comes from.
 pub fn effective(own: Option<&Path>, setting: Option<&Path>) -> (String, i32) {
     let w = working_folder::resolve(own, setting);
     let source = match w.source {
@@ -107,7 +102,7 @@ fn refresh(win: &MainWindow) {
     s.set_can_apply(changed && !invalid);
 }
 
-/// Checks the folder as the session will, so the reason shows before Apply.
+/// Checks the folder as the session will, so that the reason shows before Apply.
 pub fn choose(win: &MainWindow, path: PathBuf) {
     let error = working_folder::validate(&path).err();
     VIEW.with_borrow_mut(|v| {

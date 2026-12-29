@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Length of every part file name, in bytes and in UTF-16 units.
+/// In bytes and in UTF-16 units.
 pub const PART_NAME_LEN: usize = 16;
 
 /// Short, so it fits wherever a name of any length was planned.
@@ -22,7 +22,6 @@ impl OutputSet {
         OutputSet::default()
     }
 
-    /// Creates an empty, previously unused file next to `final_path`, and its folder when that is missing.
     pub fn part_path(&mut self, final_path: &Path) -> io::Result<PathBuf> {
         if let Some((_, part)) = self.parts.iter().find(|(f, _)| f == final_path) {
             return Ok(part.clone());
@@ -57,7 +56,6 @@ impl OutputSet {
         self.commit_to(final_path, final_path, replace)
     }
 
-    /// Commits the part made for `planned` under another name in the same folder.
     pub fn commit_to(&mut self, planned: &Path, to: &Path, replace: bool) -> io::Result<()> {
         let pos = self
             .parts
@@ -146,9 +144,8 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
     };
     let (f, t) = (c(from)?, c(to)?);
-    // The syscall, not the libc wrapper, which older glibc lacks. A seccomp filter (some sandboxes)
-    // can answer EPERM instead of ENOSYS: that is returned as an error, not retried.
-    // SAFETY: both pointers are NUL-terminated strings that outlive the call; the flag is a plain integer.
+    // The syscall: older glibc lacks the wrapper. A seccomp EPERM is returned, not retried.
+    // SAFETY: both pointers are NUL-terminated strings that outlive the call.
     let done = unsafe {
         libc::syscall(
             libc::SYS_renameat2,

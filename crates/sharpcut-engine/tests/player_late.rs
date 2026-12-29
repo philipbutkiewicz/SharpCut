@@ -1,5 +1,3 @@
-//! Playback that cannot keep up: a sink that takes two frame times for each picture.
-
 mod support;
 
 use std::process::Command as Process;
@@ -60,7 +58,6 @@ fn late_frames_are_passed_over_and_stepping_after_them_is_exact() {
     sleep(Duration::from_millis(500));
     let frames = shown.frames();
     let last = frames.last().unwrap();
-    // Without passing over, the picture is at half the time of the sound.
     assert!(
         millis(last.pts) > 3000.0,
         "picture at {} ms",

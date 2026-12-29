@@ -1,18 +1,13 @@
-//! Open Folder: the first video opens at once, the others follow from the scan worker.
-
 use super::*;
 
-/// Small enough that clips keep arriving and the player is not held up appending them.
+/// Small, so clips keep arriving and appending does not hold up the player.
 const CHUNK: usize = 8;
 
 pub(super) enum Job {
-    /// Already probed, from `AddMedia`.
     Add(Vec<Checked>),
     Folder {
         paths: Vec<PathBuf>,
-        /// Added to an open project (an edit) as opposed to still opening the folder.
         add: bool,
-        /// Skips known before the scan, counted once.
         skipped: usize,
         last: bool,
     },
@@ -85,7 +80,6 @@ impl Controller {
         }
     }
 
-    /// An earlier project made of this folder's videos, and the videos it lacks.
     fn saved_folder(&self, files: &[PathBuf]) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> {
         if files.len() < 2 {
             return None;
@@ -106,7 +100,7 @@ impl Controller {
         Some((kept.iter().map(|&i| files[i].clone()).collect(), rest))
     }
 
-    /// The sidecar with the most clips, then the newest, whose clips are all in the folder. Indices are in its clip order.
+    /// The sidecar with the most clips, then the newest, all in the folder.
     fn saved_sidecar(&self, real: &[PathBuf]) -> Option<Vec<usize>> {
         let mut found = Vec::new();
         for entry in fs::read_dir(real[0].parent()?).ok()?.flatten() {
@@ -147,7 +141,7 @@ impl Controller {
             .find(|kept| kept.iter().all(|&i| check_media(&real[i]).is_ok()))
     }
 
-    /// Where the media folder is not writable: the longest implicit project over the first videos.
+    /// Where the media folder is not writable.
     fn saved_implicit(&self, files: &[PathBuf]) -> Option<Vec<usize>> {
         let ids: Vec<MediaIdentity> = files
             .iter()

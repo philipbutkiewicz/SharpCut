@@ -41,7 +41,6 @@ fn pictures_are_upright() {
     let dir = tempfile::tempdir().unwrap();
     let flat = dir.path().join("flat.mp4");
     let turned = dir.path().join("turned.mp4");
-    // Red on the left, blue on the right.
     let source = "color=red:s=32x32:r=5:d=1[l];color=blue:s=32x32:r=5:d=1[r];[l][r]hstack";
     make(&flat, &["-f", "lavfi", "-i", source, "-c:v", "mpeg4"]);
     let flat = flat.to_str().unwrap();
@@ -53,7 +52,6 @@ fn pictures_are_upright() {
     sample_pictures(&turned, 1000, &|w, h| (w, h), &|| false, &mut |p| {
         assert_eq!((p.width, p.height), (32, 64));
         let at = |y: usize| &p.rgb[(y * 32 + 16) * 3..][..3];
-        // Turned clockwise: red on top.
         assert!(at(8)[0] > 180 && at(8)[2] < 80, "{:?}", at(8));
         assert!(at(56)[2] > 180 && at(56)[0] < 80, "{:?}", at(56));
         checked = true;
@@ -79,7 +77,6 @@ fn cancelling_stops_the_read() {
 fn one_picture_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("a.mkv");
-    // Black for a second, then white.
     let source = "color=black:s=64x32:r=10:d=1[a];color=white:s=64x32:r=10:d=1[b];[a][b]concat";
     make(&file, &["-f", "lavfi", "-i", source, "-c:v", "mpeg4"]);
     for (at, white) in [(200, false), (1500, true)] {

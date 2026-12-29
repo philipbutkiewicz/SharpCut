@@ -1,23 +1,4 @@
-//! Samples are made with the `ffmpeg` CLI (prerequisite).
-//!
-//! Containers per sample:
-//! - H264Gop25: MP4 with `+faststart` (moov first).
-//! - AudioOnly: Matroska (.mka), one sine audio stream.
-//! - StartOffset: Matroska (an MP4 edit list would hide the offset).
-//! - Vfr: Matroska.
-//! - Truncated: faststart MP4 cut at 70 percent (moov first, prefix readable).
-//! - ShortCut: the faststart MP4 cut at 95 percent.
-//! - Corrupt: the StartOffset-style MKV with 4 KB of 0xA5 written mid-file.
-//! - MpegTs: MPEG-TS, whose seek lands past a backward target (no index).
-//! - AvH264: faststart MP4, H.264 25 fps, 440 Hz stereo audio, 6 s.
-//! - VideoOnly: faststart MP4 without an audio stream.
-//! - TwoAudio: Matroska with 220 Hz and 880 Hz audio streams.
-//! - AvVfr: Matroska, variable frame rate with audio.
-//! - AvStartOffset: Matroska with a 1.4 s start offset and audio.
-//! - AvSecond: faststart MP4, 320x180 at 30 fps, 22.05 kHz mono 660 Hz audio, 4 s.
-//! - Hd1080: faststart MP4, 1920x1080 at 25 fps, GOP 25, 48 kHz stereo audio, 8 s.
-//! - JapanesePath: the faststart MP4 copied into a directory with Japanese
-//!   characters and a space.
+//! Samples are made with the `ffmpeg` CLI.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -380,8 +361,7 @@ pub fn generate(kind: Sample) -> Generated {
     Generated { path, _dir: dir }
 }
 
-/// Registers a renderer that takes or refuses every frame, on the first GPU of this Linux machine.
-/// False when that GPU decodes nothing, as in a container. The first call decides for the process.
+/// False when the first GPU decodes nothing, as in a container. The first call decides.
 #[cfg(target_os = "linux")]
 pub fn register_renderer(takes: bool) -> bool {
     use sharpcut_media::{Demuxer, HwPreference, VideoDecoder, hw};
@@ -396,7 +376,6 @@ pub fn register_renderer(takes: bool) -> bool {
     dec.uses_hardware()
 }
 
-/// Noise, whose every moment can be told from the others, and clips that carry it.
 pub struct Noise {
     samples: Vec<f32>,
     dir: TempDir,
@@ -430,7 +409,6 @@ impl Noise {
         path
     }
 
-    /// How late mono sound said to start at `at` seconds is, in milliseconds.
     pub fn late_ms(&self, sound: &[f32], at: f64) -> f64 {
         const LEN: usize = 3000;
         const REACH: i64 = 2400;

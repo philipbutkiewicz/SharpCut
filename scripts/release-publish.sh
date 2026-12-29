@@ -27,6 +27,8 @@ for file in \
 	"SharpCut-$version-macos-arm64.dmg" \
 	"SharpCut-$version-windows-x64.zip" \
 	"SharpCut-$version-windows-x64-setup.exe" \
+	"SharpCut-$version-windows-arm64.zip" \
+	"SharpCut-$version-windows-arm64-setup.exe" \
 	"SharpCut-$version-linux-x86_64.AppImage" \
 	"SharpCut-$version-linux-arm64.AppImage" \
 	"sharpcut_$version~ubuntu24.04_amd64.deb" \

@@ -1,0 +1,37 @@
+--- a/gen_shim.py
++++ b/gen_shim.py
+@@ -40,6 +40,7 @@
+ #include <windows.h>
+ #else
+ #include <dlfcn.h>
++#include <pthread.h>
+ #endif
+ 
+ #define likely(x)   __builtin_expect(!!(x), 1)
+@@ -56,13 +57,15 @@
+ static void *vklib = NULL;
+ #endif
+ 
+-__attribute__((constructor))
+-static void init() {
++static pthread_once_t once = PTHREAD_ONCE_INIT;
++static void init(void) {
+ #ifdef _WIN32
+     vklib = LoadLibraryExA("vulkan-1.dll", NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+ #define dlsym GetProcAddress
+ #else
+-    vklib = dlopen("libvulkan.so.1", RTLD_LAZY | RTLD_LOCAL);
++    vklib = dlopen("@loader_path/libMoltenVK.dylib", RTLD_LAZY | RTLD_LOCAL);
++    if (!vklib)
++        vklib = dlopen("/usr/local/lib/libvulkan.1.dylib", RTLD_LAZY | RTLD_LOCAL);
+ #endif
+ 
+     if (!vklib)
+@@ -85,6 +88,7 @@
+ 
+     print(f"{ret_type} VKAPI_CALL {name}({decl_params}) {{")
+ 
++    print("    pthread_once(&once, init);")
+     print(f"    if (likely(ptr_{name})) {{")
+     if ret_type == "void":
+         print(f"        ptr_{name}({args});")

@@ -3,18 +3,16 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use sharpcut_media::VideoPicture;
+use sharpcut_media::capture::turn;
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Weak};
 
 use super::Importer;
 use crate::{AppState, MainWindow};
 
-/// Hard cap on frames this presenter holds: up to two queued for the UI thread plus
-/// the one on screen. A hardware frame stays pinned until the next image replaces
-/// it, and Slint may still be drawing the previous texture, so at most
-/// `MAX_HELD + 1` decoder surfaces are alive, which the assert below keeps inside
-/// the decoder's spare surfaces. A 4K RGBA buffer is about 33 MB.
+/// Two queued for the UI plus one on screen; Slint may still draw the previous one, so up
+/// to `MAX_HELD + 1` decoder surfaces live (asserted below). A 4K RGBA buffer is 33 MB.
 const MAX_HELD: u32 = 3;
-/// Long enough to ride out a slow UI frame, short enough that a stuck UI does not freeze playback.
+/// Rides out a slow UI frame without letting a stuck UI freeze playback.
 const STALL_LIMIT: Duration = Duration::from_secs(2);
 
 const _: () = assert!((MAX_HELD as i32) < sharpcut_media::hw::EXTRA_HW_FRAMES);
@@ -32,8 +30,7 @@ impl InFlight {
         }
     }
 
-    /// Waits for a free slot for at most `stall`. `None` means the cap held and the
-    /// caller must drop its frame, so the count never exceeds `limit`.
+    /// `None` after `stall` means the cap held and the caller must drop its frame.
     fn acquire(self: &Arc<Self>, limit: u32, stall: Duration) -> Option<SlotGuard> {
         let mut n = self.count.lock().unwrap();
         let start = Instant::now();
@@ -55,8 +52,6 @@ impl InFlight {
     }
 }
 
-/// Releases its slot exactly once, whether the frame is shown, replaced, or its
-/// closure is dropped unrun or unwinds.
 struct SlotGuard(Arc<InFlight>);
 
 impl Drop for SlotGuard {
@@ -75,7 +70,6 @@ enum Pixels {
 #[derive(Debug, PartialEq, Eq)]
 pub enum PresentError {
     Dropped,
-    /// The import can work if tried again.
     Busy,
     Import(String),
     EventLoopGone,
@@ -123,15 +117,13 @@ impl FramePresenter {
         }
     }
 
-    /// Imports on the calling thread, then queues the image for the UI thread.
-    /// Blocks up to two seconds while `MAX_HELD` frames are held; after that the
-    /// frame is dropped (and its decoder surface released) rather than exceeding the cap.
+    /// Blocks up to `STALL_LIMIT` while the cap is reached, then drops the frame.
     pub fn present(&self, picture: &VideoPicture, rotation: u16) -> Result<(), PresentError> {
         let Some(slot) = self.in_flight.acquire(MAX_HELD, STALL_LIMIT) else {
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return Err(PresentError::Dropped);
         };
-        let pixels = self.import(picture).map_err(|e| {
+        let pixels = self.import(picture, rotation).map_err(|e| {
             self.counters
                 .import_failures
                 .fetch_add(1, Ordering::Relaxed);
@@ -141,6 +133,11 @@ impl FramePresenter {
                 e
             }
         })?;
+        let rotation = if self.importer.needs_turned() {
+            0
+        } else {
+            rotation
+        };
         let ui = self.ui.clone();
         let shown = self.shown.clone();
         let counters = self.counters.clone();
@@ -165,7 +162,7 @@ impl FramePresenter {
         .map_err(|_| PresentError::EventLoopGone)
     }
 
-    fn import(&self, picture: &VideoPicture) -> Result<Pixels, PresentError> {
+    fn import(&self, picture: &VideoPicture, rotation: u16) -> Result<Pixels, PresentError> {
         match picture {
             VideoPicture::Rgba {
                 width,
@@ -176,6 +173,12 @@ impl FramePresenter {
                     return Err(PresentError::Import(
                         "RGBA buffer does not match its size".into(),
                     ));
+                }
+                if self.importer.needs_turned() && rotation != 0 {
+                    let (data, width, height) = turn::<4>(data, *width, *height, rotation);
+                    return Ok(Pixels::Cpu(SharedPixelBuffer::clone_from_slice(
+                        &data, width, height,
+                    )));
                 }
                 Ok(Pixels::Cpu(SharedPixelBuffer::clone_from_slice(
                     data, *width, *height,
@@ -254,7 +257,9 @@ mod tests {
         assert_eq!(f.held(), 0);
     }
 
-    struct NoImporter;
+    struct NoImporter {
+        needs_turned: bool,
+    }
 
     impl Importer for NoImporter {
         fn import(
@@ -263,20 +268,39 @@ mod tests {
         ) -> Result<slint::wgpu_30::wgpu::Texture, String> {
             Err("asked to import".into())
         }
+
+        fn needs_turned(&self) -> bool {
+            self.needs_turned
+        }
     }
 
-    #[test]
-    fn a_software_picture_is_uploaded_without_the_importer() {
-        let presenter = FramePresenter::new(Weak::default(), Arc::new(NoImporter));
+    fn pixels(needs_turned: bool, rotation: u16) -> (u32, u32, Vec<u8>) {
+        let importer = Arc::new(NoImporter { needs_turned });
+        let presenter = FramePresenter::new(Weak::default(), importer);
         let picture = VideoPicture::Rgba {
             width: 2,
             height: 1,
             data: vec![1, 2, 3, 255, 4, 5, 6, 255],
         };
-        let Ok(Pixels::Cpu(buffer)) = presenter.import(&picture) else {
+        let Ok(Pixels::Cpu(buffer)) = presenter.import(&picture, rotation) else {
             panic!("expected pixels in memory");
         };
-        assert_eq!((buffer.width(), buffer.height()), (2, 1));
-        assert_eq!(buffer.as_bytes(), [1, 2, 3, 255, 4, 5, 6, 255]);
+        (buffer.width(), buffer.height(), buffer.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn a_software_picture_is_uploaded_without_the_importer() {
+        let plain = vec![1, 2, 3, 255, 4, 5, 6, 255];
+        assert_eq!(pixels(false, 0), (2, 1, plain.clone()));
+        assert_eq!(pixels(false, 90), (2, 1, plain));
+    }
+
+    #[test]
+    fn a_window_that_cannot_turn_gets_the_picture_turned() {
+        let swapped = vec![4, 5, 6, 255, 1, 2, 3, 255];
+        assert_eq!(pixels(true, 0), (2, 1, vec![1, 2, 3, 255, 4, 5, 6, 255]));
+        assert_eq!(pixels(true, 90), (1, 2, vec![1, 2, 3, 255, 4, 5, 6, 255]));
+        assert_eq!(pixels(true, 180), (2, 1, swapped.clone()));
+        assert_eq!(pixels(true, 270), (1, 2, swapped));
     }
 }

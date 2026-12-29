@@ -1,5 +1,3 @@
-//! Starts the training script, follows it and packs the model folder.
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -30,7 +28,6 @@ impl ModelSize {
         }
     }
 
-    /// Depth, width, depthwise, weights file.
     fn shape(self) -> (f64, f64, bool, &'static str) {
         match self {
             ModelSize::Nano => (0.33, 0.25, true, WEIGHTS[0].0),
@@ -48,7 +45,6 @@ pub struct Config {
     pub size: ModelSize,
     pub epochs: u32,
     pub batch: u32,
-    /// Start from the COCO weights.
     pub pretrained: bool,
 }
 
@@ -117,7 +113,6 @@ pub fn parse(line: &str) -> Option<Event> {
     )
 }
 
-/// `manifest.toml` as described in docs/MODELS.md.
 pub fn manifest(config: &Config, classes: &[String]) -> String {
     #[derive(Serialize)]
     struct Manifest<'a> {
@@ -194,7 +189,6 @@ pub enum TrainError {
     Cancelled,
     NotReady(NotReady),
     Dataset(DatasetError),
-    /// The script's message, or the last line it printed.
     Failed(String),
     Io(io::Error),
 }
@@ -205,8 +199,6 @@ impl From<io::Error> for TrainError {
     }
 }
 
-/// Blocks until the run ends. `run_dir` must not exist yet. Returns the folder
-/// with `manifest.toml` and `model.onnx`.
 pub fn train(
     env: &Env,
     dataset: &Path,

@@ -1,5 +1,3 @@
-//! Directories that live as long as the test process.
-
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -11,7 +9,7 @@ extern "C" fn remove() {
     }
 }
 
-/// Use this, never a `static TempDir`: statics are not dropped, so that leaks.
+/// Use this, never a `static TempDir`: statics are not dropped, so it leaks.
 pub fn process_dir(name: &str) -> PathBuf {
     let root = ROOT.get_or_init(|| {
         // SAFETY: `remove` only reads an initialized static and deletes files.
@@ -23,7 +21,7 @@ pub fn process_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// Disk images for tests. macOS says "Resource busy" now and then: asked again, it goes.
+/// macOS says "Resource busy" now and then; a retry succeeds.
 #[cfg(target_os = "macos")]
 pub fn hdiutil(args: &[&str]) {
     for tries in 1.. {

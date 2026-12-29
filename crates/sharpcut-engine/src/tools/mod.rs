@@ -1,5 +1,3 @@
-//! Merge, Remux, Transcode and Export Chapters: requests, previews, events.
-
 pub mod builtin;
 pub mod chapters;
 pub mod common;
@@ -41,7 +39,6 @@ pub struct InputInfo {
     pub name: String,
     pub size: u64,
     pub mtime_ms: i64,
-    /// URLs only.
     pub stamp: Option<Stamp>,
     pub media: MediaInfo,
     pub streams: Vec<SourceStream>,
@@ -61,10 +58,8 @@ pub enum Destination {
     Folder(PathBuf),
 }
 
-/// Merge: which audio and subtitle tracks the output has.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrackLayout {
-    /// The layout of the input with this id.
     Follow(u64),
     KeepAll,
     Custom(Vec<OutputTrack>),
@@ -73,7 +68,6 @@ pub enum TrackLayout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutputTrack {
     pub kind: StreamType,
-    /// Input id to stream index.
     pub sources: BTreeMap<u64, usize>,
 }
 
@@ -90,7 +84,6 @@ pub struct PlannedTrack {
     pub codec: String,
     pub language: Option<String>,
     pub channels: u32,
-    /// One per input, in list order.
     pub cells: Vec<TrackCell>,
 }
 
@@ -98,7 +91,6 @@ pub struct PlannedTrack {
 pub enum ToolSpec {
     Remux {
         container: Container,
-        /// (input, stream) to drop.
         drop: BTreeMap<(u64, usize), bool>,
         skip: BTreeSet<u64>,
     },
@@ -114,7 +106,6 @@ pub enum ToolSpec {
     Transform {
         change: Change,
         method: Method,
-        /// 0 to 100, where re-encoded.
         quality: u8,
     },
 }
@@ -152,19 +143,17 @@ pub struct ToolPreview {
     pub outputs: Vec<PathBuf>,
     pub issues: Vec<ToolIssue>,
     pub dropped: Vec<DroppedStream>,
-    /// Merge only.
     pub tracks: Vec<PlannedTrack>,
     pub tracks_differ: bool,
     pub est_bytes: u64,
     pub rough: bool,
     pub can_reencode: bool,
-    /// Transform only: one per listed input, in list order.
+    /// One per listed input, in list order.
     pub transforms: Vec<TransformPlan>,
 }
 
 pub struct Planned {
     pub preview: ToolPreview,
-    /// Empty if any issue blocks.
     pub jobs: Vec<JobSpec>,
 }
 
@@ -191,7 +180,6 @@ pub enum TimeBasis {
 pub struct ChapterRequest {
     pub format: ChapterFormat,
     pub basis: TimeBasis,
-    /// Name of a chapter to add at zero.
     pub leading: Option<String>,
     pub default_name: String,
 }
@@ -214,7 +202,6 @@ pub enum ToolCommand {
     Forget(u64),
     Preview(ToolRequest),
     Enqueue(ToolRequest),
-    /// Drops enqueues still being planned.
     CancelPending,
     DetectEncoders,
     SavePreset(String, TranscodeOptions),
@@ -229,7 +216,6 @@ pub enum ToolCommand {
     CancelAllJobs,
     ClearFinished,
     RetrySoftware(JobId),
-    /// One job per file. A URL must already be open or inspected.
     Detect {
         inputs: Vec<PathBuf>,
         options: detect::DetectOptions,
@@ -254,7 +240,6 @@ pub enum ToolEvent {
         path: PathBuf,
         markers: Vec<Marker>,
     },
-    /// An object detection ran, stopped or failed.
     Objects {
         job: JobId,
         found: Box<ObjectsFound>,

@@ -26,12 +26,10 @@ pub struct NameInputs<'a> {
     pub items: &'a [NameItem],
     pub epoch_ms: u64,
     pub counter: ExportCounters,
-    /// Files no output may name: every project clip (exported or not) and the project file.
-    /// The clips of `items` are always included.
+    /// The clips of `items` are always protected.
     pub protected: &'a [PathBuf],
 }
 
-/// Canonical spelling, also for a path whose tail does not exist yet.
 fn canonical(path: &Path) -> PathBuf {
     let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     if let Ok(c) = std::fs::canonicalize(&abs) {
@@ -181,7 +179,6 @@ fn split_ext(name: &str) -> (&str, &str) {
     }
 }
 
-/// `protected` as in `NameInputs`.
 pub fn resolve_collisions(
     outs: &mut [NamedOutput],
     on_exists: OnExists,

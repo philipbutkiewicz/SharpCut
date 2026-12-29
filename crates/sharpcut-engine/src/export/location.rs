@@ -54,7 +54,6 @@ pub fn format_bytes(n: u64) -> String {
     }
 }
 
-/// Probes only; creates nothing.
 pub fn check_destination(
     probe: &dyn VolumeProbe,
     dir: &Path,

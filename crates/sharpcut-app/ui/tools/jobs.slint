@@ -14,12 +14,10 @@ export struct JobRow {
     title: string,
     // 0 queued, 1 running, 2 done, 3 failed, 4 cancelled, 5 paused.
     state: int,
-    // 0 waiting, 1 downloading, 2 copying, 3 encoding, 4 finalizing,
-    // 5 analyzing, 6 training.
+    // 0 waiting, 1 downloading, 2 copying, 3 encoding, 4 finalizing, 5 analyzing, 6 training.
     stage: int,
     progress: float,
     items: string,
-    // Bytes and speed of a download.
     detail: string,
     error: string,
     warnings: string,
@@ -31,9 +29,7 @@ export struct JobRow {
 export global JobsState {
     out property <bool> shown: !AppState.jobs-collapsed;
     in property <[JobRow]> rows;
-    // Queued, running and paused jobs.
     in property <int> active;
-    // All of those are paused.
     in property <bool> paused;
     // The training run, which is not in the queue: none or one row, id 0.
     in property <[JobRow]> training;
@@ -231,7 +227,6 @@ export component JobsPill inherits Chip {
 
 export component JobsPanel inherits Rectangle {
     callback restore-focus();
-    // Narrows when the three side panels would not fit beside the video.
     horizontal-stretch: 0;
     min-width: 180px;
     preferred-width: 280px;

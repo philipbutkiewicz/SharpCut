@@ -1,5 +1,3 @@
-//! Wheel, hover area and segment dragging through the real window.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -112,7 +110,6 @@ impl Rig {
             + 8.0
     }
 
-    /// Below the tab of the first row.
     fn lane_y(&self) -> f32 {
         self.ruler_y() + 70.0
     }
@@ -143,7 +140,6 @@ impl Rig {
     }
 
     fn scroll(&self, y: f32, delta_x: f32, delta_y: f32, held: Option<Key>) {
-        // Past the scrub throttle.
         std::thread::sleep(Duration::from_millis(20));
         self.moved(300.0, y);
         if let Some(k) = held {
@@ -193,7 +189,6 @@ fn the_wheel_moves_the_playhead_over_the_picture_and_the_timeline() {
     r.settle();
     assert_eq!(r.take(), [seek(2.2, false)]);
 
-    // Zoom and panning gestures do not move it.
     r.scroll(200.0, 0.0, 60.0, Some(Key::Control));
     r.scroll(r.lane_y(), -60.0, 5.0, None);
     r.scroll(r.lane_y(), 0.0, 60.0, Some(Key::Shift));
@@ -278,7 +273,6 @@ fn dragging_a_block_moves_it_live_and_edits_once_on_release() {
     r.moved(300.0, y);
     assert_eq!((row(0).start, row(0).end), (0.2, 0.4));
     r.moved(600.0, y);
-    // Over the other block, in its own row still.
     assert_eq!((row(0).start, row(0).lane), (0.5, 0));
     assert!(r.take().iter().all(|c| c.starts_with("Seek")));
     r.release(600.0, y);
@@ -358,7 +352,7 @@ fn empty_lane_space_scrubs() {
     r.release(600.0, y);
     let sent = r.take();
     assert_eq!(sent[0], seek(50.0, true));
-    // The second is a few microseconds off 60 s, from the pointer fraction.
+    // Microseconds off 60 s, from the pointer fraction.
     assert!(sent[1].starts_with("Seek { target: Timestamp { pts: 6000000"));
     assert!(sent.iter().any(|c| c.ends_with("scrub: false }")));
 }
@@ -400,7 +394,6 @@ fn a_click_on_a_short_row_selects_instead_of_renaming() {
     r.win
         .global::<AppState>()
         .on_request_rename(move |i| log.borrow_mut().push(i));
-    // The first row's block, near its top.
     let y = r.ruler_y() + 26.0;
     r.press(150.0, y);
     r.release(150.0, y);
@@ -408,7 +401,6 @@ fn a_click_on_a_short_row_selects_instead_of_renaming() {
     assert_eq!(r.take(), ["SelectSegment(SegmentId(1))"]);
 }
 
-/// The centre of the last element with this label.
 fn centre(win: &MainWindow, label: &str) -> Option<(f32, f32)> {
     ElementHandle::find_by_accessible_label(win, label)
         .last()
@@ -424,7 +416,6 @@ fn the_row_buttons_stay_under_the_pointer_and_take_the_click() {
         segment(1, 10.0, Some(30.0)),
         segment(2, 50.0, Some(70.0)),
     ]);
-    // The timeline block has the same label; the list row is the higher one.
     let row =
         ElementHandle::find_by_accessible_label(&r.win, "Segment 2, 00:00:50.000 - 00:01:10.000")
             .min_by(|a, b| a.absolute_position().y.total_cmp(&b.absolute_position().y))
@@ -437,7 +428,6 @@ fn the_row_buttons_stay_under_the_pointer_and_take_the_click() {
     ] {
         r.moved(x, y);
         let (bx, by) = centre(&r.win, label).unwrap();
-        // Several events, as a real pointer gives; the buttons must not come and go.
         for step in 0..4 {
             r.moved(bx - 3.0 + step as f32, by);
             assert_eq!(centre(&r.win, label), Some((bx, by)), "{label} {step}");

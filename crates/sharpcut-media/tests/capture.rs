@@ -21,7 +21,6 @@ fn make(dir: &Path, name: &str, args: &[&str]) -> PathBuf {
     out
 }
 
-/// Red, green and blue for one second each at 25 fps; tagged BT.709.
 fn colours(dir: &Path, extra: &[&str]) -> PathBuf {
     let mut args = vec![
         "-f",
@@ -186,7 +185,6 @@ fn rotation_turns_the_content_clockwise() {
     let c = capture_at(&turned, at(0)).unwrap();
     assert_eq!((c.width, c.height), (90, 160));
     let px = |x: u32, y: u32| c.rgb[((y * c.width + x) * 3) as usize];
-    // Clockwise 90: the white left half ends up on top.
     assert!(px(45, 20) > 200);
     assert!(px(45, 140) < 60);
 }
@@ -256,8 +254,7 @@ fn hdr_is_tone_mapped_to_sdr() {
     near(middle(&c), [255, 255, 255], 6);
 }
 
-/// Reordered pictures and timestamps that start at zero, as our own MPEG-TS files have: a seek
-/// by time lands behind the only keyframe that will do.
+/// Zero based, reordered MPEG-TS: a seek by time lands behind the only usable keyframe.
 #[test]
 fn the_first_pictures_of_an_mpegts_file_are_found() {
     let d = tempfile::tempdir().unwrap();

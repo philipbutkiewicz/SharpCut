@@ -40,7 +40,7 @@ fn hardware_frames(clip: &std::path::Path) -> Vec<sharpcut_media::HwFrame> {
 fn check(clip: &std::path::Path, ten_bit: bool) {
     let _gpu_lock = gpu_lock();
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let frames = hardware_frames(clip);
     let frame = frames[0].as_ffmpeg();
     let tex = importer.import(frame).unwrap();
@@ -59,7 +59,7 @@ fn a_container_crop_leaves_no_trace_of_the_border() {
     let _gpu_lock = gpu_lock();
     let dir = tempfile::tempdir().unwrap();
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let codec = ["-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p"];
     let corner = Cut {
         top: 30,
@@ -77,7 +77,6 @@ fn a_container_crop_leaves_no_trace_of_the_border() {
     }
 }
 
-/// Cropping HD below 720 rows does not make it SD.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[test]
 fn a_cropped_hd_picture_keeps_the_hd_matrix() {
@@ -96,7 +95,7 @@ fn a_cropped_hd_picture_keeps_the_hd_matrix() {
     };
     sharpcut_testmedia::set_crop(&clip, &cropped, cut);
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let [whole, part] = [(&clip, 720), (&cropped, 600)].map(|(clip, rows)| {
         let frames = hardware_frames(clip);
         let tex = importer.import(frames[0].as_ffmpeg()).unwrap();
@@ -125,7 +124,7 @@ fn imported(size: (usize, usize), ten_bit: bool, full: bool) -> Vec<u8> {
     };
     let clip = patch_clip(dir.path(), size, ten_bit, full, enc);
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let frames = hardware_frames(&clip);
     let tex = importer.import(frames[0].as_ffmpeg()).unwrap();
     read_back(&gpu.device, &gpu.queue, &tex, size.0 as u32, size.1 as u32)
@@ -136,7 +135,7 @@ fn import_sequence(n: usize) -> Vec<Vec<u8>> {
     let dir = tempfile::tempdir().unwrap();
     let clip = sequence_clip(dir.path(), false, ENC.sequence, n);
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let frames = hardware_frames(&clip);
     assert_eq!(frames.len(), n);
     let textures: Vec<_> = frames
@@ -347,7 +346,7 @@ fn an_odd_sized_picture_in_an_even_texture_shows_no_padding_and_is_not_squeezed(
         );
         tex.create_view(&Default::default())
     };
-    // The padding row and column are white, which a wrong crop would blend into the picture.
+    // The padding row and column are white, which a wrong crop would blend in.
     let y_data: Vec<u8> = (0..th)
         .flat_map(|y| (0..tw).map(move |x| if x < w && y < h { luma(x, y) } else { 255 }))
         .collect();
@@ -371,7 +370,6 @@ fn an_odd_sized_picture_in_an_even_texture_shows_no_padding_and_is_not_squeezed(
             offset: (0, 0),
         },
     );
-    // Rows are padded to 256 bytes for the copy.
     let row = 256u32;
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
@@ -417,7 +415,6 @@ fn an_odd_sized_picture_in_an_even_texture_shows_no_padding_and_is_not_squeezed(
     }
 }
 
-/// Decoded in hardware and in software, each frame through the app's own path.
 #[cfg(target_os = "linux")]
 #[test]
 fn every_codec_looks_the_same_as_decoded_in_software() {
@@ -452,7 +449,7 @@ fn only_the_picture_inside_the_cropping_is_shown() {
     if skip("only_the_picture_inside_the_cropping_is_shown") {
         return;
     }
-    // Blurred, so that only a shifted picture differs, not the way chroma is scaled.
+    // Blurred, so that only a shifted picture differs, not the chroma scaling.
     let args = [
         "-vf",
         "gblur=sigma=6",
@@ -464,7 +461,7 @@ fn only_the_picture_inside_the_cropping_is_shown() {
     assert!(matches_software("crop.mp4", "640x360", &args));
 }
 
-/// Sharp and without colour, so that being off by one pixel shows, and nothing else does.
+/// Sharp and without colour, so that only being off by a pixel shows.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_container_crop_is_exact_to_the_pixel() {
@@ -505,7 +502,6 @@ fn a_container_crop_is_exact_to_the_pixel() {
     }
 }
 
-/// False when the GPU does not decode this stream.
 #[cfg(target_os = "linux")]
 fn matches_software(name: &str, size: &str, args: &[&str]) -> bool {
     let dir = tempfile::tempdir().unwrap();
@@ -517,7 +513,7 @@ fn same_as_software(clip: &std::path::Path, limit: f64) -> bool {
     let _gpu_lock = gpu_lock();
     let name = clip.file_name().unwrap().to_string_lossy();
     let gpu = open_gpu().unwrap();
-    let importer = create_importer(&gpu).unwrap();
+    let importer = create_importer(&gpu);
     let (hard, hardware) = decode_all(clip, HwPreference::Auto);
     let (soft, _) = decode_all(clip, HwPreference::Off);
     assert_eq!(hard.len(), soft.len(), "{name}");

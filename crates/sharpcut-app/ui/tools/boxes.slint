@@ -2,7 +2,6 @@ import { AppState } from "../state.slint";
 import { Theme } from "../theme.slint";
 
 export struct BoxRow {
-    // Fractions of the picture.
     x: float,
     y: float,
     w: float,
@@ -11,7 +10,6 @@ export struct BoxRow {
     score: int,
 }
 
-// Detected boxes over the video, placed the way the picture is.
 export component BoxOverlay inherits Rectangle {
     in property <[BoxRow]> boxes;
     clip: true;

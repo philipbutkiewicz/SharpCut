@@ -1,5 +1,3 @@
-//! Merge planner and the merge job, lossless or re-encoded to match.
-
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
@@ -39,11 +37,9 @@ use crate::messages::{MessageKey, SOURCE_SHORT};
 
 const LOG_MARKER: &str = "SharpCut merge log\n";
 
-/// An output track: one stream index per input.
 struct Track {
     kind: StreamType,
     sources: Vec<Option<usize>>,
-    /// The followed input, whose language and tags the track takes.
     tags_from: Option<usize>,
 }
 
@@ -56,7 +52,6 @@ impl Track {
         }
     }
 
-    /// The input and stream the output's parameters come from.
     fn first<'a>(&self, inputs: &[&'a InputInfo]) -> Option<(usize, &'a SourceStream)> {
         let (n, index) = self
             .sources
@@ -87,8 +82,7 @@ fn language(s: &SourceStream) -> Option<&str> {
 fn config(s: &SourceStream) -> Vec<u8> {
     let mut data = s.extradata.clone();
     match s.codec.as_str() {
-        // STREAMINFO: block sizes, then rate, channels and depth. Frame sizes,
-        // length and checksum differ from file to file.
+        // STREAMINFO: block sizes and format only; frame sizes, length, checksum vary per file.
         "flac" if data.len() >= 14 => {
             let mut out = data[..4].to_vec();
             out.extend_from_slice(&data[10..13]);
@@ -113,8 +107,7 @@ fn compatible(a: &SourceStream, b: &SourceStream) -> bool {
     }
     // SAFETY: the parameters own a valid AVCodecParameters for their whole life.
     let profile = |s: &SourceStream| unsafe { (*s.params.as_ptr()).profile };
-    // AAC-LC comes with a config (MP4, MKV) or as ADTS without one; the join
-    // converts between the two.
+    // AAC-LC is raw with config (MP4, MKV) or ADTS; the join converts between them.
     let adts =
         a.codec == "aac" && profile(a) == 1 && (a.extradata.is_empty() || b.extradata.is_empty());
     profile(a) == profile(b)
@@ -122,7 +115,6 @@ fn compatible(a: &SourceStream, b: &SourceStream) -> bool {
         && (adts || config(a) == config(b))
 }
 
-/// The lines of an ASS or VobSub header that change how events look.
 fn style_header(s: &SourceStream) -> Vec<String> {
     let wanted: &[&str] = match s.codec.as_str() {
         "ass" | "ssa" => &["Style:", "PlayRes", "ScaledBorderAndShadow", "WrapStyle"],
@@ -139,10 +131,8 @@ fn style_header(s: &SourceStream) -> Vec<String> {
 
 const KINDS: [StreamType; 2] = [StreamType::Audio, StreamType::Subtitle];
 
-/// Whether two streams may share an output track.
 type Matches = fn(&SourceStream, &SourceStream) -> bool;
 
-/// Re-encoded audio takes any audio; subtitles are still copied.
 fn same_kind(a: &SourceStream, b: &SourceStream) -> bool {
     a.kind == b.kind && (a.kind == StreamType::Audio || a.codec == b.codec)
 }
@@ -164,7 +154,7 @@ fn follow(inputs: &[&InputInfo], reference: usize, matches: Matches) -> Vec<Trac
             continue;
         }
         let mut used = HashSet::new();
-        // Every language match first, so that order cannot take another track's.
+        // Every language match first, so order cannot take another track's.
         for by_language in [true, false] {
             for (t, want) in tracks.iter_mut().zip(&wanted) {
                 if t.sources[n].is_some() {
@@ -292,7 +282,6 @@ fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
     s.kind == StreamType::Data && s.codec == "bin_data" && input.media.container.contains("mov")
 }
 
-/// False when the video cannot be joined as it is. A warning does not count.
 fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<ToolIssue>) -> bool {
     let before = issues.len();
     for input in inputs {
@@ -365,7 +354,7 @@ fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<To
     !issues[before..].iter().any(|i| i.blocks)
 }
 
-/// Reads the head of the file. A file that cannot be read fails in the job.
+/// A file that cannot be read fails in the job.
 fn head(input: &InputInfo) -> Option<(usize, StreamIndex)> {
     let v = input.params.video.as_ref()?;
     let zero = Timestamp::new(0, input.media.start.tb);
@@ -530,7 +519,6 @@ fn lossless(
     vec![job_spec(req, inputs, job, None, preview, warnings)]
 }
 
-/// Re-encode to match: size and frame rate of the first file unless set.
 fn matched(
     req: &ToolRequest,
     inputs: &[&InputInfo],
@@ -541,7 +529,7 @@ fn matched(
     preview: &mut ToolPreview,
 ) -> Vec<JobSpec> {
     let container = options.container;
-    // Room for the player; on Windows the low priority does not reach encoder threads.
+    // Room for the player; on Windows low priority does not reach encoder threads.
     let threads = thread::available_parallelism()
         .map_or(1, |n| n.get())
         .saturating_sub(2)
@@ -738,7 +726,7 @@ fn unsupported(input: &InputInfo, stream: &str, container: Container) -> ToolIss
     )
 }
 
-/// As media's join takes copied audio: one set of parameters decodes both.
+/// As media's join takes copied audio.
 fn copyable(a: &SourceStream, b: &SourceStream) -> bool {
     // SAFETY: the parameters own a valid AVCodecParameters for their whole life.
     let shape = |s: &SourceStream| unsafe {
@@ -751,7 +739,6 @@ fn copyable(a: &SourceStream, b: &SourceStream) -> bool {
         && a.extradata == b.extradata
 }
 
-/// What the encoder of one output track cannot take, and what it changes.
 fn audio_checks(
     inputs: &[&InputInfo],
     track: &Track,
@@ -809,7 +796,6 @@ fn audio_checks(
     }
 }
 
-/// The encoder settings and the software encoder to retry with.
 fn video_target(
     inputs: &[&InputInfo],
     env: &ToolEnv,
@@ -964,7 +950,7 @@ fn has_dolby_vision(s: &SourceStream) -> bool {
     }
 }
 
-// The engine has no FFmpeg bindings of its own, so the enum is compared by name.
+// No FFmpeg bindings here, so the enum is compared by name.
 fn transfer(input: &InputInfo) -> Option<String> {
     let v = input.params.video.as_ref()?;
     let s = stream(input, v.stream)?;
@@ -1015,7 +1001,6 @@ fn join_tracks(tracks: Vec<Track>) -> Vec<JoinTrack> {
         .collect()
 }
 
-/// `used`: the (input position, stream) pairs of the output's tracks.
 fn list_dropped(
     inputs: &[&InputInfo],
     container: Container,
@@ -1096,7 +1081,6 @@ fn subtitle_styles(inputs: &[&InputInfo], tracks: &[Track], issues: &mut Vec<Too
     }
 }
 
-/// Chapter titles, one per input.
 fn titles(
     inputs: &[&InputInfo],
     container: Container,
@@ -1122,8 +1106,7 @@ fn titles(
     Vec::new()
 }
 
-/// Names the output and checks its space. None if anything blocks; else the
-/// output and the job's warnings.
+/// `None` if anything blocks.
 fn finish(
     req: &ToolRequest,
     inputs: &[&InputInfo],
@@ -1194,18 +1177,14 @@ fn job_spec(
 
 #[derive(Clone)]
 struct Encode {
-    /// `output` is set to the part file when the job runs.
     job: TranscodeJob,
-    /// Set for a hardware encoder that has a software one to fall back on.
     software: Option<String>,
 }
 
 #[derive(Clone)]
 struct MergeWork {
     inputs: Vec<InputInfo>,
-    /// `output` is the planned name; the join or encode writes its part file.
     job: JoinJob,
-    /// Set for a re-encode; `job` then only describes it.
     encode: Option<Encode>,
     holds: Vec<Arc<RemoteHold>>,
     dropped: Vec<DroppedStream>,
@@ -1227,7 +1206,7 @@ impl From<MessageKey> for Stop {
 }
 
 impl MergeWork {
-    /// The output, and whether a source is damaged or cut off.
+    /// (output, source short)
     fn merge(
         &self,
         ctx: &JobCtx<TaskProgress>,

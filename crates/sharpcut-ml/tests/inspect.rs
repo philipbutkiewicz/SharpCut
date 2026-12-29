@@ -23,7 +23,6 @@ impl Fixture {
     }
 }
 
-/// An export with 18 classes and 2100 boxes.
 fn yolo_like(input: &[i64], meta: &[(&str, &str)]) -> Vec<u8> {
     let mut values = vec![0.0f32; 22 * 2100];
     for (attr, v) in [(0, 80.0), (1, 80.0), (2, 160.0), (3, 160.0), (4 + 3, 0.9)] {
@@ -84,7 +83,6 @@ fn what_cannot_be_read_from_the_file_is_asked_for() {
 fn other_common_shapes_are_recognised() {
     let f = fixture();
     let cases: [(&[u64], Layout, usize); 4] = [
-        // 2100 cells at 320.
         (&[1, 2100, 7], Layout::Yolox, 2),
         (&[1, 6300, 7], Layout::YoloxDecoded, 2),
         (&[1, 300, 6], Layout::Boxes, 80),
@@ -104,7 +102,6 @@ fn other_common_shapes_are_recognised() {
         );
         fs::remove_file(path).unwrap();
     }
-    // Raw YOLOX holds logarithms; large sizes mean the graph already decoded them.
     let mut values = vec![0.0f32; 2100 * 7];
     values[2] = 160.0;
     let path = f.onnx(
@@ -120,7 +117,6 @@ fn other_common_shapes_are_recognised() {
 #[test]
 fn a_model_that_is_no_detector_is_refused() {
     let f = fixture();
-    // A mask per pixel.
     let path = f.onnx(
         "c.onnx",
         constant(&[1, 3, 32, 32], &[1, 1, 8, 8], &[0.0; 64], &[]),
@@ -183,7 +179,6 @@ fn editing_is_checked_against_the_model() {
 #[test]
 fn a_file_the_draft_cannot_place_still_gets_one_to_correct() {
     let f = fixture();
-    // Two outputs no layout takes.
     let path = f.onnx(
         "odd.onnx",
         testmodel::constants(
@@ -200,7 +195,6 @@ fn a_file_the_draft_cannot_place_still_gets_one_to_correct() {
     assert!(draft.need_classes && !draft.need_size);
     assert_eq!(draft.manifest.input.width, 32);
     assert_eq!(draft.manifest.name, "odd");
-    // Not a picture model.
     let path = f.onnx("flat.onnx", constant(&[1, 10], &[1, 2], &[0.0; 2], &[]));
     assert!(sharpcut_ml::fallback(&path).is_err());
     assert!(sharpcut_ml::fallback(&f.onnx("junk.onnx", b"junk".to_vec())).is_err());

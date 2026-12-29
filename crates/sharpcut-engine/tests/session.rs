@@ -159,7 +159,6 @@ impl Rig {
     fn open(&self, media: &Path) {
         let m = self.log.mark();
         self.send(UiCommand::OpenMedia(vec![media.to_path_buf()]));
-        // The last of the three events an open publishes.
         assert!(
             self.log.wait_after(m, 1, is_markers),
             "no MarkersChanged after open"
@@ -269,7 +268,6 @@ fn closing_saves_the_project_and_reports_the_empty_state() {
     );
     let saved = wait_project(&r.implicit(&s.path), |p| p.segments.len() == 1);
     assert_eq!(saved.segments[0].end, EndSpec::At(ms(2000)));
-    // Closing twice is harmless.
     r.send(UiCommand::Close);
     r.open(&s.path);
 }
@@ -527,7 +525,6 @@ fn opening_a_v1_project_again_reuses_its_conversion() {
         wait_project(&v1dir.path().join("old.sharpcut"), |p| {
             p.segments.len() == 1
         });
-        // Waits for the save to finish.
         close(&r);
     }
     assert_eq!(listing(v1dir.path()), ["old.json", "old.sharpcut"]);
@@ -615,7 +612,6 @@ fn rapid_edits_keep_project_parseable() {
     sleep(Duration::from_millis(800));
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     assert!(reader.join().unwrap() > 0);
-    // The controller may still be working through the queue on a loaded machine.
     let latest = || r.log.all().iter().filter_map(segments_of).next_back();
     wait_project(&path, |p| {
         latest().is_some_and(|l| p.segments.len() == l.len())
@@ -866,7 +862,7 @@ impl Rig {
     }
 }
 
-/// Within half a 25 fps frame: the clock lands on a frame whose pts depends on the encoder's start offset.
+/// The clock lands on a frame whose pts depends on the encoder's start offset.
 fn wait_clock_past(r: &Rig, t: sharpcut_media::Timestamp) {
     let t0 = Instant::now();
     while r.session.clock().now() < t {
@@ -1377,7 +1373,7 @@ fn project_for(media: &Path, segment: (i64, i64)) -> Project {
     }
 }
 
-/// B is 4 s long, A is 3 s: a segment at 3.5 s survives only if B's own duration is used.
+/// B is 4 s long, A is 3 s: a segment at 3.5 s survives only with B's own duration.
 fn late_segment_survives(r: &Rig, m: usize) {
     assert!(
         r.log
@@ -2017,7 +2013,7 @@ fn rejections(r: &Rig, key: MessageKey) -> usize {
         .count()
 }
 
-/// Within half a 25 fps frame: the clock lands on a frame whose pts depends on the encoder's start offset.
+/// The clock lands on a frame whose pts depends on the encoder's start offset.
 fn wait_clock(r: &Rig, t_ms: i64) {
     let deadline = Instant::now() + WAIT;
     loop {
@@ -2055,7 +2051,7 @@ fn segment_navigation_moves_the_clock_and_selects() {
     r.at(4000);
     let segs = r.edit_ok(UiCommand::SetEnd);
     let (a, b) = (segs[0].id, segs[1].id);
-    // Seeks settle on the 40 ms frame grid; off-grid starts only read back while the clock is held.
+    // Seeks settle on the 40 ms grid; off-grid starts only read back while the clock is held.
     let nav = |cmd: UiCommand, from: i64, to: Option<(i64, _)>| {
         r.at(from);
         wait_clock(&r, from);
@@ -2341,7 +2337,6 @@ fn a_sidecar_after_a_gap_in_the_numbering_is_still_found() {
     );
 }
 
-/// Cuts 1.0-2.0 s and 2.4-3.0 s; the playhead is left in the gap at 2.2 s.
 fn two_cuts(r: &Rig) -> (SegmentId, SegmentId) {
     cut_1_to_2(r);
     r.at(2400);
@@ -2357,7 +2352,6 @@ fn two_cuts(r: &Rig) -> (SegmentId, SegmentId) {
     (segs[0].id, segs[1].id)
 }
 
-/// The selections reported since `mark`, once everything sent so far has been handled.
 fn selections(r: &Rig, mark: usize) -> Vec<Option<SegmentId>> {
     sleep(Duration::from_millis(300));
     r.log
@@ -2479,7 +2473,6 @@ fn the_view_is_saved_into_an_existing_project_on_close_and_restored() {
     assert!(!side.with_extension("sharpcut.bak").exists());
 }
 
-/// A folder of three videos (clip1, clip2, clip10), one broken one and a text file.
 fn video_folder(d: &Dirs) -> (PathBuf, Vec<PathBuf>) {
     let a = generate(Sample::AvH264);
     let b = generate(Sample::AvSecond);
@@ -2779,7 +2772,6 @@ fn a_read_only_folder_left_while_loading_keeps_the_cuts() {
     assert!(restored, "cuts not restored");
 }
 
-/// Auto-save off: an explicit project with three cuts, saved, then its media moved away.
 fn saved_then_lost(d: &Dirs) -> (PathBuf, PathBuf, TempDir) {
     let s = generate(Sample::AvH264);
     let media = tempfile::tempdir().unwrap();
@@ -2893,7 +2885,6 @@ fn unsaved(on: bool) -> impl Fn(&SessionEvent) -> bool {
     move |e| matches!(e, SessionEvent::Unsaved(u) if *u == on)
 }
 
-/// Auto-save off, Save As, then one more cut.
 fn unsaved_cut(r: &Rig, d: &Dirs, media: &Path) -> PathBuf {
     r.open(media);
     let proj = d.data.join("p.sharpcut");
@@ -3065,7 +3056,7 @@ fn editing_with_no_video_is_rejected() {
     }
 }
 
-/// Copies of the samples, so a file beside them is not seen by other tests.
+/// Copies, so a file beside them is not seen by other tests.
 fn own_copy(dir: &Path, sample: Sample, name: &str) -> PathBuf {
     let to = dir.join(name);
     fs::copy(&generate(sample).path, &to).unwrap();
@@ -3257,7 +3248,6 @@ fn an_added_video_brings_its_llc_in_one_undo_step() {
     assert_eq!(names(&r.edit_ok(UiCommand::Redo)), ["a.mp4", "one", "two"]);
 }
 
-/// Names, bytes and times of everything in the folder.
 fn on_disk(dir: &Path) -> Vec<(String, Vec<u8>, std::time::SystemTime)> {
     listing(dir)
         .into_iter()

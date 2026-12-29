@@ -1,5 +1,3 @@
-//! Used only by the controller thread.
-
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -58,14 +56,12 @@ struct Entry {
     kind: JobKind,
     title: String,
     inputs: Vec<PathBuf>,
-    /// Jobs pending when this one was queued.
     ahead: Vec<JobId>,
     state: JobState,
     progress: Option<TaskProgress>,
     report: TaskReport,
-    /// Until it starts.
     work: Option<Box<dyn Work>>,
-    /// Taken before `work` is consumed by running it.
+    /// Taken before running consumes `work`.
     retry: Option<Box<dyn Work>>,
 }
 
@@ -79,7 +75,6 @@ impl Entry {
     }
 }
 
-/// Jobs queued together whose sources are judged together.
 struct Run {
     mode: AfterMode,
     jobs: Vec<RunJob>,
@@ -92,11 +87,9 @@ struct RunJob {
     outcome: Option<Outcome>,
 }
 
-/// A run whose jobs all ended.
 #[derive(Debug)]
 pub struct EndedRun {
     pub mode: AfterMode,
-    /// The first job's title, or a count of them.
     pub title: String,
     pub outcomes: Vec<Outcome>,
 }
@@ -114,14 +107,12 @@ pub struct Queue {
     runs: Vec<Run>,
     post: Post,
     runner: JobRunner,
-    /// The runner numbers its jobs itself, so its handle is matched to ours here.
+    /// The runner numbers its jobs itself.
     running: Option<(JobId, JobHandle)>,
     cancelling: bool,
-    /// The queue is paused: new jobs arrive paused.
     held: bool,
     jobs: Vec<Entry>,
     open_sources: Vec<PathBuf>,
-    /// Outputs of this session's jobs.
     written: Vec<(JobId, PathBuf)>,
     protected: Protected,
     last_id: u64,
@@ -149,7 +140,7 @@ impl Queue {
         self.push_run(vec![spec])[0]
     }
 
-    /// The specs form one run: their sources are judged when the last one ended.
+    /// The sources are judged when the last one ended.
     pub fn push_run(&mut self, specs: Vec<JobSpec>) -> Vec<JobId> {
         let mut run = Run {
             mode: AfterMode::Keep,
@@ -204,7 +195,6 @@ impl Queue {
         id
     }
 
-    /// `Some` when a job progressed or, with a report, finished.
     pub fn on_msg(&mut self, msg: QueueMsg) -> Option<(JobId, Option<TaskReport>)> {
         let QueueMsg::Job(event) = msg;
         let (id, handle) = self.running.as_ref()?;
@@ -226,7 +216,6 @@ impl Queue {
         }
     }
 
-    /// A queued job ends here and now, a running one with its report.
     pub fn cancel(&mut self, id: JobId) {
         if let Some((running, handle)) = &self.running
             && *running == id
@@ -261,8 +250,6 @@ impl Queue {
         }
     }
 
-    /// A running job stops at its next checkpoint and keeps its place; a
-    /// waiting one is passed over.
     pub fn pause(&mut self, id: JobId) {
         let running = self.running.as_ref().filter(|r| r.0 == id);
         if running.is_some() && self.cancelling {
@@ -328,7 +315,6 @@ impl Queue {
         self.jobs.retain(Entry::pending);
     }
 
-    /// The open project's clips, always protected.
     pub fn set_open_sources(&mut self, paths: Vec<PathBuf>) {
         self.open_sources = paths;
         self.refresh_protected();
@@ -351,7 +337,6 @@ impl Queue {
             .collect()
     }
 
-    /// Runs whose jobs all ended, each once.
     pub fn take_ended_runs(&mut self) -> Vec<EndedRun> {
         self.settle_runs();
         let (ended, open): (Vec<Run>, Vec<Run>) = std::mem::take(&mut self.runs)
@@ -372,7 +357,6 @@ impl Queue {
             .collect()
     }
 
-    /// What the files of a finished run are judged against.
     pub fn world(&self) -> World {
         World {
             open: self.open_sources.clone(),
@@ -409,7 +393,6 @@ impl Queue {
         self.jobs.iter().any(Entry::pending)
     }
 
-    /// Cancels everything and joins.
     pub fn shutdown(&mut self) {
         self.cancel_all();
         if let Some((id, handle)) = self.running.take() {
@@ -422,7 +405,6 @@ impl Queue {
         }
     }
 
-    /// A queue with nothing left paused is not paused.
     fn release_hold(&mut self) {
         self.held &= self.jobs.iter().any(|e| e.state == JobState::Paused);
     }
@@ -477,7 +459,6 @@ impl Queue {
             let sink = Arc::new(move |event| post(QueueMsg::Job(event)));
             match self.runner.spawn(job, sink) {
                 Ok(handle) => self.running = Some((id, handle)),
-                // No thread to be had.
                 Err(_) => {
                     self.finish(id, QueuedJob::failed());
                 }
@@ -494,7 +475,6 @@ impl Queue {
     }
 }
 
-/// Done with no failed, skipped or cancelled part.
 fn clean(e: &Entry) -> bool {
     let parts_done = e.report.export.as_ref().is_none_or(|x| {
         x.error.is_none()
@@ -507,7 +487,6 @@ fn clean(e: &Entry) -> bool {
     e.state == JobState::Done && e.report.error.is_none() && !e.report.cancelled && parts_done
 }
 
-/// True when writing `b` would write over `a`.
 pub(crate) fn same_place(a: &Path, b: &Path) -> bool {
     if a == b || same_file(a, b) {
         return true;
@@ -526,7 +505,6 @@ pub(crate) fn same_place(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Canonical spelling, also for a path whose tail does not exist.
 fn resolved(path: &Path) -> PathBuf {
     let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     if let Ok(c) = std::fs::canonicalize(&abs) {

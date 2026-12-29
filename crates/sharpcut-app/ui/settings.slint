@@ -47,7 +47,6 @@ export component SettingsDialog inherits Rectangle {
         title: @tr("Settings");
         open: AppState.settings-open;
         card-width: 600px;
-        // The height follows the tab; the tabs stay put.
         top: root.height * 0.08;
         primary-text: @tr("OK");
         primary-icon: Icons.check;
@@ -90,7 +89,6 @@ export component SettingsDialog inherits Rectangle {
 
         ScrollArea {
             height: max(120px, min(page.preferred-height, root.height - 210px));
-            // The last two tabs scroll their own lists.
             content-height: AppState.settings-tab >= 3 ? self.height : page.preferred-height;
 
             page := VerticalLayout {

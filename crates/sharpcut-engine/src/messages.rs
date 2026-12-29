@@ -6,9 +6,8 @@ use crate::fs_profile::{FileSizeProblem, LengthUnit, PathProblem};
 use crate::naming::{NameProblem, NamesError, TemplateIssue, TemplateIssueKind};
 use crate::segments::EditRejected;
 
-// scripts/i18n.sh extracts msgids from the `msgid` and `plural_msgid` matches
-// below with a regex: keep each arm as `MessageKey::Name .. => "literal"` (or
-// `Some("literal")`), with a plain string literal and no concatenation.
+// scripts/i18n.sh reads the arms of `msgid` and `plural_msgid` by regex: keep each as
+// `MessageKey::Name .. => "literal"` or `Some("literal")`, no concatenation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessageKey {
     RemoteUnreachable,
@@ -56,7 +55,7 @@ pub enum MessageKey {
     SegmentsWithoutEnd {
         count: usize,
     },
-    /// Spans are byte offsets into the template.
+    /// Byte offsets into the template.
     TemplateUnknownVariable {
         name: String,
         start: usize,
@@ -144,7 +143,6 @@ pub enum MessageKey {
         count: usize,
     },
     SessionFolderNoVideos,
-    // export
     ExportUnavailable,
     ExportNoSegments,
     ExportOpenSegments {
@@ -240,7 +238,6 @@ pub enum MessageKey {
     ExportRotationLost {
         container: String,
     },
-    /// The source container cannot take these streams.
     ExportContainerChanged {
         wanted: String,
         used: String,
@@ -250,7 +247,6 @@ pub enum MessageKey {
     },
     ExportUnsupportedMedia,
     ExportMuxFailed,
-    // tools
     ToolInputChanged {
         name: String,
     },
@@ -331,11 +327,9 @@ pub enum MessageKey {
         name: String,
         container: String,
     },
-    /// Rotate and Resize, which have no Deinterlace.
     ToolTransformInterlaced {
         name: String,
     },
-    /// `player` is one that was tested.
     ToolRotationIgnored {
         name: String,
         container: String,
@@ -401,8 +395,7 @@ pub enum MessageKey {
     ObjectsMedia,
 }
 
-/// The warning of a job that could not read all its source promises. The source is then kept,
-/// whatever the job was told to do with it.
+/// The source is then kept, whatever the job was told to do with it.
 pub const SOURCE_SHORT: MessageKey = MessageKey::MediaTruncatedPartial;
 
 impl MessageKey {
@@ -539,7 +532,6 @@ impl MessageKey {
             MessageKey::SessionSidecarNotWritable => {
                 "The project could not be saved next to the video, it is kept in the app data folder instead"
             }
-            // export
             MessageKey::ExportUnavailable => "An export is already running",
             MessageKey::ExportNoSegments => "There are no segments to export",
             MessageKey::ExportOpenSegments { .. } => "Segment {names} has no end",
@@ -618,7 +610,6 @@ impl MessageKey {
             MessageKey::ExportDone { .. } => "{count} file exported",
             MessageKey::ExportUnsupportedMedia => "This media cannot be exported",
             MessageKey::ExportMuxFailed => "The output file could not be written",
-            // tools
             MessageKey::ToolInputChanged { .. } => "{name} changed since it was added",
             MessageKey::ToolInputUnreadable { .. } => "{name} could not be read",
             MessageKey::ToolNeedsFolder => "Choose an output folder for addresses",

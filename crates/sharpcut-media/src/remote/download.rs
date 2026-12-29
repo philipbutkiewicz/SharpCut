@@ -1,6 +1,3 @@
-//! Whole files fetched ahead of use: `downloads/<name>-<key>.<ext>` in the
-//! cache folder, next to a `.meta` file that says what it is a copy of.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -17,14 +14,13 @@ const TICK: Duration = Duration::from_millis(50);
 const HEAD_WAIT: Duration = Duration::from_secs(40);
 const CHUNK: usize = 64 * 1024;
 const MAGIC: &str = "SCD1";
-/// About how much of an unfinished download a cancel, a quit or a power loss can cost.
+/// About how much of a download a cancel, a quit or a power loss can cost.
 const SYNC_EVERY: Duration = Duration::from_secs(1);
 
-/// What a finished download is a copy of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Local {
     pub path: PathBuf,
-    /// As the server announced it, 0 if it did not: the same as a block cache reports.
+    /// 0 if the server did not say, as a block cache reports.
     pub size: u64,
     pub validator: String,
     pub mtime_ms: i64,
@@ -32,7 +28,7 @@ pub(super) struct Local {
 
 struct Meta {
     local: Local,
-    /// Bytes the file has when complete; before that, how many are known to be on disk.
+    /// Bytes when complete; before that, those known to be on disk.
     actual: u64,
     done: bool,
 }
@@ -58,7 +54,6 @@ fn clean(text: &str, max: usize) -> String {
         .collect()
 }
 
-/// `name-<8 hex>.ext`, the name from the address.
 fn file_name(path: &Path, key: &str) -> String {
     let name = super::name(path);
     let name = name.to_string_lossy();
@@ -136,7 +131,6 @@ fn discard(file: &Path) {
     }
 }
 
-/// A finished copy that is whole on disk.
 fn finished(file: &Path) -> Option<Local> {
     let meta = read_meta(file)?;
     let len = fs::metadata(file).ok()?.len();
@@ -147,12 +141,10 @@ pub(super) fn adopt(url: &Path, local: Local) {
     registry(|r| r.locals.insert(url.to_path_buf(), local));
 }
 
-/// The file that stands in for the address while it is in use.
 pub fn local_copy(path: &Path) -> Option<PathBuf> {
     registry(|r| r.locals.get(path).map(|l| l.path.clone()))
 }
 
-/// Size and stand-in for the modification time, as an open source would give.
 pub fn local_identity(path: &Path) -> Option<(u64, i64)> {
     registry(|r| {
         let l = r.locals.get(path)?;
@@ -160,15 +152,12 @@ pub fn local_identity(path: &Path) -> Option<(u64, i64)> {
     })
 }
 
-/// A finished download of this address, if any, whether or not it is in use.
 pub fn has_download(path: &Path, credentials: Option<Credentials>) -> bool {
     let login = credentials.or_else(|| registry(|r| r.logins.get(path).cloned()));
     target(path, login.as_ref()).is_ok_and(|f| finished(&f).is_some())
 }
 
-/// Uses a finished download of the address for reading, when the server says
-/// it is still the same file. A server that cannot be asked leaves it in use;
-/// a changed file is deleted. Honours [`super::with_cancel`].
+/// A server that cannot be asked leaves it in use; a changed file is deleted.
 pub fn attach(path: &Path, credentials: Option<Credentials>) -> Result<bool, RemoteError> {
     if local_copy(path).is_some() {
         return Ok(true);
@@ -205,7 +194,6 @@ pub fn attach(path: &Path, credentials: Option<Credentials>) -> Result<bool, Rem
     Ok(true)
 }
 
-/// Bytes the downloads take.
 pub(super) fn size() -> u64 {
     let Ok(entries) = fs::read_dir(dir()) else {
         return 0;
@@ -217,7 +205,6 @@ pub(super) fn size() -> u64 {
         .sum()
 }
 
-/// Removes every download that is not in use.
 pub(super) fn clear() {
     let Ok(entries) = fs::read_dir(dir()) else {
         return;
@@ -241,7 +228,7 @@ pub(super) fn clear() {
     }
 }
 
-/// Not cleared with the cache: a download under way, or a finished one about to be used.
+/// Kept while cache is cleared: a download under way, or one about to be used.
 struct InUse(String);
 
 impl InUse {
@@ -272,7 +259,6 @@ enum Msg {
     Fail(RemoteError),
 }
 
-/// One request on its own thread, so that waiting for it can be cancelled.
 fn stream(transport: Arc<dyn Transport>, offset: u64) -> Receiver<Msg> {
     let (tx, rx) = mpsc::sync_channel(16);
     thread::spawn(move || {
@@ -321,18 +307,14 @@ fn disk(e: &io::Error) -> RemoteError {
     }
 }
 
-/// An unfinished download that a new request can continue, and from where. Not by the length of
-/// the file: after a power loss its end can be zeros.
+/// Not by the file length: after a power loss its end can be zeros.
 fn resumable(part: &Path, file: &Path) -> Option<(u64, Meta)> {
     let meta = read_meta(file).filter(|m| !m.done && !m.local.validator.is_empty())?;
     let len = fs::metadata(part).ok()?.len().min(meta.actual);
     (len > 0 && meta.local.size > 0 && len <= meta.local.size).then_some((len, meta))
 }
 
-/// Network. Fetches all of the file (an http or https address) into the
-/// downloads folder and puts it in use for reading. A finished copy that is
-/// still current is not fetched again; an unfinished one is continued where
-/// the server allows. `progress` gets bytes so far and the total, when known.
+/// Network. An unfinished download is continued where the server allows.
 pub fn download(
     path: &Path,
     credentials: Option<Credentials>,
@@ -382,7 +364,6 @@ pub fn download(
     Ok(file)
 }
 
-/// Whether the server still has what `local` is a copy of.
 fn fresh(path: &Path, local: &Local, cancel: CancelCheck) -> Result<bool, RemoteError> {
     let (send, receive) = mpsc::channel();
     let path = path.to_path_buf();
@@ -511,7 +492,7 @@ fn fetch_into(
     });
     match got {
         Ok(()) => syncer.finish(written, cancel)?,
-        // The disk may be what is slow: what it has not said yet is fetched again.
+        // The disk may be what is slow: what it has not confirmed is fetched again.
         Err(e @ RemoteError::Cancelled) => {
             if let Ok(Some(known)) = syncer.poll() {
                 note(known);
@@ -534,7 +515,6 @@ fn fetch_into(
     Ok(done.local)
 }
 
-/// Writes what arrives until the end. `wrote` is told now and then.
 fn receive(
     rx: &Receiver<Msg>,
     out: &mut File,
@@ -569,10 +549,9 @@ fn receive(
     Ok(())
 }
 
-/// Syncs a growing file behind the back of its writer, who would otherwise wait for the disk.
+/// Syncs behind the writer's back, who would otherwise wait for the disk.
 struct Syncer {
     file: File,
-    /// Bytes at the last sync asked for, and when that was.
     asked: u64,
     last: Option<Instant>,
     running: Option<(u64, Receiver<io::Result<()>>)>,
@@ -602,12 +581,10 @@ impl Syncer {
         Ok(())
     }
 
-    /// How many bytes are on disk, when that has just become known.
     fn poll(&mut self) -> Result<Option<u64>, RemoteError> {
         self.wait(Duration::ZERO)
     }
 
-    /// `None` when nothing is running or it takes longer than `limit`.
     fn wait(&mut self, limit: Duration) -> Result<Option<u64>, RemoteError> {
         let Some((bytes, result)) = &self.running else {
             return Ok(None);
@@ -624,7 +601,7 @@ impl Syncer {
         }
     }
 
-    /// Waits until all of it is on disk. A cancel leaves the sync behind: it cannot be stopped.
+    /// A cancel leaves the sync behind: it cannot be stopped.
     fn finish(&mut self, written: u64, cancel: CancelCheck) -> Result<(), RemoteError> {
         while self.running.is_some() || self.asked != written {
             if self.running.is_none() {
@@ -685,7 +662,6 @@ mod tests {
         assert!(!part.exists() && !meta.exists());
     }
 
-    /// What a power loss in the middle of a transfer can still count on.
     #[test]
     fn a_transfer_under_way_notes_how_much_is_on_disk() {
         let (_one, _dir) = alone();
@@ -705,7 +681,6 @@ mod tests {
         release(&url);
     }
 
-    /// 40 MB without a gap, about ten seconds long.
     fn steady() -> (Server, PathBuf) {
         let server = Server::http();
         server.put(
@@ -761,7 +736,6 @@ mod tests {
         PAUSED.store(true, Ordering::SeqCst);
         let (send, ended) = mpsc::channel();
         thread::spawn(move || {
-            // Blocks like the check of a paused job.
             let cancel = || {
                 while PAUSED.load(Ordering::SeqCst) && WRITTEN.load(Ordering::SeqCst) > 0 {
                     thread::sleep(Duration::from_millis(5));
@@ -799,14 +773,12 @@ mod tests {
         let got = download(&url, None, &|_, _| {}, &|| false);
         assert_eq!(got, Err(RemoteError::Cache));
         let kept = resumable(&with_suffix(&file, ".part"), &file).map_or(0, |r| r.0);
-        // How far the syncs before the loss had come; nothing lost may be in it.
         assert!(!file.exists() && kept < 5 << 20, "{kept}");
         let file = download(&url, None, &|_, _| {}, &|| false).unwrap();
         assert!(fs::read(file).unwrap() == data);
         release(&url);
     }
 
-    /// A download from `server`, cancelled while the disk is stuck in a sync.
     fn cancel_while_the_disk_hangs(server: &Server) -> (PathBuf, Option<RemoteError>) {
         static STUCK: AtomicBool = AtomicBool::new(false);
         static CANCEL: AtomicBool = AtomicBool::new(false);

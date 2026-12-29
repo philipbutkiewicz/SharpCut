@@ -1,6 +1,3 @@
-//! Temporary folders of two-pass encodes that a crash, or another program holding their files
-//! open, left behind.
-
 use std::path::Path;
 
 use sharpcut_media::transcode::STATS_PREFIX;
@@ -23,7 +20,6 @@ fn remove_in(temp: &Path) {
     }
 }
 
-/// The process in a folder name.
 fn maker(name: &str) -> Option<u32> {
     let (pid, number) = name.strip_prefix(STATS_PREFIX)?.split_once('-')?;
     number.parse::<u64>().ok()?;

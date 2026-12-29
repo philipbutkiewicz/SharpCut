@@ -1,5 +1,3 @@
-//! Exact cut of an MKV through the real Session: the dialog must ask, then export.
-
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

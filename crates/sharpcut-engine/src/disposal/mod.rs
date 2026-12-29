@@ -1,5 +1,4 @@
-//! After a job finishes: which source files may be listed or deleted, and doing it.
-//! No UI. Nothing here deletes unless asked, and a doubt keeps the file.
+//! Nothing here deletes unless asked, and a doubt keeps the file.
 
 mod assess;
 #[cfg(target_os = "linux")]

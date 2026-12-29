@@ -1,5 +1,3 @@
-//! Reads the headers of a tool input.
-
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -17,8 +15,7 @@ use crate::export::planner::{
 use crate::messages::MessageKey;
 use crate::store::MediaIdentity;
 
-/// A URL may carry a login and a query. Network and disk: call from a worker.
-/// An opened URL stays open.
+/// A URL may carry a login and query. Network and disk: call from a worker. It stays open.
 pub fn inspect(
     id: u64,
     path: &Path,
@@ -49,7 +46,7 @@ pub fn inspect(
 }
 
 fn read(id: u64, path: &Path) -> Result<InputInfo, MessageKey> {
-    // Taken first: a file replaced while it is read must count as changed.
+    // Taken first: a file replaced while read must count as changed.
     let identity = MediaIdentity::of(path).map_err(|e| match e.kind() {
         ErrorKind::NotFound => MessageKey::MediaNotFound,
         ErrorKind::PermissionDenied => MessageKey::MediaNoPermission,
@@ -75,7 +72,6 @@ fn read(id: u64, path: &Path) -> Result<InputInfo, MessageKey> {
     })
 }
 
-/// Shared with export's scan.
 pub(crate) fn stream_params(main_video: Option<usize>, streams: &[SourceStream]) -> StreamParams {
     let mut out = StreamParams::default();
     for s in streams {

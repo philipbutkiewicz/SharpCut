@@ -327,7 +327,6 @@ fn split_cut_only_splits_segments_of_the_clip_under_the_playhead() {
     let mut e = editor();
     e.insert_cut(tl_ms(1000)).unwrap();
     e.insert_cut(tl_ms(7000)).unwrap();
-    // The selected segment (clip 2) does not contain a playhead in clip 1.
     e.split_cut(tl_ms(3000)).unwrap();
     let got: Vec<_> = e
         .segments()

@@ -1,7 +1,4 @@
-//! Turns a decoded frame into what a model sees: upright, square pixels.
-
-/// `sar` is the pixel aspect (0 counts as square), `rotation` is clockwise
-/// degrees. The long side is at most `max_side`.
+/// `sar` 0 counts as square; `rotation` is clockwise degrees.
 pub fn upright(
     rgba: &[u8],
     width: u32,

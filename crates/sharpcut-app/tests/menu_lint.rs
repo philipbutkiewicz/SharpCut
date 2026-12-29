@@ -1,5 +1,3 @@
-//! Menu titles in `ui/main.slint`: Title Case, no key hints, `…` only where more input follows.
-
 const SMALL_WORDS: &[&str] = &[
     "a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with",
 ];
@@ -121,7 +119,6 @@ fn file_menu_has_export_after_save_as() {
     let save = file.find("@tr(\"Save As…\")").unwrap();
     let export = file.find("@tr(\"Export…\")").expect("Export item");
     assert!(export > save);
-    // Export is a section of its own.
     assert_eq!(file[save..export].matches("MenuSeparator").count(), 1);
 }
 

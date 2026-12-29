@@ -1,7 +1,3 @@
-//! HTTP, HTTPS and FTP media, read through a sparse block cache on disk.
-//! Nothing here touches the network on its own: [`open`] does, and afterwards
-//! readers of that file fetch the blocks they miss.
-
 mod avio;
 mod cache;
 mod download;
@@ -26,7 +22,7 @@ pub use download::{attach, download, has_download, local_copy, local_identity};
 pub use hold::{RemoteHold, Stamp, fetch_all, retain, revalidate, stamp};
 pub use source::{ReadError, Source};
 
-/// Why a remote file could not be read. Never carries the address.
+/// Never carries the address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoteError {
     Unreachable,
@@ -39,8 +35,6 @@ pub enum RemoteError {
     Cache,
     Cancelled,
     DiskFull,
-    /// The address needs the user: its query was not saved, or a project
-    /// file points it at this computer.
     Confirm,
 }
 
@@ -84,7 +78,6 @@ pub fn is_remote(path: &Path) -> bool {
     })
 }
 
-/// Anything FFmpeg would take for a protocol other than the three is refused.
 pub fn classify(path: &Path) -> Result<Reference, UrlError> {
     if is_remote(path) {
         return Ok(Reference::Remote);
@@ -98,8 +91,7 @@ pub fn classify(path: &Path) -> Result<Reference, UrlError> {
     Ok(Reference::Local)
 }
 
-/// The address without user, password and query, and the login apart. The
-/// query is kept in memory only; a `#q` mark in the address stands for it.
+/// The query is kept in memory only; a `#q` mark in the address stands for it.
 pub fn parse_url(text: &str) -> Result<(PathBuf, Option<Credentials>), UrlError> {
     let (path, creds, query) = split_url(text)?;
     if let Some(query) = query {
@@ -108,8 +100,7 @@ pub fn parse_url(text: &str) -> Result<(PathBuf, Option<Credentials>), UrlError>
     Ok((path, creds))
 }
 
-/// As [`parse_url`] for an address from a file: its query is dropped, and it
-/// may not reach this computer unless the user has entered it.
+/// An address from a file: the query is dropped and this computer is refused unless entered.
 pub fn file_url(text: &str) -> Result<PathBuf, UrlError> {
     let path = split_url(text)?.0;
     registry(|r| r.untrusted.insert(path.clone()));
@@ -143,7 +134,7 @@ fn split_url(text: &str) -> Result<Split, UrlError> {
     url.set_fragment(None);
     let query = url.query().filter(|q| !q.is_empty()).map(str::to_string);
     if query.is_some() {
-        // Short, so that it tells addresses apart and nothing about the query.
+        // Short, so it tells addresses apart but nothing about the query.
         let digest = digest(url.as_str());
         mark = Some(format!("q{}", &digest[..4]));
     }
@@ -167,7 +158,7 @@ pub(crate) fn digest(text: &str) -> String {
         .collect()
 }
 
-/// What to ask the server for. `None` when the query is not known.
+/// `None` when the query is not known.
 fn request_url(path: &Path) -> Option<String> {
     let mut url = Url::parse(path.to_str()?).ok()?;
     let marked = url.fragment().is_some_and(is_mark);
@@ -179,7 +170,6 @@ fn request_url(path: &Path) -> Option<String> {
     Some(url.into())
 }
 
-/// The user entered or confirmed this address.
 pub fn approve(path: &Path) {
     registry(|r| r.approved.insert(path.to_path_buf()));
 }
@@ -188,8 +178,6 @@ fn guarded(path: &Path) -> bool {
     registry(|r| r.untrusted.contains(path) && !r.approved.contains(path))
 }
 
-/// The address entered in answer to a question about `asked`: true when it is
-/// the same file, whose query is then the one entered.
 pub fn answers(entered: &Path, asked: &Path) -> bool {
     let bare = |p: &Path| display_url(p);
     if bare(entered) != bare(asked) {
@@ -226,7 +214,6 @@ fn decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// What to call the file: for a URL its last segment, safe as a file name.
 pub fn name(path: &Path) -> PathBuf {
     let Some(url) = path
         .to_str()
@@ -274,18 +261,13 @@ pub fn display_url(path: &Path) -> String {
 struct Registry {
     sources: HashMap<PathBuf, Arc<Source>>,
     holds: HashMap<PathBuf, usize>,
-    /// Sources to close with their last hold.
     released: HashSet<PathBuf>,
-    /// Kept in memory only, for as long as the program runs.
     logins: HashMap<PathBuf, Credentials>,
-    /// Memory only, like the logins.
     queries: HashMap<PathBuf, String>,
     approved: HashSet<PathBuf>,
     untrusted: HashSet<PathBuf>,
-    /// Cache keys and download files that must not be removed, from before the files exist, and
-    /// how often each is open: a new opening can start before the old one has closed.
+    /// Keys and files not to remove, counted: a new opening can start before the old one closed.
     held: HashMap<String, usize>,
-    /// Finished downloads that stand in for their address while it is open.
     locals: HashMap<PathBuf, download::Local>,
     opening: HashMap<PathBuf, Arc<Mutex<()>>>,
     /// By cache key, which two addresses can share.
@@ -335,7 +317,6 @@ pub fn set_cache(dir: PathBuf, limit: u64) {
     });
 }
 
-/// Applied at once when the cache has been used, else at first use.
 pub fn set_cache_limit(limit: u64) {
     let used = registry(|r| {
         r.limit = Some(limit);
@@ -346,7 +327,7 @@ pub fn set_cache_limit(limit: u64) {
     }
 }
 
-/// Held while a cache file is removed, so that it cannot be opened at the same time.
+/// Held while removing a cache file, so it cannot be opened meanwhile.
 static REMOVING: Mutex<()> = Mutex::new(());
 
 fn hold(key: &str) {
@@ -354,8 +335,7 @@ fn hold(key: &str) {
     registry(|r| *r.held.entry(key.to_string()).or_default() += 1);
 }
 
-/// Linux tells of a failed write once per open file, clones included. An error that is dropped
-/// here is gone: the next sync succeeds, with the bytes still lost.
+/// Linux reports a failed write once per open file, clones included: a dropped error is gone.
 fn sync(file: &std::fs::File) -> std::io::Result<()> {
     #[cfg(test)]
     if let Some(result) = tests::disk(file) {
@@ -368,7 +348,6 @@ fn gate(key: &str) -> Arc<Mutex<()>> {
     registry(|r| r.files.entry(key.to_string()).or_default().gate.clone())
 }
 
-/// The number of a new opening of this file.
 fn take_over(key: &str) -> u64 {
     registry(|r| {
         let file = r.files.entry(key.to_string()).or_default();
@@ -411,19 +390,16 @@ pub fn cache_dir() -> PathBuf {
     registry(|r| r.dir.clone()).unwrap_or_else(default_dir)
 }
 
-/// Bytes the cached files take.
 pub fn cache_size() -> u64 {
     CacheDir::new(cache_dir()).size() + download::size()
 }
 
-/// Everything but the files in use.
 pub fn clear_cache() {
     let (dir, _) = cache_settings();
     dir.clear(&unless_open);
     download::clear();
 }
 
-/// How long a read may see no bytes arrive.
 pub fn set_stall_timeout(timeout: Duration) {
     STALL_MS.store(timeout.as_millis() as u64, Ordering::SeqCst);
 }
@@ -432,7 +408,7 @@ pub(crate) fn stall_timeout() -> Duration {
     Duration::from_millis(STALL_MS.load(Ordering::SeqCst))
 }
 
-/// Network. Call from a worker thread. An already open file is returned as it is.
+/// Network: call from a worker thread.
 pub fn open(path: &Path, credentials: Option<Credentials>) -> Result<Arc<Source>, RemoteError> {
     open_with(path, credentials, |result, _| {
         if result.is_ok() {
@@ -442,7 +418,6 @@ pub fn open(path: &Path, credentials: Option<Credentials>) -> Result<Arc<Source>
     })
 }
 
-/// `then` also learns whether the source is new, before anyone else can get it.
 fn open_with<R>(
     path: &Path,
     credentials: Option<Credentials>,
@@ -470,7 +445,6 @@ fn open_with<R>(
     then(opened, true)
 }
 
-/// Logins, queries and approvals, as after a restart.
 pub fn forget_secrets() {
     registry(|r| {
         r.logins.clear();
@@ -484,8 +458,7 @@ pub fn source(path: &Path) -> Option<Arc<Source>> {
     registry(|r| r.sources.get(path).cloned())
 }
 
-/// Readers of the file fail at once from now on, or with the last hold if it is
-/// held. The cache stays on disk.
+/// Readers fail at once, or with the last hold if held. The cache stays on disk.
 pub fn release(path: &Path) {
     let closed = registry(|r| {
         if r.holds.contains_key(path) {
@@ -506,7 +479,6 @@ fn close(source: Arc<Source>) {
     evict();
 }
 
-/// Open and not released: what the user sees.
 fn shown() -> Vec<Arc<Source>> {
     registry(|r| {
         r.sources
@@ -523,17 +495,14 @@ pub struct Buffering {
     pub percent: Option<u8>,
 }
 
-/// `Some` while a reader has been waiting on the network for a noticeable time.
 pub fn buffering() -> Option<Buffering> {
     shown().iter().find_map(|s| s.buffering())
 }
 
-/// Failed reads of an open file so far.
 pub fn failures(path: &Path) -> u64 {
     source(path).map_or(0, |s| s.failures())
 }
 
-/// The first failure not yet reported, once.
 pub fn take_error() -> Option<RemoteError> {
     shown().iter().find_map(|s| s.take_error())
 }
@@ -546,7 +515,6 @@ thread_local! {
     static MISSED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Reads of files opened by `f` on this thread stop when `cancel` turns true.
 pub fn with_cancel<R>(cancel: Cancel, f: impl FnOnce() -> R) -> R {
     let before = CANCEL.replace(Some(cancel));
     let out = f();
@@ -558,8 +526,7 @@ pub(crate) fn cancel_of_thread() -> Option<Cancel> {
     CANCEL.with_borrow(Clone::clone)
 }
 
-/// For threads that must never wait on the network: a read that is not cached
-/// fails at once, is fetched behind the back and noted for [`take_miss`].
+/// For threads that must not wait: an uncached read fails, is fetched behind and noted.
 pub fn set_nonblocking(on: bool) {
     NONBLOCKING.set(on);
 }
@@ -581,7 +548,6 @@ mod tests {
     type Step = (&'static str, Box<dyn FnOnce()>);
 
     thread_local! {
-        /// Runs once, when this thread reaches the point of that name.
         static STEP: RefCell<Option<Step>> = const { RefCell::new(None) };
     }
 
@@ -600,20 +566,17 @@ mod tests {
         disk.and_then(|d| d(file))
     }
 
-    /// From now on `disk` answers every sync; for `None` the real one does.
     pub(super) fn with_disk(
         disk: impl Fn(&std::fs::File) -> Option<std::io::Result<()>> + Send + Sync + 'static,
     ) {
         *DISK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(disk));
     }
 
-    /// Like Linux after a failed write-back: what of `range` no sync has confirmed is lost, one
-    /// sync says so, the next do not.
+    /// Like Linux after a failed write-back: unconfirmed data is lost and only one sync says so.
     pub(super) fn lose_once(range: std::ops::Range<u64>) -> Arc<std::sync::atomic::AtomicBool> {
         lose_once_and(range, || {})
     }
 
-    /// `and` runs with the loss, to say that it was not synced: a disk keeps what it confirmed.
     fn lose_once_and(
         range: std::ops::Range<u64>,
         and: impl Fn() + Send + Sync + 'static,
@@ -681,7 +644,6 @@ mod tests {
         assert!(!store.data(&again).exists());
     }
 
-    /// Killed in the middle of a transfer in order, the map still says that nothing is there.
     #[test]
     fn a_file_whose_map_claims_nothing_counts_and_can_be_cleared() {
         let (_one, dir) = alone();
@@ -707,7 +669,6 @@ mod tests {
         assert!(left.is_empty(), "{left:?}");
     }
 
-    /// Only the parts that were fetched take room.
     #[cfg(unix)]
     #[test]
     fn holes_do_not_count() {
@@ -723,7 +684,7 @@ mod tests {
         assert!((BLOCK..100 * BLOCK).contains(&size), "{size}");
     }
 
-    /// Another copy of the program has the same cache but not our list of open files.
+    /// Another copy of the program shares the cache but not the list of open files.
     #[test]
     fn a_cached_file_evicted_while_it_is_opened_is_not_played_as_zeros() {
         let (_one, dir) = alone();
@@ -743,7 +704,6 @@ mod tests {
             }
         });
         let source = open(&path, None).unwrap();
-        // Far ahead first, as a player does for an index at the end.
         assert_eq!(read(&source, 39), block(39));
         for n in 0..8 {
             assert!(read(&source, n) == block(n as u8), "block {n}");
@@ -754,7 +714,6 @@ mod tests {
         release(&path);
     }
 
-    /// Two addresses can differ in their mark only and ask for the same file.
     #[test]
     fn two_addresses_of_one_file_opened_at_once_are_not_played_as_zeros() {
         let (_one, _dir) = alone();
@@ -774,12 +733,10 @@ mod tests {
                 (0..8).for_each(|n| drop(read(&source, n)));
                 let _ = send.send(());
             });
-            // It either gets all the way in here, or has to wait for us.
             let _ = done.recv_timeout(Duration::from_millis(500));
         });
         let first = open(&one, None).unwrap();
         assert_eq!(read(&first, 39), block(39));
-        // In the end both are open, whoever came first.
         let second = open(&two, None).unwrap();
         for n in 0..8 {
             assert_eq!(read(&second, n), block(n as u8));
@@ -834,7 +791,6 @@ mod tests {
             assert!(std::time::Instant::now() < end, "no sync");
             std::thread::sleep(Duration::from_millis(5));
         }
-        // The one that failed may still be busy with the result.
         std::thread::sleep(Duration::from_millis(100));
         for n in [20, 21] {
             assert!(read(&source, n) == block(n as u8), "same opening, {n}");
@@ -869,8 +825,7 @@ mod tests {
         release(&path);
     }
 
-    /// Plays 20 MB in order on a disk where `fails` says which syncs fail, counted from 0.
-    /// Returns the requests it took and the bytes sent; every byte must be right.
+    /// `fails` says which syncs fail, counted from 0.
     fn play_on(ranges: bool, fails: fn(u64) -> bool) -> (usize, u64) {
         const LEN: usize = 20 << 20;
         let (_one, _dir) = alone();
@@ -915,7 +870,6 @@ mod tests {
         }
     }
 
-    /// From the first transfer on, not from the opening.
     #[test]
     fn a_disk_that_stops_syncing_still_plays() {
         for ranges in [true, false] {
@@ -929,7 +883,6 @@ mod tests {
         }
     }
 
-    /// As when every write fails and each error is told once.
     #[test]
     fn a_disk_that_fails_every_other_sync_still_plays() {
         for ranges in [true, false] {
@@ -954,7 +907,6 @@ mod tests {
         let path = PathBuf::from(server.url("/v.bin"));
         let source = open(&path, None).unwrap();
         lose_once(2 * BLOCK..3 * BLOCK);
-        // Twice, so that what was given up is asked for again.
         for _ in 0..2 {
             for n in 0..BLOCKS {
                 assert!(read(&source, n) == block(n as u8), "block {n}");
@@ -971,7 +923,6 @@ mod tests {
         release(&path);
     }
 
-    /// The old opening of an address can close after the new one began.
     #[test]
     fn closing_one_opening_does_not_give_up_the_other() {
         let (_one, dir) = alone();

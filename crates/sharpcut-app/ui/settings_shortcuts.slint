@@ -15,12 +15,11 @@ export struct KeyRow {
     first-in-area: bool,
 }
 
-// Written by src/bind/shortcuts_settings.rs.
 export global ShortcutsState {
     in property <[KeyRow]> rows;
-    // Row waiting for a key press, -1 for none.
+    // -1 for none.
     in property <int> capturing: -1;
-    // 0 none, 1 reserved key, 2 held by conflict-action
+    // 0 none, 1 reserved key, 2 held by conflict-action.
     in property <int> notice;
     in property <string> conflict-action;
     in property <bool> custom-any;

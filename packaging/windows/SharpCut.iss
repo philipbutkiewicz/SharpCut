@@ -1,11 +1,16 @@
 ﻿; Inno Setup 6. Build the portable zip first, unpack it, then:
-;   iscc /DSourceDir=<unpacked SharpCut folder> /DVCRedist=<vc_redist.x64.exe> packaging\windows\SharpCut.iss
+;   iscc /DSourceDir=<unpacked SharpCut folder> /DVCRedist=<vc_redist.x64.exe> [/DArch=arm64] packaging\windows\SharpCut.iss
+#ifndef Arch
+  #define Arch "x64"
+#endif
 #ifndef SourceDir
   #error Pass /DSourceDir=<unpacked portable folder>
 #endif
 #ifndef VCRedist
-  #error Pass /DVCRedist=<Microsoft's vc_redist.x64.exe>
+  #error Pass /DVCRedist=<Microsoft's vc_redist of the same architecture>
 #endif
+#define Allowed Arch == "arm64" ? "arm64" : "x64compatible"
+#define VCSetup "vc_redist." + Arch + ".exe"
 #define VCVersion GetVersionNumbersString(VCRedist)
 #define AppName "SharpCut"
 #ifndef AppVersion
@@ -28,11 +33,11 @@ VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExe}
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 ChangesAssociations=yes
 PrivilegesRequiredOverridesAllowed=dialog
-OutputBaseFilename=SharpCut-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=SharpCut-{#AppVersion}-windows-{#Arch}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -47,7 +52,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; Excludes: "\RUNTIME.txt"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#VCRedist}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
+Source: "{#VCRedist}"; DestName: "{#VCSetup}"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -79,9 +84,9 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; Val
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".wmv"; ValueData: ""
 
 [CustomMessages]
-english.RuntimeFailed=The Microsoft Visual C++ runtime could not be installed (code %1). Install it from https://aka.ms/vc14/vc_redist.x64.exe and run this setup again.
-polish.RuntimeFailed=Nie udało się zainstalować środowiska Microsoft Visual C++ (kod %1). Zainstaluj je z https://aka.ms/vc14/vc_redist.x64.exe i uruchom instalator ponownie.
-japanese.RuntimeFailed=Microsoft Visual C++ ランタイムをインストールできませんでした (コード %1)。https://aka.ms/vc14/vc_redist.x64.exe からインストールして、セットアップをもう一度実行してください。
+english.RuntimeFailed=The Microsoft Visual C++ runtime could not be installed (code %1). Install it from https://aka.ms/vc14/{#VCSetup} and run this setup again.
+polish.RuntimeFailed=Nie udało się zainstalować środowiska Microsoft Visual C++ (kod %1). Zainstaluj je z https://aka.ms/vc14/{#VCSetup} i uruchom instalator ponownie.
+japanese.RuntimeFailed=Microsoft Visual C++ ランタイムをインストールできませんでした (コード %1)。https://aka.ms/vc14/{#VCSetup} からインストールして、セットアップをもう一度実行してください。
 
 [Code]
 var
@@ -93,7 +98,7 @@ var
   Installed: Cardinal;
   Found, Needed: Int64;
 begin
-  Key := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  Key := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{#Arch}';
   Result := RegQueryDWordValue(HKLM64, Key, 'Installed', Installed) and (Installed = 1)
     and RegQueryStringValue(HKLM64, Key, 'Version', Version)
     and StrToVersion(Copy(Version, 2, Length(Version)), Found)
@@ -112,10 +117,10 @@ begin
     Log('Visual C++ runtime present');
     exit;
   end;
-  ExtractTemporaryFile('vc_redist.x64.exe');
+  ExtractTemporaryFile('{#VCSetup}');
   if WizardSilent then Mode := '/quiet' else Mode := '/passive';
   // It asks for administrator rights itself, also in a per-user install.
-  Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /norestart ' + Mode, '', SW_SHOW,
+  Exec(ExpandConstant('{tmp}\{#VCSetup}'), '/install /norestart ' + Mode, '', SW_SHOW,
     ewWaitUntilTerminated, Code);
   Log('Visual C++ runtime setup returned ' + IntToStr(Code));
   // 1638: a newer one is there already.

@@ -78,7 +78,6 @@ impl SplitMix {
     }
 }
 
-/// Newtonsoft writes System.Drawing.Color as an object with upper-case R, G, B.
 fn parse_colour(v: Option<&Value>) -> Option<(u8, u8, u8)> {
     match v? {
         Value::String(s) => {
@@ -111,8 +110,7 @@ fn micros(secs: f64) -> Timestamp {
     Timestamp::new((secs * 1_000_000.0).round() as i64, TIMELINE_BASE)
 }
 
-/// The conversion goes through microseconds so that an exact tie between two
-/// frames is decided by `FrameIndex::snap` (earlier frame), not by rounding.
+/// Through microseconds, so `FrameIndex::snap` decides an exact tie (earlier frame), not rounding.
 fn to_frame(media: &MediaProbe, t: Timestamp) -> Timestamp {
     if media.frames.is_empty() {
         t.rescale(media.time_base)
@@ -247,7 +245,6 @@ pub fn import_v1_with(
     Ok(Imported { project, notices })
 }
 
-/// The same clips and segments: converting again would only duplicate `p`.
 fn same_import(p: &Project, imported: &Project) -> bool {
     let canon = |m: &MediaRef| std::fs::canonicalize(&m.path).unwrap_or_else(|_| m.path.clone());
     p.segments == imported.segments
@@ -257,7 +254,6 @@ fn same_import(p: &Project, imported: &Project) -> bool {
             .eq(imported.clips.iter().map(canon))
 }
 
-/// A free name beside `v1_path`, or an earlier conversion that still says the same.
 fn output_for(v1_path: &Path, imported: &Project) -> io::Result<(PathBuf, Option<Project>)> {
     let dir = v1_path.parent().unwrap_or(Path::new(""));
     let stem = v1_path
@@ -297,7 +293,6 @@ pub fn list_llc(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// LosslessCut's `<stem>-proj.llc`, else `<stem>.llc`. `listing` is `list_llc` of the video's folder.
 pub fn find_llc(video: &Path, listing: &[PathBuf]) -> Option<PathBuf> {
     let stem = video.file_stem()?.to_string_lossy().into_owned();
     [format!("{stem}-proj"), stem].iter().find_map(|want| {
@@ -308,7 +303,6 @@ pub fn find_llc(video: &Path, listing: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
-/// None when the file cannot be read or belongs to other media. Nothing is written.
 pub fn read_llc(llc: &Path, video: &Path, media: &MediaProbe) -> Option<Imported> {
     let meta = std::fs::metadata(llc).ok()?;
     if !meta.is_file() || meta.len() > LLC_LIMIT {
@@ -346,7 +340,6 @@ fn resolve_media(dir: &Path, f: &str) -> PathBuf {
     dir.join(f.replace('\\', "/"))
 }
 
-/// The project and the file it belongs in. Nothing is written.
 pub fn convert_file(
     v1_path: &Path,
     probe: impl Fn(&Path) -> Option<MediaProbe>,

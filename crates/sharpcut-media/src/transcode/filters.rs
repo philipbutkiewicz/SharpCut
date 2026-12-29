@@ -1,6 +1,5 @@
-//! Picture filters and interlaced output, in the order they run: detelecine,
-//! deinterlace, deblock, denoise, turn and crop, chroma smooth, (scale), sharpen,
-//! grayscale, (pad, frame rate), interlace.
+//! The order the filters run in: detelecine, deinterlace, deblock, denoise, turn and crop,
+//! chroma smooth, scale, sharpen, grayscale, pad, frame rate, interlace.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,13 +16,12 @@ pub struct Filters {
     pub denoise: Option<Denoise>,
     pub chroma_smooth: Option<Strength>,
     pub sharpen: Option<Sharpen>,
-    /// Cut from the picture as shown, after `rotate` and the flips.
+    /// Cut from the picture after `rotate` and the flips.
     pub crop: Crop,
     pub rotate: Rotate,
     pub hflip: bool,
     pub vflip: bool,
     pub grayscale: bool,
-    /// Encode interlaced, with this field first.
     pub interlace: Option<FieldOrder>,
 }
 
@@ -46,11 +44,8 @@ pub enum DeinterlaceMethod {
 #[serde(default)]
 pub struct Deinterlace {
     pub method: DeinterlaceMethod,
-    /// One picture per field, at twice the frame rate.
     pub bob: bool,
-    /// Decomb: only pictures that show combing.
     pub combed_only: bool,
-    /// Only pictures the source marks as interlaced.
     pub flagged_only: bool,
 }
 
@@ -86,7 +81,7 @@ pub struct Sharpen {
     pub strength: Strength,
 }
 
-/// Pixels removed from each side, rounded down to what the chroma allows.
+/// Rounded down to what the chroma allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Crop {
@@ -96,7 +91,6 @@ pub struct Crop {
     pub bottom: u32,
 }
 
-/// Clockwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Rotate {
     #[default]
@@ -112,7 +106,7 @@ pub enum FieldOrder {
     Bottom,
 }
 
-/// Encoders that code fields. The others only tag the file.
+/// Encoders that code fields; the others only tag the file.
 pub fn interlaced_coding(encoder: &str) -> bool {
     matches!(
         encoder,
@@ -121,7 +115,6 @@ pub fn interlaced_coding(encoder: &str) -> bool {
 }
 
 impl Filters {
-    /// Interlaced input comes out progressive.
     pub fn deinterlaces(&self) -> bool {
         self.deinterlace.is_some() || self.detelecine.is_some()
     }
@@ -130,7 +123,6 @@ impl Filters {
         matches!(self.rotate, Rotate::Quarter | Rotate::ThreeQuarters)
     }
 
-    /// The size a `w`x`h` picture has after turning and cropping.
     pub fn shape(&self, (w, h): (u32, u32)) -> (u32, u32) {
         let (w, h) = if self.quarter_turn() { (h, w) } else { (w, h) };
         let cut = |v: u32, a: u32, b: u32| v.saturating_sub((a & !1).saturating_add(b & !1)).max(2);
@@ -139,17 +131,14 @@ impl Filters {
     }
 }
 
-/// The filters of one graph.
 pub(super) struct Plan<'a> {
     filters: &'a Filters,
     deinterlace: Option<Deinterlace>,
-    /// The pictures are interlaced and stay so.
     pub kept_interlaced: bool,
     top_first: bool,
-    /// Film carried at video rate, so a repeat in every five pictures.
+    /// Film at video rate: one repeat in every five pictures.
     pulled_down: bool,
     fps: Option<Rational>,
-    /// Pictures per second after detelecine and deinterlacing.
     rate: Rational,
 }
 
@@ -163,8 +152,7 @@ impl<'a> Plan<'a> {
         fps: Option<Rational>,
     ) -> Plan<'a> {
         let filters = &target.filters;
-        // The plain flag sends fields when the output rate has room for them,
-        // or half the pictures would be repeats.
+        // The plain flag sends fields when the output rate has room, else half would be repeats.
         let fields = interlaced && fps.is_some_and(|fps| seconds(fps) > seconds(source_rate) * 1.5);
         let deinterlace = filters
             .deinterlace
@@ -202,8 +190,7 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Progressive pictures are woven in pairs; slow ones are only marked, so
-    /// that no motion is lost.
+    /// Progressive pictures are woven in pairs; slow ones are only marked, to keep motion.
     fn weaves(&self) -> bool {
         if self.filters.interlace.is_none() || self.kept_interlaced {
             return false;
@@ -223,7 +210,6 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Runs `filters` on each field by itself when the picture is interlaced.
     fn per_field(&self, chain: &mut Vec<String>, filters: Vec<String>) {
         if filters.is_empty() {
             return;
@@ -238,7 +224,6 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Everything that works on the picture as coded.
     pub fn prepare(&self, chain: &mut Vec<String>) {
         let f = self.filters;
         if let Some(method) = f.detelecine {
@@ -315,7 +300,7 @@ impl<'a> Plan<'a> {
         self.per_field(chain, clean);
     }
 
-    /// The picture was flipped before `reshape`, so what was the bottom field is on top.
+    /// After the flip the bottom field is on top.
     pub fn flipped(&mut self, chain: &mut Vec<String>) {
         if self.kept_interlaced {
             self.top_first = !self.top_first;
@@ -323,7 +308,6 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Turns, flips and crops what the viewer sees, then smooths its chroma.
     pub fn reshape(
         &self,
         chain: &mut Vec<String>,
@@ -352,7 +336,6 @@ impl<'a> Plan<'a> {
         if f.vflip != half {
             chain.push("vflip".into());
             if self.kept_interlaced {
-                // The bottom field is now on top.
                 chain.push(set_order(!self.top_first));
             }
         }
@@ -381,7 +364,6 @@ impl<'a> Plan<'a> {
         Ok(())
     }
 
-    /// Runs on the scaled picture.
     pub fn finish(&self, chain: &mut Vec<String>) {
         if let Some(s) = self.filters.sharpen {
             let amount = match s.strength {
@@ -411,7 +393,6 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// The order of pictures kept interlaced, after any flip.
     fn order_now(&self) -> FieldOrder {
         let flipped = self.filters.vflip != (self.filters.rotate == Rotate::Half);
         if self.top_first != flipped {
@@ -421,7 +402,6 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Runs on the encoder's pixel format.
     pub fn interlace(&self, chain: &mut Vec<String>) {
         let Some(first) = self.filters.interlace else {
             return;

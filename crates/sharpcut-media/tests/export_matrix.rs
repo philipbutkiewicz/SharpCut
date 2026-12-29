@@ -1,5 +1,3 @@
-//! `check_stream` must agree with what muxing and reading back really does.
-
 use sharpcut_testmedia::ffmpeg_bin;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,7 +8,7 @@ use sharpcut_media::export::mux::{Muxer, OutputStreamSpec};
 use sharpcut_media::export::{Container, StreamType};
 use sharpcut_media::{MediaError, Rational};
 
-/// A minimal PGS track, the only way to get the CLI to produce bitmap subtitles.
+/// Bitmap subtitles can only be got out of the CLI from such a PGS track.
 fn pgs() -> Vec<u8> {
     fn seg(out: &mut Vec<u8>, pts: u32, kind: u8, body: &[u8]) {
         out.extend_from_slice(b"PG");
@@ -52,7 +50,6 @@ fn pgs() -> Vec<u8> {
 const VIDEO: &str = "testsrc2=size=320x180:rate=25:duration=1";
 const AUDIO: &str = "sine=frequency=440:sample_rate=48000:duration=1";
 
-/// (kind, file name, encoder args)
 const SOURCES: &[(StreamType, &str, &[&str])] = &[
     (StreamType::Video, "h264.mkv", &["libx264"]),
     (StreamType::Video, "h264.ts", &["libx264"]),
@@ -133,7 +130,6 @@ fn generate(bin: &Path, dir: &Path, kind: StreamType, name: &str, enc: &str) -> 
     Some(out)
 }
 
-/// Muxes the only stream of `src` into `dst`, then reads the codec back.
 fn mux_and_reopen(src: &Path, dst: &Path, c: Container, kind: StreamType) -> Result<(), String> {
     let mut input = ff::format::input(src).map_err(|e| e.to_string())?;
     let (params, tb, id) = {

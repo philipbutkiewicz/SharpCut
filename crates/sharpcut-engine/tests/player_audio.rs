@@ -65,7 +65,6 @@ impl Rig {
         s
     }
 
-    /// Waits until the clock has played up to `at_ms`.
     fn wait_clock(&self, at_ms: f64) {
         assert!(
             wait_until(Duration::from_secs(10), || millis(self.clock.now())
@@ -74,7 +73,6 @@ impl Rig {
         );
     }
 
-    /// Waits until the device has consumed `n` samples after the first `skip` entries.
     fn wait_consumed(&self, skip: usize, n: usize) {
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -91,13 +89,11 @@ impl Rig {
         });
     }
 
-    /// Dominant tone of the last 300 ms the device consumed.
     fn tone_now(&self) -> f64 {
         let all = consumed_after(&self.backend, 0);
         dominant(&all[all.len() - RATE * 300 / 1000 * 2..])
     }
 
-    /// Waits for the device to be playing `hz`, then asserts it keeps playing it.
     fn assert_tone(&self, hz: f64) {
         let window = RATE * 300 / 1000 * 2;
         let reached = wait_until(Duration::from_secs(10), || {
@@ -687,7 +683,7 @@ fn a_device_reopened_during_a_scrub_stays_muted() {
     assert_eq!(r.backend.mute_calls().last(), Some(&true));
 }
 
-/// A device another program holds, and a count of how often it is open.
+/// Also counts how often it is open.
 struct BusyDevice(
     SharedNull,
     Arc<std::sync::atomic::AtomicIsize>,
@@ -774,7 +770,6 @@ fn a_suspended_device_is_closed_until_resumed() {
         }),
         "device not released on suspend"
     );
-    // Settings applied meanwhile wait for the device to be free again.
     r.player
         .send(Command::SetAudioSettings(AudioSettings::default()));
     sleep(Duration::from_millis(200));
@@ -805,7 +800,6 @@ fn unrelated_settings_updates_do_not_retake_an_exclusive_device() {
     assert_eq!(opens.load(Ordering::SeqCst), 2);
 }
 
-/// Waits for the system in `open` until it is interrupted.
 struct StuckBackend(Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
 
 impl AudioBackend for StuckBackend {
@@ -852,7 +846,6 @@ fn dropping_the_player_does_not_wait_for_a_device_that_hangs() {
     assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
 }
 
-/// Codecs with an encoder delay, against flac without one.
 #[test]
 fn sound_is_played_at_its_time_in_every_codec() {
     let noise = samples::Noise::new();
@@ -910,43 +903,27 @@ fn sound_is_played_at_its_time_in_every_codec() {
     assert!(wrong.is_empty(), "late by ms: {wrong:?}");
 }
 
-/// Outputs that come and go: every open is a device of its own.
 #[derive(Clone, Default)]
 struct Outputs(Arc<std::sync::Mutex<OutputsState>>);
 
 #[derive(Default)]
 struct OutputsState {
     opened: Vec<NullBackend>,
-    /// Nothing is left to open.
     none: bool,
-    /// Defaults that cannot be opened.
     broken: Vec<&'static str>,
-    /// What the last open left behind when it failed.
     listening: Option<NullBackend>,
-    /// Counts the opens that failed.
     failed: usize,
-    /// What the next device runs at.
     rate: Option<u32>,
-    /// The next devices are gone before they take any sound.
     stillborn: bool,
-    /// The next open reports the loss of the device before it, as a late listener would.
     late_loss: bool,
-    /// What the system default is called, and what it was at each open.
     default: &'static str,
     opened_on: Vec<&'static str>,
-    /// The default moves again while the next device is being opened.
     moves_during_open: Option<&'static str>,
-    /// Every next device reports a moved default before it asks for sound.
     moves_on_open: bool,
-    /// The next device reports a default the user picked before it asks for sound.
     picked_on_open: Option<&'static str>,
-    /// Taking a device can move the default, as a hog does.
     moves_itself: bool,
-    /// The next open fails, and the default moves there while it runs.
     fails_moving_to: Option<&'static str>,
-    /// The next open waits here twice: once it runs, and before it ends.
     held: Option<Arc<std::sync::Barrier>>,
-    /// Kept from device to device, as the real backend does.
     volume: Option<f32>,
     muted: bool,
 }
@@ -960,7 +937,6 @@ impl Outputs {
         self.state().opened.len()
     }
 
-    /// The user picks another system default; the old device stays.
     fn switch_default(&self, to: &'static str) {
         let mut state = self.state();
         state.default = to;
@@ -972,7 +948,6 @@ impl Outputs {
         self.state().failed
     }
 
-    /// The default the last device was opened on.
     fn on(&self) -> &'static str {
         self.state().opened_on.last().copied().unwrap_or_default()
     }
@@ -981,7 +956,6 @@ impl Outputs {
         self.state().opened.last().unwrap().lose_device();
     }
 
-    /// What the device opened last has consumed.
     fn log(&self) -> Vec<NullEntry> {
         self.state().opened.last().map_or(Vec::new(), |d| d.log())
     }
@@ -1122,7 +1096,6 @@ impl Switching {
         self.r.wait_clock(at_ms);
     }
 
-    /// The device number `n` is open and has played `ms` of sound.
     fn wait_device(&self, n: usize, ms: usize) {
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -1134,7 +1107,6 @@ impl Switching {
         );
     }
 
-    /// Sound and picture are where the clock is.
     fn assert_in_step(&self) {
         assert_eq!(self.r.clock.mode(), ClockMode::Audio);
         let from = self.r.sink.len();
@@ -1158,7 +1130,6 @@ impl Switching {
         }
     }
 
-    /// The default is on `to`, which cannot be opened, and that has been said.
     fn fall_silent(&self, to: &'static str) {
         self.out.state().broken.push(to);
         self.out.switch_default(to);
@@ -1168,7 +1139,6 @@ impl Switching {
         }));
     }
 
-    /// Nothing was said but that the output was lost, once.
     fn assert_said_once(&self) {
         assert_eq!(self.r.log.notices(), [MessageKey::PlayerAudioDeviceLost]);
         assert!(self.r.errors().is_empty(), "{:?}", self.r.errors());
@@ -1392,7 +1362,6 @@ fn a_default_that_moves_while_it_is_being_opened_is_followed_too() {
     t.assert_silent_switch();
 }
 
-/// Before the output has asked for any sound, unlike a loss.
 #[test]
 fn a_default_that_moves_right_after_opening_is_followed() {
     let t = switching(Sample::AvH264);
@@ -1436,7 +1405,6 @@ fn the_exclusive_setting_does_not_stop_the_following() {
     t.assert_silent_switch();
 }
 
-/// Exclusive mode, on its own output and playing; two devices opened.
 fn exclusive_switching(moves_itself: bool) -> Switching {
     let t = switching(Sample::AvH264);
     t.out.state().moves_itself = moves_itself;
@@ -1450,7 +1418,7 @@ fn exclusive_switching(moves_itself: bool) -> Switching {
     t
 }
 
-/// A rate change takes a while: the user can pick another one before the first sound.
+/// A rate change takes a while: the user can pick another before the first sound.
 #[test]
 fn a_pick_made_while_the_new_default_is_being_taken_is_followed() {
     let t = exclusive_switching(true);
@@ -1472,7 +1440,6 @@ fn an_output_opened_for_an_unasked_change_does_not_follow_another() {
     sleep(Duration::from_millis(400));
     assert_eq!(t.out.opens(), 4);
     t.assert_in_step();
-    // Once it plays, a change is the user's again.
     t.out.state().moves_on_open = false;
     t.out.switch_default("c");
     t.wait_device(5, 500);
@@ -1596,7 +1563,6 @@ fn sound_comes_back_when_the_default_can_be_opened_again() {
     assert!((0.03..0.07).contains(&peak(tail)), "volume {}", peak(tail));
     t.assert_in_step();
     t.assert_said_once();
-    // A new loss is news again.
     t.out.switch_default("b");
     let twice = vec![MessageKey::PlayerAudioDeviceLost; 2];
     assert!(wait_until(Duration::from_secs(10), || {
@@ -1678,7 +1644,6 @@ fn defaults_that_die_before_they_play_are_no_news_while_it_is_silent() {
     t.wait_device(4, 500);
     t.assert_in_step();
     t.assert_said_once();
-    // It was heard, so losing it is news.
     t.out.state().none = true;
     t.out.lose();
     let twice = vec![MessageKey::PlayerAudioDeviceLost; 2];
@@ -1704,7 +1669,6 @@ fn a_loss_is_news_again_for_new_settings_and_a_new_file() {
     said(3);
 }
 
-/// Resuming is no settings change.
 #[test]
 fn an_output_heard_before_a_suspend_is_missed_after_it() {
     let t = switching(Sample::AvH264);
@@ -1819,7 +1783,6 @@ fn a_chosen_output_that_fails_does_not_wait_for_the_default() {
     assert_eq!(t.r.clock.mode(), ClockMode::System);
 }
 
-/// One MKV with PCM tracks of the given channel counts, every channel an 880 Hz tone.
 fn with_tracks(dir: &std::path::Path, name: &str, tracks: &[usize]) -> std::path::PathBuf {
     let path = dir.join(name);
     let mut cmd = std::process::Command::new(samples::ffmpeg());

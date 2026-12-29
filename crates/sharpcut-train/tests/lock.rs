@@ -1,5 +1,3 @@
-//! One setup at a time per environment folder, across processes.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -10,8 +8,6 @@ use sharpcut_train::setup::{Env, SetupError, Step};
 
 const ROOT: &str = "SHARPCUT_LOCK_ROOT";
 
-/// Plays the other app: holds the lock and starts a child that outlives it.
-/// Does nothing when run by hand.
 #[test]
 #[ignore = "started by another test"]
 fn app() {
@@ -31,7 +27,6 @@ fn tool() {
     };
     let root = PathBuf::from(root);
     let dir = root.parent().unwrap();
-    // Ends on its own if the test dies.
     let end = Instant::now() + Duration::from_secs(60);
     while !dir.join("stop").exists() && Instant::now() < end {
         fs::write(dir.join("tool-runs"), "").unwrap();
@@ -115,8 +110,7 @@ fn uninstalling_keeps_the_lock_held() {
     env.lock().unwrap();
 }
 
-/// A folder where the file belongs stands for a full disk or a share without
-/// locks.
+/// A folder where the file belongs stands for a full disk or a share without locks.
 #[test]
 fn where_no_lock_can_be_had_setup_goes_on_without_one() {
     let dir = tempfile::tempdir().unwrap();

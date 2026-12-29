@@ -3,9 +3,7 @@ import { DropdownBase, DropdownItem } from "dropdown-base.slint";
 
 export struct GroupedRow {
     text: string,
-    // Set on the first row of a group.
     heading: string,
-    // Where the row's button starts in the list.
     top: length,
 }
 
@@ -17,7 +15,6 @@ component GroupedList inherits Flickable {
     callback chosen(int);
 
     property <length> shown: min(root.list-height, 364px);
-    // Keeps the keyboard cursor in view.
     property <length> wanted: root.highlight >= 0 && root.highlight < root.model.length ? -max(0px, min(root.model[root.highlight].top - root.shown / 2, root.list-height - root.shown)) : 0px;
 
     height: root.shown;
@@ -60,7 +57,6 @@ component GroupedList inherits Flickable {
     }
 }
 
-// A Dropdown with group headings, scrolling when the list is long.
 export component GroupedDropdown inherits Rectangle {
     in property <[GroupedRow]> model;
     in-out property <int> current-index: -1;

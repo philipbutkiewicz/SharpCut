@@ -82,7 +82,6 @@ fn the_plan_lists_every_part_with_sizes_and_licences() {
     assert!(cuda > 2_000_000_000);
 }
 
-/// Received bytes and folder size of real installs.
 #[test]
 fn the_linux_plan_matches_what_was_measured() {
     for (torch, download, disk) in [
@@ -171,8 +170,15 @@ fn torch_needs_macos_14() {
 }
 
 #[test]
-fn linux_is_supported_on_x64_only() {
-    let on = |arch| Platform::for_host("linux", arch, None);
-    assert_eq!(on("x86_64"), Platform::LinuxX64);
-    assert_eq!(on("aarch64"), Platform::Unsupported);
+fn linux_and_windows_are_supported_on_x64_only() {
+    for (os, x64) in [
+        ("linux", Platform::LinuxX64),
+        ("windows", Platform::WindowsX64),
+    ] {
+        assert_eq!(Platform::for_host(os, "x86_64", None), x64);
+        assert_eq!(
+            Platform::for_host(os, "aarch64", None),
+            Platform::Unsupported
+        );
+    }
 }

@@ -1,5 +1,3 @@
-//! Export with the Re-encode toggle on, through a real session.
-
 mod export_rig;
 mod support;
 
@@ -52,7 +50,6 @@ fn all_reencoded(plan: &ExportPlan) -> bool {
         .all(|p| matches!(p.video, VideoMethod::Reencode { .. }))
 }
 
-/// A ClosedGop file whose audio is stereo.
 fn stereo(dir: &tempfile::TempDir) -> PathBuf {
     let from = generate(Kind::ClosedGop, Cont::Mp4);
     let to = dir.path().join("stereo.mp4");
@@ -101,7 +98,6 @@ fn reencode_removes_the_incompatible_merge_block() {
     );
 }
 
-/// Both show the same picture; only a copy cannot join them.
 #[test]
 fn a_reencoded_join_does_not_convert_a_clip_for_its_crop() {
     let dir = tempfile::tempdir().unwrap();
@@ -437,7 +433,7 @@ fn a_lost_second_view_or_transparency_is_said_where_all_is_reencoded() {
     use ExportMode::{Merge, Separate};
     let both = ["clear.mkv", "spatial.mov"];
     assert_eq!(lost(Separate, Some(VideoCodec::Mpeg4)), both);
-    // Each file by itself keeps its pixel format, but a join takes the first one's.
+    // Each file alone keeps its pixel format, but a join takes the first one's.
     assert_eq!(lost(Separate, Some(VideoCodec::Ffv1)), ["spatial.mov"]);
     let mut joined = lost(Merge, Some(VideoCodec::Ffv1));
     joined.sort();

@@ -12,7 +12,7 @@ use crate::segments::ClipId;
 
 const RECENTS_CAP: usize = 12;
 
-/// FNV-1a, 64 bit. Hand-rolled because the key must never change across runs, platforms or Rust versions.
+/// Hand-rolled: the key must never change across runs, platforms or Rust versions.
 pub(crate) fn fnv1a(parts: &[&[u8]]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
@@ -39,7 +39,7 @@ pub struct MediaIdentity {
 }
 
 impl MediaIdentity {
-    /// For a URL: size and `Last-Modified` (or a hash of the `ETag`) of the open file.
+    /// For a URL: size and `Last-Modified`, or a hash of the `ETag`.
     pub fn of(path: &Path) -> io::Result<MediaIdentity> {
         if remote::is_remote(path) {
             if let Some((size, stamp)) = remote::local_identity(path) {
@@ -65,7 +65,6 @@ impl MediaIdentity {
         })
     }
 
-    /// FNV-1a over the lossy UTF-8 path, a NUL, the size and the mtime (both little endian), as 16 hex digits.
     pub fn key(&self) -> String {
         fnv1a(&[
             self.path.to_string_lossy().as_bytes(),
@@ -108,7 +107,7 @@ impl ProjectStore {
         self.root.join("recents.ron")
     }
 
-    /// An error means the list is there but could not be read, so it must not be replaced.
+    /// An error means the list is there but unreadable, so it must not be replaced.
     fn read_recents(&self) -> io::Result<Vec<RecentEntry>> {
         let path = self.recents_path();
         let corrupt = || {
@@ -131,7 +130,6 @@ impl ProjectStore {
         self.add_recent(path, None)
     }
 
-    /// `path` takes the place of `old` in the list.
     pub fn replace_recent(&self, old: &Path, path: &Path) -> io::Result<()> {
         self.add_recent(path, Some(old))
     }
@@ -184,12 +182,10 @@ pub enum Staleness {
     Fresh,
     MediaChanged,
     MediaMissing,
-    /// Something is there, or might be, but it cannot be looked at.
     MediaUnreadable,
 }
 
 impl Staleness {
-    /// The project cannot play until this clip is relinked.
     pub fn blocks_playback(self) -> bool {
         matches!(self, Staleness::MediaMissing | Staleness::MediaUnreadable)
     }

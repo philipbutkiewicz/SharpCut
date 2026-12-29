@@ -18,7 +18,7 @@ fn digits(s: &str) -> Option<u64> {
     s.parse().ok()
 }
 
-/// Fractional digits beyond microseconds are truncated, not rounded.
+/// Truncated, not rounded.
 fn seconds_micros(s: &str) -> Option<u64> {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, f),

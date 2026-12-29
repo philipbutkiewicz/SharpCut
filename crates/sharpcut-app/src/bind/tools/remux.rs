@@ -24,7 +24,6 @@ use crate::{
     InputsState, JobsState, MainWindow, RemuxIssue, RemuxRow, RemuxState, TemplateIssueRow,
 };
 
-// Dropdown order in remux.slint.
 const TEMPLATE: &str = "${FILENAME}-remuxed${EXT}";
 const DEBOUNCE: Duration = Duration::from_millis(200);
 
@@ -34,14 +33,11 @@ struct View {
     settings: Settings,
     drop: BTreeSet<(u64, usize)>,
     skip: BTreeSet<u64>,
-    // The container the choices above were made for.
     container: i32,
     request_id: u64,
-    /// The id of an `Enqueue` not yet answered.
     waiting: Option<u64>,
-    /// The last answer to `request_id` allows Start.
     allowed: bool,
-    // Counts openings, so a late folder pick does not reach a newer dialog.
+    // Counts openings, so that a late folder pick does not reach a newer dialog.
     opening: u32,
     streams: Rc<VecModel<RemuxRow>>,
 }
@@ -154,14 +150,12 @@ fn has_url(win: &MainWindow) -> bool {
     rows.iter().any(|r| !r.address.is_empty())
 }
 
-/// Forgets the shown answer: Start stays off until the next one.
 fn invalidate(win: &MainWindow) {
     let s = win.global::<RemuxState>();
     let container = s.get_container();
     let reset = with(|v| {
         v.request_id += 1;
         v.allowed = false;
-        // A choice made for one container is not one for another.
         let reset = std::mem::replace(&mut v.container, container) != container;
         if reset {
             v.drop.clear();
@@ -302,7 +296,7 @@ fn toggle(win: &MainWindow, id: u64, stream: i32, on: bool) {
         }
         v.streams.clone()
     });
-    // Kept equal to the checkbox, so the answer does not rebuild the rows.
+    // Kept equal to the checkbox, so that the answer does not rebuild the rows.
     for (i, mut row) in rows.iter().enumerate() {
         if row.id as u64 == id && row.stream == stream {
             row.on = on;
@@ -365,7 +359,6 @@ fn kind(kind: StreamType) -> i32 {
     }
 }
 
-/// One file row, then its streams, for every input the container cannot take whole.
 fn stream_rows(preview: &ToolPreview) -> Vec<RemuxRow> {
     let (drop, skip) = with(|v| (v.drop.clone(), v.skip.clone()));
     let mut rows = Vec::new();
@@ -431,7 +424,6 @@ fn show(win: &MainWindow, preview: &ToolPreview) {
     if !streams.iter().eq(rows.iter().cloned()) {
         streams.set_vec(rows);
     }
-    // Problems of one file are shown in its row of the list.
     let issues: Vec<RemuxIssue> = preview
         .issues
         .iter()

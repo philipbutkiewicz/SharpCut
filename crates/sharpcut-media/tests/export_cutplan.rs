@@ -37,7 +37,6 @@ fn idx(p: &[(i64, i64, bool)]) -> StreamIndex {
     idx_tb(TB25, StreamType::Video, p)
 }
 
-/// 30 frames, keyframes at 0, 10, 20, no reordering.
 fn closed() -> StreamIndex {
     let p: Vec<_> = (0..30).map(|i| (i, i, i % 10 == 0)).collect();
     idx(&p)
@@ -127,18 +126,16 @@ fn keyframe_snap_ntsc_times_compare_exactly() {
     let run = |start: Timestamp, snap| {
         plan_video_cut(&v, t(0), start, end, CutMode::Keyframe, snap, true)
     };
-    // frame 10 is at 10010/30000 s
+    // Frame 10 is at 10010/30000 s.
     let on = run(
         Timestamp::new(10010, Rational::new(1, 30000)),
         SnapMode::Before,
     );
     assert_eq!(on.method, VideoMethod::Copy);
     assert_eq!(on.actual_start.pts, 10);
-    // 0.334 s is just past frame 10
     let s = Timestamp::new(334, Rational::new(1, 1000));
     assert_eq!(run(s, SnapMode::Before).actual_start.pts, 10);
     assert_eq!(run(s, SnapMode::After).actual_start.pts, 20);
-    // 0.333 s is just before frame 10 (0.33367 s)
     let s = Timestamp::new(333, Rational::new(1, 1000));
     assert_eq!(run(s, SnapMode::Before).actual_start.pts, 0);
 }
@@ -205,7 +202,7 @@ fn boundary_reencode_frames_stop_at_segment_end() {
 
 #[test]
 fn open_gop_leading_pictures_are_dropped_and_listed() {
-    // decode order I2 B0 B1 P5 B3 B4, display 0..5
+    // Decode order I2 B0 B1 P5 B3 B4, display 0..5.
     let v = idx(&[
         (2, 0, true),
         (0, 1, false),
@@ -237,7 +234,6 @@ fn leading_pictures_of_the_start_key_are_never_a_start_frame() {
     assert_eq!(c.actual_start, t(2));
 }
 
-/// I0 P4 B2 B1 B3 | I8 B6 B7 P12
 fn reordered() -> StreamIndex {
     idx(&[
         (0, 0, true),
@@ -255,7 +251,6 @@ fn reordered() -> StreamIndex {
 #[test]
 fn bframe_tail_extends_to_cover_displayed_frames_before_end() {
     let v = reordered();
-    // frames 0..2 displayed: P4 (pos 1) is needed, B1 (pos 3) is the last one shown
     let c = plan_video_cut(
         &v,
         t(0),
@@ -420,7 +415,7 @@ fn audio_cut_packet_granularity_offset() {
     let c = plan_audio_cut(&a, t(0), Timestamp::new(100, Rational::new(1, 1000)), end);
     assert_eq!(c.first_pos, 4);
     assert!((-21333..=0).contains(&c.offset_us), "{}", c.offset_us);
-    // 60000 / 1024 = 58.6: packets 0..=58 start below end
+    // 60000 / 1024 = 58.6: packets 0..=58 start below end.
     assert_eq!(c.end_pos, 59);
 }
 
@@ -433,8 +428,6 @@ fn audio_cut_before_first_packet_reports_positive_offset() {
     assert_eq!(c.offset_us, 10_000);
 }
 
-/// None when the sample could not be made
-/// without libx264 and `SHARPCUT_ALLOW_NO_X264=1`.
 fn make_sample(name: &str, x264: &[&str]) -> Option<(tempfile::TempDir, PathBuf)> {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join(name);

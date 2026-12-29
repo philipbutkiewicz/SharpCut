@@ -47,7 +47,6 @@ impl Rig {
         self.dir.path().join(name)
     }
 
-    /// 2 s of counter video (stream 0) and one sine per audio entry: frequency and encoder options.
     fn clip(&self, name: &str, audio: &[(u32, &[&str])]) -> PathBuf {
         let out = self.path(name);
         let mut a: Vec<String> = ["-i", s(&self.video.path)].map(String::from).into();
@@ -101,7 +100,6 @@ fn run(job: &JoinJob) {
 
 struct Pkt {
     stream: usize,
-    /// Seconds.
     pts: f64,
     hash: u64,
 }
@@ -130,7 +128,6 @@ fn stream(path: &Path, index: usize) -> Vec<Pkt> {
         .collect()
 }
 
-/// Mono f32 at 48 kHz; panics when the decoder complains.
 fn pcm(path: &Path, track: usize) -> Vec<f32> {
     let out = Command::new(ffmpeg_bin())
         .args(["-v", "error", "-xerror", "-i", s(path), "-map"])
@@ -159,7 +156,6 @@ fn frequency(samples: &[f32]) -> f64 {
     rising.count() as f64 * 48000.0 / samples.len() as f64
 }
 
-/// Every decoder is clean, 30 fps video is whole and audio is as long as it.
 fn check_av(path: &Path, parts: u32) {
     let f = inspect(path);
     assert_eq!(f.decode_errors, 0, "{path:?}");
@@ -365,7 +361,6 @@ fn tracks_map_across_different_order() {
 fn missing_subtitle_leaves_a_gap() {
     let Some(rig) = Rig::new() else { return };
     let srt = rig.path("a.srt");
-    // The second cue runs past the video.
     std::fs::write(
         &srt,
         "1\n00:00:00,500 --> 00:00:01,000\none\n\n2\n00:00:01,500 --> 00:00:05,000\ntwo\n",
@@ -444,7 +439,6 @@ fn thirty_joins_keep_av_offset_under_40ms() {
     }
     assert_eq!(part, 29);
     assert!(worst < 0.040, "{worst}");
-    // A player that only counts samples stays in step too.
     let seconds = pcm(&out, 0).len() as f64 / 48000.0;
     assert!((seconds - 60.0).abs() < 0.08, "{seconds}");
 }

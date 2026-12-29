@@ -151,7 +151,6 @@ fn invalid_template_is_not_saved_and_shows_position() {
             .is_some()
     );
 
-    // Other changes still apply, with the old template.
     s.set_settings_export_cut_mode(1);
     s.invoke_settings_export_changed();
     let last = edited().unwrap();
@@ -323,7 +322,6 @@ fn issue_columns_count_characters() {
 fn write_log_checkbox_edits_and_shows_the_stored_value() {
     let win = window(ExportSettings::default(), None);
     open_tab(&win);
-    // It is the last row, below the visible part of the tab.
     let size = win.window().size().to_logical(win.window().scale_factor());
     win.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(size.width / 2.0, size.height / 2.0),
@@ -344,7 +342,6 @@ fn write_log_checkbox_edits_and_shows_the_stored_value() {
 fn the_buttons_stay_in_a_short_window_on_every_tab() {
     let win = window(ExportSettings::default(), None);
     win.show().unwrap();
-    // The minimum window less a menu bar drawn inside it, and shorter still.
     for height in [560, 480] {
         win.window().set_size(slint::PhysicalSize::new(960, height));
         for tab in 0..5 {

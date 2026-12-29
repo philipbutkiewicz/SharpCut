@@ -29,14 +29,12 @@ pub struct AudioDecoder {
     time_base: Rational,
     output: AudioFormat,
     resampler: Option<(SourceKey, resampling::Context)>,
-    /// Stream-time-base pts of the first output sample since the last flush or
-    /// format change, and the output frames emitted since then.
+    /// Stream time base pts of the first output since the last flush, and frames sent since.
     base: Option<i64>,
     emitted: u64,
     pending: VecDeque<AudioChunk>,
     draining: bool,
     tail_flushed: bool,
-    /// Consecutive `InvalidData` results.
     errors: u32,
     unplayable_channels: Option<u16>,
 }
@@ -60,7 +58,7 @@ impl AudioDecoder {
         }
         let mut ctx =
             ff::codec::context::Context::from_parameters(params).map_err(|_| MediaError::Decode)?;
-        // Without it the decoder drops the encoder delay but leaves the time where it was.
+        // Without the flag the decoder drops the encoder delay but keeps the old time.
         // SAFETY: the context is valid and not open.
         unsafe {
             (*ctx.as_mut_ptr()).pkt_timebase = ff::ffi::AVRational {
@@ -128,7 +126,6 @@ impl AudioDecoder {
         }
     }
 
-    /// Set once a frame could not be converted because of how many channels it has.
     pub fn unplayable_channels(&self) -> Option<u16> {
         self.unplayable_channels
     }
@@ -144,7 +141,6 @@ impl AudioDecoder {
         self.tail_flushed = false;
     }
 
-    /// Signals end of input. Keep calling `receive` until it returns `None`.
     pub fn drain(&mut self) {
         if !self.draining {
             self.draining = true;
@@ -152,7 +148,6 @@ impl AudioDecoder {
         }
     }
 
-    /// Output continues from the exact position reached under the old format.
     pub fn set_output(&mut self, output: AudioFormat) -> Result<(), MediaError> {
         if output.channels == 0 || output.sample_rate == 0 {
             return Err(MediaError::Decode);
@@ -214,7 +209,6 @@ impl AudioDecoder {
                 self.output.sample_rate,
             )
             .map_err(|_| {
-                // A count without a usual layout cannot be mixed to another one.
                 if layout.0.order == ff::ffi::AVChannelOrder::AV_CHANNEL_ORDER_UNSPEC {
                     self.unplayable_channels = Some(frame.channels());
                 }
@@ -227,7 +221,7 @@ impl AudioDecoder {
             / frame.rate().max(1) as u64
             + 64
             + ctx.delay().map_or(0, |d| d.output.max(0) as u64);
-        // A hostile sample rate must not ask for hundreds of megabytes: ten seconds at the output rate is far above any real frame.
+        // A hostile sample rate must not ask for hundreds of megabytes.
         let capacity = capacity.min(self.output.sample_rate as u64 * 10);
         let mut out = ff::frame::Audio::new(
             SampleFormat::F32(SampleType::Packed),
@@ -250,7 +244,7 @@ impl AudioDecoder {
 
     fn flush_resampler(&mut self) -> Option<AudioChunk> {
         let (_, ctx) = self.resampler.as_mut()?;
-        // swr writes into the frame it is given, so it needs room up front.
+        // swr writes into the given frame, so it needs room up front.
         let room = ctx.delay().map_or(0, |d| d.output.max(0) as usize) + 64;
         let mut out = ff::frame::Audio::new(
             SampleFormat::F32(SampleType::Packed),

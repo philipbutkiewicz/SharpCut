@@ -10,8 +10,7 @@ use crate::time::Timestamp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeadIn {
-    /// Raw stream time of the first displayed frame. Subtract it from the pts
-    /// and dts of every copied stream; the muxer then hides what is negative.
+    /// Raw time of the first shown frame: subtract it from pts and dts; the muxer hides negatives.
     pub shift: Timestamp,
 }
 
@@ -38,7 +37,6 @@ struct Elst {
     moov_at: u64,
     moov: Vec<u8>,
     movie_scale: i32,
-    /// The entry that plays media, past any empty edit.
     entry: usize,
     wide: bool,
 }
@@ -48,7 +46,6 @@ fn be(data: &[u8], at: usize, len: usize) -> Result<u64, MediaError> {
     Ok(bytes.iter().fold(0, |v, &b| v << 8 | b as u64))
 }
 
-/// Payload ranges of the boxes called `name` directly inside `data`.
 fn boxes(data: &[u8], name: &[u8; 4]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -77,7 +74,6 @@ fn child(data: &[u8], range: (usize, usize), name: &[u8; 4]) -> Result<(usize, u
         .ok_or(MediaError::Unsupported)
 }
 
-/// Position and payload of the top-level `moov`, without reading `mdat`.
 fn read_moov(file: &mut File) -> Result<(u64, Vec<u8>), MediaError> {
     let io = |_| MediaError::Io;
     let len = file.metadata().map_err(io)?.len();
@@ -179,8 +175,7 @@ fn write_entry(
         .map_err(|_| MediaError::Io)
 }
 
-/// Rewrites the edit of `track` (`tkhd` id) in place. `media_time` is in the
-/// track's `mdhd` timescale, `duration` in the movie's `mvhd` timescale.
+/// `media_time` is in the `mdhd` timescale, `duration` in the `mvhd` one.
 pub fn patch_edit_list(
     path: &Path,
     track: u32,
@@ -192,8 +187,7 @@ pub fn patch_edit_list(
     write_entry(&mut file, &elst, media_time, duration)
 }
 
-/// Shortens the edit of `track` to `duration`, keeping its media time. The muxer
-/// runs it to the last copied frame, which can be a reference past the cut.
+/// The muxer runs the edit to the last copied frame, which can be a reference past the cut.
 pub fn trim_edit_list(path: &Path, track: u32, duration: Timestamp) -> Result<(), MediaError> {
     let mut file = open(path)?;
     let elst = find_elst(&mut file, track)?;

@@ -1,11 +1,8 @@
-//! Which thumbnail or waveform block to make next.
-
 use std::ops::Range;
 
-/// Slots of the first pass, spread over the whole file.
 pub(super) const COARSE: usize = 48;
 
-/// Every index once, each pass halving the gaps of the one before.
+/// Every index once, each pass halving the gaps.
 pub(super) fn coarse_order(n: usize) -> Vec<usize> {
     let mut stride = n.next_power_of_two().max(1);
     let mut order = Vec::with_capacity(n);
@@ -20,7 +17,6 @@ pub(super) fn coarse_order(n: usize) -> Vec<usize> {
     order
 }
 
-/// The next missing index: in `order` within the first pass, then within `view`, then anywhere.
 pub(super) fn next(
     order: &[usize],
     view: &Range<usize>,
@@ -37,7 +33,6 @@ pub(super) fn next(
         .or_else(|| order.iter().copied().find(|&i| missing(i)))
 }
 
-/// Waveform blocks: those in view from `from` onward, then outward from it.
 pub(super) fn next_block(
     blocks: usize,
     from: usize,

@@ -15,7 +15,6 @@ fn list(items: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// Answers one request and hands back its head.
 fn serve(status: &str, body: String) -> (String, Receiver<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/releases", listener.local_addr().unwrap());

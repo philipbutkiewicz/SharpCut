@@ -1,5 +1,3 @@
-//! Batch export: many project files, each cut and joined into one file.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,26 +26,21 @@ use crate::segments::{ClipId, ClipInfo, Editor, FrameIndex};
 use crate::settings::{ExportSettings, Settings};
 use crate::store::MediaIdentity;
 
-/// The default merged template without its time stamp: a name that changes on
-/// every run can never be recognised as done.
+/// A name that changes on every run would never be recognised as done, hence no time stamp.
 pub const TEMPLATE: &str = "${FILENAME}-cut-merged${EXT}";
 
-/// True when the same project gets another name on every run.
 pub fn changes_every_run(template: &str) -> bool {
     template.contains("${EPOCH_MS}") || template.contains("$(Timestamp)")
 }
 
-/// What the dialog chooses; everything else comes from the Export settings.
 #[derive(Clone, Debug)]
 pub struct BatchOptions {
     pub location: OutputLocation,
     pub working_folder: Option<PathBuf>,
-    /// None means each source's container.
+    /// `None` means each source's container.
     pub container: Option<Container>,
     pub cut_mode: CutMode,
-    /// The merged name template.
     pub template: String,
-    /// Exports projects whose output already exists.
     pub again: bool,
     pub after: AfterMode,
 }
@@ -77,10 +70,8 @@ pub enum BatchStatus {
     MissingVideo,
     ChangedVideo,
     NoSegments,
-    /// A segment has a start and no end.
     Unfinished,
     Exported,
-    /// No output can be named.
     Blocked(MessageKey),
 }
 
@@ -90,11 +81,9 @@ pub struct BatchItem {
     pub status: BatchStatus,
     pub output: Option<PathBuf>,
     sources: Vec<PathBuf>,
-    /// The videos the segments use, the first segment's first.
     used: Vec<PathBuf>,
 }
 
-/// The checked list, which is exactly what gets queued.
 #[derive(Clone, Debug)]
 pub struct BatchPlan {
     pub items: Vec<BatchItem>,
@@ -120,12 +109,10 @@ fn by_name(a: &Path, b: &Path) -> std::cmp::Ordering {
 #[derive(Clone, Debug, Default)]
 pub struct Listing {
     pub projects: Vec<PathBuf>,
-    /// Something could not be read, so projects may be missing.
     pub incomplete: bool,
 }
 
-/// The project files of a folder in natural order. Hidden files and folders and
-/// linked folders are left out.
+/// Hidden files and folders and linked folders are left out.
 pub fn list_projects(dir: &Path, subfolders: bool) -> Listing {
     let mut out = Listing::default();
     let mut folders = vec![(dir.to_path_buf(), 0)];
@@ -167,7 +154,6 @@ pub fn list_projects(dir: &Path, subfolders: bool) -> Listing {
     out
 }
 
-/// The project with its videos found, as opening it would.
 fn read(path: &Path) -> Option<Project> {
     let mut project = Project::read(path).ok()?;
     if project.clips.is_empty() {
@@ -189,7 +175,6 @@ fn read(path: &Path) -> Option<Project> {
     Some(project)
 }
 
-/// Problems that do not need the output name.
 fn problem(project: &Project) -> Option<BatchStatus> {
     let complete = project.segments.iter().filter(|s| s.end != EndSpec::Open);
     if complete.count() == 0 {
@@ -215,9 +200,7 @@ fn problem(project: &Project) -> Option<BatchStatus> {
     changed.then_some(BatchStatus::ChangedVideo)
 }
 
-/// The name the planner would give the joined file. Without a complete segment
-/// the first video stands in, so the project keeps its name until it gets one.
-/// The project's own working folder, else the batch's.
+/// Without a complete segment the first video stands in, so the project keeps its name.
 fn folder_for(options: &BatchOptions, project: &Project) -> Option<PathBuf> {
     crate::working_folder::resolve(
         project.working_folder.as_deref(),
@@ -310,7 +293,6 @@ fn planned_name(
     })
 }
 
-/// Gives every project a name of its own, the same one on every run over the same list.
 struct Names<'a> {
     claimed: HashSet<String>,
     sources: &'a [PathBuf],
@@ -372,13 +354,12 @@ fn used_videos(project: &Project) -> Vec<PathBuf> {
     videos
 }
 
-/// The pre-flight. Reads the project files and looks at their videos; writes nothing.
 pub fn check(projects: &[PathBuf], options: &BatchOptions, settings: &ExportSettings) -> BatchPlan {
     check_until(projects, options, settings, &CancelToken::new())
         .expect("a new token is never cancelled")
 }
 
-/// `None` when cancelled before it finished.
+/// `None` when cancelled.
 pub fn check_until(
     projects: &[PathBuf],
     options: &BatchOptions,
@@ -457,7 +438,6 @@ pub fn check_until(
     })
 }
 
-/// The videos whose streams must be read to know what a copy of them loses.
 pub struct LossReading {
     projects: Vec<Vec<PathBuf>>,
     container: Option<Container>,
@@ -478,7 +458,6 @@ pub fn loss_reading(batch: &BatchPlan) -> LossReading {
     }
 }
 
-/// A warning for each crop or rotation that the copies of the ready projects lose.
 pub fn losses(batch: &BatchPlan, cancel: &CancelToken) -> Vec<MessageKey> {
     loss_reading(batch).read(cancel)
 }
@@ -490,7 +469,7 @@ impl LossReading {
 
     pub fn read(&self, cancel: &CancelToken) -> Vec<MessageKey> {
         let mut found = Vec::new();
-        // One container chosen for all: each loss once said is enough.
+        // One container for all: each loss once said is enough.
         let most = self.container.map_or(usize::MAX, |c| {
             usize::from(c.loses_crop()) + usize::from(c.loses_rotation())
         });
@@ -519,7 +498,6 @@ impl LossReading {
     }
 }
 
-/// `None` when one cannot be read, or once cancelled.
 fn scan_videos<T, E>(
     videos: &[PathBuf],
     cancel: &CancelToken,
@@ -551,7 +529,7 @@ fn videos_to_read(item: &BatchItem, container: Option<Container>) -> Option<Vec<
                 None | Some(Container::Mp4 | Container::Mov | Container::Mkv | Container::WebM)
             )
         };
-        // Only they, and a name that says nothing, can end up where something is lost.
+        // Only these, and a name that says nothing, can lose something.
         let may_lose = container_of_source(first, "").is_none_or(Container::loses_rotation);
         if !may_lose || videos.iter().all(bare) {
             return None;
@@ -560,7 +538,6 @@ fn videos_to_read(item: &BatchItem, container: Option<Container>) -> Option<Vec<
     Some(videos.clone())
 }
 
-/// One job per ready project.
 pub(crate) fn jobs(
     batch: &BatchPlan,
     settings: &Settings,
@@ -597,13 +574,12 @@ pub(crate) fn jobs(
         .collect()
 }
 
-/// Reads and plans when its turn comes, so a large batch starts at once.
 struct BatchWork {
     project: PathBuf,
     output: PathBuf,
     options: BatchOptions,
     settings: Settings,
-    /// Every video of the batch: none may be written over.
+    /// None may be written over.
     sources: Arc<Vec<PathBuf>>,
     executor: Arc<dyn ExportExecutor>,
 }
@@ -757,7 +733,6 @@ impl BatchWork {
             } else {
                 OnExists::AutoNumber
             },
-            // Asked once for the whole batch.
             consent: segments.iter().map(|s| (s.id, Consent::Reencode)).collect(),
             streams: Default::default(),
             segments: None,

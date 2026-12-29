@@ -1,5 +1,3 @@
-//! Exact cut matrix: the first and last frame shown are the ones asked for.
-
 mod export_rig;
 mod support;
 
@@ -19,7 +17,6 @@ fn exact(container: Container) -> ExportRequest {
     request(ExportMode::Separate, CutMode::Exact, container)
 }
 
-/// Plans, consents to every re-encode, exports.
 fn consented(rig: &Rig, mut req: ExportRequest) -> (ExportPlan, ExportReport) {
     let first = rig.plan(&req);
     consent_all(&mut req, &first, Consent::Reencode);
@@ -27,7 +24,7 @@ fn consented(rig: &Rig, mut req: ExportRequest) -> (ExportPlan, ExportReport) {
     rig.run(&req)
 }
 
-/// Each output holds exactly the asked frames; MKV and TS may carry reference frames after them.
+/// MKV and TS may carry reference frames after the asked ones.
 fn holds(plan: &ExportPlan, report: &ExportReport, asked: &[Range<u32>]) {
     assert_eq!(report.outputs.len(), asked.len());
     for (output, asked) in report.outputs.iter().zip(asked) {
@@ -113,7 +110,6 @@ fn exact_mkv_off_keyframe_where_reencode_cannot_splice_is_blocked() {
             .iter()
             .any(|b| matches!(b.message, MessageKey::ExportExactOpenGop { .. }));
         assert!(open_gop, "{kind:?}");
-        // The offered way out.
         consent_all(&mut req, &plan, Consent::UseKeyframe);
         req.request_id += 1;
         let (plan, report) = rig.run(&req);

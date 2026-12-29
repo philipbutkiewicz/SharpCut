@@ -22,7 +22,6 @@ export struct DetectRuleRow {
 }
 
 export struct MarkerRow {
-    // Position in the project's list.
     index: int,
     kind: int,
     label: string,
@@ -37,7 +36,6 @@ export struct MarkerRect {
     kind: int,
     label: string,
     confidence: string,
-    // Position in the panel's list.
     at: int,
 }
 
@@ -236,7 +234,6 @@ export component DetectDialog inherits Rectangle {
 
 export component MarkersPanel inherits Rectangle {
     callback restore-focus();
-    // Narrows when the three side panels would not fit beside the video.
     horizontal-stretch: 0;
     min-width: 180px;
     preferred-width: 280px;

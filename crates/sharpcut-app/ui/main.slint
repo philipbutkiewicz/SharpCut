@@ -58,7 +58,6 @@ export { TrainingState, TrainBox, TrainPart } from "training/training.slint";
 export { WorkingFolderState } from "working_folder.slint";
 export { PrecacheState } from "precache.slint";
 
-// What a menu can open. Choosing one closes the dialog that is up.
 export enum DialogId { none, merge, remux, transcode, rotate, crop, resize, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder, precache }
 
 component VideoImage inherits Rectangle {
@@ -100,7 +99,6 @@ export component MainWindow inherits Window {
     preferred-width: 1440px;
     preferred-height: 900px;
     min-width: 960px;
-    // Everything usable with thumbnails and waveform (two segment rows, a job card, block times).
     // Not bound to `min-height`: the menu bar's position depends on it. Rust applies it.
     out property <length> full-height: 522px + main-scope.absolute-position.y;
     in property <length> floor-height: 460px;
@@ -146,15 +144,14 @@ export component MainWindow inherits Window {
     changed width => {
         AppState.window-resized();
     }
-    // The window's own height: `root.height` is what a menu bar drawn in the window leaves.
+    // `root.height` is only what a menu bar drawn in the window leaves.
     out property <length> window-height: self.height + main-scope.absolute-position.y;
     out property <bool> low: self.window-height < 600px;
     changed height => {
         AppState.window-resized();
     }
 
-    // Slint has no focus trap: what is behind a dialog is invisible for the length of one
-    // Tab press, so focus navigation skips it. Change handlers run before the next frame.
+    // Slint has no focus trap: hide what is behind a dialog for one Tab, so that focus skips it.
     property <bool> focus-fence;
     property <bool> covered: TrainingState.quit-question || JobsState.quit-confirm || AppState.save-question || AppState.recovery-question || AppState.relink-question > 0 || AppState.discard-question || AppState.disposal-open;
     changed focus-fence => {
@@ -254,8 +251,7 @@ export component MainWindow inherits Window {
         return BatchState.shown ? DialogId.batch-export : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
     }
 
-    // Closing settings, a list of inputs or a typed value loses it. Training, detection and
-    // exports go on without their dialog.
+    // Training, detection and exports go on without their dialog.
     function would-lose-work() -> bool {
         if (AppState.settings-open) {
             return AppState.settings-edited();
@@ -1045,7 +1041,7 @@ export component MainWindow inherits Window {
     }
 
     main-scope := FocusScope {
-        // Placed, so that the window's height does not depend on what is in it: `low` does.
+        // Placed, so that the window's height does not depend on what is in it.
         x: 0px;
         y: 0px;
         init => {
@@ -1089,7 +1085,6 @@ export component MainWindow inherits Window {
             visible: !root.focus-fence;
             HorizontalLayout {
                 vertical-stretch: 1;
-                // Low enough for the lanes below in a window at its minimum.
                 min-height: root.low ? 86px : 120px;
                 if !AppState.jobs-collapsed: JobsPanel {
                     restore-focus => {
@@ -1192,7 +1187,6 @@ export component MainWindow inherits Window {
                     }
                     if AppState.jobs-collapsed && JobsState.rows.length > 0 && !AppState.modal-open && !AppState.fullscreen: JobsPill {
                         x: 8px;
-                        // Below any banners.
                         y: AppState.banners.length > 0 ? banners.height : 8px;
                         restore-focus => {
                             main-scope.focus();
@@ -1236,7 +1230,6 @@ export component MainWindow inherits Window {
 
             timeline := Timeline {
                 short: root.low;
-                // What a low window has to spare goes to the panels.
                 vertical-stretch: root.low ? 0 : 0.15;
                 restore-focus => {
                     main-scope.focus();
@@ -1339,7 +1332,6 @@ export component MainWindow inherits Window {
 
         ToastStack {
             visible: !root.focus-fence;
-            // Over the video, not the segments panel.
             width: min(AppState.toast-width, video.width - 24px);
             height: self.preferred-height;
             x: video.absolute-position.x + video.width - self.width - 12px;

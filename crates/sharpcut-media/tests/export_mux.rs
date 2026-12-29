@@ -21,7 +21,6 @@ fn has_encoder(bin: &Path, name: &str) -> bool {
     String::from_utf8_lossy(&out.stdout).contains(name)
 }
 
-/// None means skip (an optional encoder is missing); libx264 absence fails.
 fn tool(encoder: Option<&str>) -> Option<PathBuf> {
     let bin = ffmpeg_bin().clone();
     match encoder {
@@ -112,7 +111,6 @@ fn tb(r: ff::Rational) -> Rational {
     Rational::new(r.numerator(), r.denominator())
 }
 
-/// Remuxes every supported stream; returns the kinds that were skipped.
 fn remux(
     src: &Path,
     dst: &Path,

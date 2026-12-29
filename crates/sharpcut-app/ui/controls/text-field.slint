@@ -57,7 +57,6 @@ export component TextField inherits Rectangle {
                     input.focus();
                 }
             }
-            // TextInput does not scroll itself: clip it and shift it to keep the cursor in view.
             viewport := Rectangle {
                 x: 10px;
                 width: parent.width - 20px;

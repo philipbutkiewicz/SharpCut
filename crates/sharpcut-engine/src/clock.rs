@@ -20,7 +20,6 @@ struct State {
     speed: f64,
     generation: u64,
     mode: ClockMode,
-    /// Media time of the last audio played since the last reset.
     heard: Option<Timestamp>,
 }
 
@@ -45,8 +44,7 @@ impl State {
     }
 }
 
-/// Audio callbacks and the render thread share one clock. A stale generation
-/// from a callback that was mid-flight during a seek must never move it.
+/// A stale generation, from a callback mid-flight during a seek, must never move it.
 #[derive(Clone)]
 pub struct PlaybackClock {
     state: Arc<Mutex<State>>,
@@ -103,7 +101,7 @@ impl PlaybackClock {
         }
     }
 
-    /// Re-anchors first so the change applies only to time from now on.
+    /// Re-anchors first so the change applies only from now on.
     pub fn set_speed(&self, speed: f64) {
         let mut s = self.lock();
         let at = s.now();
@@ -133,8 +131,6 @@ impl PlaybackClock {
         s.mode = ClockMode::System;
     }
 
-    /// Audio is flowing again: the next `audio_progress` takes over, with no
-    /// jump in the meantime.
     pub fn use_audio_clock(&self) {
         let mut s = self.lock();
         let at = s.now();

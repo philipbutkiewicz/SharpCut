@@ -1,4 +1,3 @@
-//! Where the GPU cannot be used, detection runs on the CPU.
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
 use std::process::Command;
@@ -7,7 +6,6 @@ use sharpcut_ml::{Accel, Detector, Provider, testmodel};
 
 const CHILD: &str = "SHARPCUT_TEST_GPU_CHILD";
 
-/// The child's exit code when "Automatic" took the GPU.
 const ON_GPU: i32 = 10;
 
 fn child(role: &str, envs: &[(&str, &str)]) -> Option<i32> {
@@ -20,7 +18,7 @@ fn child(role: &str, envs: &[(&str, &str)]) -> Option<i32> {
         .code()
 }
 
-/// What the loader and Vulkan offer is fixed at process start, hence a process per case.
+/// The loader and Vulkan fix what they offer at process start: one process per case.
 #[test]
 fn a_missing_library_or_driver_means_cpu() {
     if let Some(role) = std::env::var_os(CHILD) {
@@ -36,7 +34,7 @@ fn a_missing_library_or_driver_means_cpu() {
         }
         return;
     }
-    // Where this gets the CPU anyway, the cases below would prove nothing.
+    // If this gets the CPU anyway, the cases below would prove nothing.
     match child("control", &[]) {
         Some(ON_GPU) => {}
         Some(0) => {

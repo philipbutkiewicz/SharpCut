@@ -22,20 +22,16 @@ pub(super) struct SeekReq {
 pub(super) struct GateState {
     pub stop: bool,
     pub playing: bool,
-    /// Bumped by every seek, so decoders know to flush.
     pub seek_gen: u64,
-    /// Bumped by every seek and every pause: the audio ring discards older items.
+    /// Bumped by every seek and pause: the audio ring discards older items.
     pub epoch: u64,
     pub seek: Option<SeekReq>,
-    /// What the video thread presents for `seek_gen`; absent for the first generation.
     pub goal: Option<Goal>,
-    /// The clock stays put until the first frame of the generation is up.
+    /// The clock stays put until the generation's first frame is up.
     pub hold: bool,
-    /// The video decoder continues from the goal frame with no gap, so a
-    /// forward step needs no new generation.
+    /// So a forward step needs no new generation.
     pub contiguous: bool,
-    /// A step was answered from the history, so the demuxer and the audio are
-    /// not at the playhead: playing has to seek first.
+    /// Demuxer and audio are not at the playhead: playing has to seek first.
     pub detached: bool,
     version: u64,
 }
@@ -46,8 +42,7 @@ impl GateState {
     }
 }
 
-/// Every thread polls this with a bounded wait, so none can sleep through a
-/// stop, a seek or a pause.
+/// All threads wait with a bound, so none sleeps through a stop, seek or pause.
 pub(super) struct Gate {
     state: Mutex<GateState>,
     cv: Condvar,
@@ -89,7 +84,6 @@ impl Gate {
         lock(&self.state).seek.take()
     }
 
-    /// Returns early when the state changed after `seen`.
     pub fn wait(&self, seen: u64, timeout: Duration) {
         let s = lock(&self.state);
         if s.version != seen || s.stop {
@@ -139,8 +133,7 @@ impl<T> Queue<T> {
         }
     }
 
-    /// Waits for room below `limit` (which may exceed the capacity) for at
-    /// most `timeout`; a full queue hands the item back.
+    /// `limit` may exceed the capacity.
     pub fn push_wait(&self, item: T, limit: usize, timeout: Duration) -> Push<T> {
         let deadline = Instant::now() + timeout;
         let mut s = lock(&self.state);

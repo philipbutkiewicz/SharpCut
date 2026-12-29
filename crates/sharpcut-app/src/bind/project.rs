@@ -26,7 +26,6 @@ use crate::{
     BannerRow, BatchState, InputsState, MainWindow, MergeState, NoticeRow, PromptChoiceRow,
 };
 
-/// Above this many videos a folder is not opened without asking.
 const FOLDER_CONFIRM: usize = 200;
 const PROJECT_EXTENSIONS: &[&str] = &["sharpcut", "json", "llc"];
 
@@ -94,7 +93,7 @@ pub fn banners(
         .collect()
 }
 
-/// `number` is the one-based segment number shown to the user; 0 when the notice names no segment.
+/// `number` is one-based; 0 when the notice names no segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoticeVm {
     pub kind: i32,
@@ -115,7 +114,6 @@ pub fn notice_vm(n: &ImportNotice) -> NoticeVm {
     }
 }
 
-/// Entries whose names collide get the parent folder appended so the menu items can be told apart.
 pub fn recent_names(entries: &[RecentEntry]) -> Vec<String> {
     let base: Vec<String> = entries
         .iter()
@@ -162,7 +160,6 @@ pub fn project_name(info: &ProjectInfo) -> String {
     }
 }
 
-/// The auto-saved claim holds only while edits are written to an implicit project on their own.
 pub fn claims_autosave(implicit: bool, autosave_on: bool, name: &str) -> bool {
     implicit && autosave_on && !name.is_empty()
 }
@@ -197,7 +194,6 @@ pub struct DropPlan {
     pub note: Option<i32>,
 }
 
-/// A project file opens only when it is the single item dropped; with other files it is ignored.
 pub fn plan_drop(files: Vec<PathBuf>, is_dir: impl Fn(&Path) -> bool) -> DropPlan {
     if files.len() == 1 && is_dir(&files[0]) {
         return DropPlan {
@@ -262,7 +258,7 @@ enum Modal {
         files: Vec<PathBuf>,
         spec: PromptSpec,
         selected: usize,
-        /// Set when the files are a folder's videos: how many other files it holds.
+        /// Set for a folder's videos: the number of its other files.
         folder: Option<usize>,
     },
     Notices {
@@ -292,10 +288,9 @@ struct Flow {
     sent: Vec<UiCommand>,
     #[cfg(test)]
     test_pick: Option<PathBuf>,
-    /// Timeline start of each clip and the playhead, in microseconds.
+    /// Clip starts and playhead, in microseconds.
     offsets: Vec<i64>,
     playhead: i64,
-    /// Name in the title of the last Relink picker.
     #[cfg(test)]
     relink_named: String,
     /// Banners to put back if the save before an open fails.
@@ -303,9 +298,8 @@ struct Flow {
     relink_asked: Option<(ClipId, PathBuf)>,
     asking_to_quit: bool,
     quit_after_save: bool,
-    /// Discard was answered; told to the session once nothing else can stop the quit.
+    /// Told to the session only once nothing else can stop the quit.
     discard_on_quit: bool,
-    /// Counts the Restore answers.
     restores: u64,
     #[cfg(test)]
     quits: usize,
@@ -315,12 +309,10 @@ thread_local! {
     static FLOW: RefCell<Flow> = RefCell::new(Flow::default());
     static BURST: RefCell<Option<(DropBurst, Instant)>> = const { RefCell::new(None) };
     static BURST_TIMER: slint::Timer = slint::Timer::default();
-    /// Files from outside that could not be taken when they arrived.
     static DEFERRED: RefCell<VecDeque<Vec<PathBuf>>> = const { RefCell::new(VecDeque::new()) };
     static DEFERRED_TIMER: slint::Timer = slint::Timer::default();
 }
 
-/// Open commands replace the project, so its stale banners go; AddMedia keeps them.
 fn clears_stale(cmd: &UiCommand) -> bool {
     match cmd {
         UiCommand::OpenMedia(_)
@@ -337,7 +329,7 @@ fn app() -> Option<AppHandle> {
 }
 
 fn send(cmd: UiCommand) {
-    // Held for the answer about unsaved changes: nothing of the open project goes yet.
+    // Held for the unsaved changes question: the open project must stay untouched.
     if let Some(app) = app().filter(|a| a.would_hold(&cmd)) {
         return app.send(cmd);
     }
@@ -377,9 +369,8 @@ fn forget_project(f: &mut Flow) {
     f.dismissed.clear();
 }
 
-/// False while unsaved changes are being asked about.
 pub fn may_quit(win: &MainWindow) -> bool {
-    // A new attempt to quit: an earlier Discard was for one that did not happen.
+    // An earlier Discard was for a quit that did not happen.
     FLOW.with_borrow_mut(|f| f.discard_on_quit = false);
     let Some(app) = app().filter(AppHandle::unsaved) else {
         return true;
@@ -438,7 +429,6 @@ fn answer_save(answer: i32) {
     }
 }
 
-/// Unsaved changes are settled; running jobs still have their say.
 fn quit() {
     let win = FLOW.with_borrow(|f| f.win.as_ref().and_then(|w| w.upgrade()));
     if win.is_none_or(|w| super::tools::jobs_may_quit(&w) && super::training::may_quit(&w)) {
@@ -448,7 +438,6 @@ fn quit() {
     }
 }
 
-/// Every question about quitting has been answered.
 pub(crate) fn leave() {
     if FLOW.with_borrow_mut(|f| std::mem::take(&mut f.discard_on_quit))
         && let Some(app) = app()
@@ -461,7 +450,7 @@ pub(crate) fn leave() {
 /// `answer` as in `AppState.recovery-answer`.
 fn answer_recovery(answer: i32) {
     with_state(|s| s.set_recovery_question(false));
-    // The restored project is not replaced by a file that waited for this answer.
+    // A file that waited for this answer must not replace the restored project.
     if answer == 1 {
         DEFERRED.with_borrow_mut(VecDeque::clear);
         FLOW.with_borrow_mut(|f| f.restores += 1);
@@ -596,7 +585,7 @@ fn read_folder(dir: PathBuf) {
 fn open_folder(listing: FolderListing) {
     let FolderListing { videos, skipped } = listing;
     let has_project = FLOW.with_borrow(|f| f.has_project);
-    // An empty folder goes straight through: the session says so.
+    // An empty folder goes straight through, so that the session reports it.
     if videos.is_empty() || (!has_project && videos.len() <= FOLDER_CONFIRM) {
         return send(UiCommand::OpenFolder {
             files: videos,
@@ -615,7 +604,6 @@ fn open_folder(listing: FolderListing) {
     });
 }
 
-/// The same choice for a folder's videos.
 fn folder_command(cmd: UiCommand, skipped: usize) -> Option<UiCommand> {
     let (files, add) = match cmd {
         UiCommand::OpenMedia(files) => (files, false),
@@ -629,7 +617,6 @@ fn folder_command(cmd: UiCommand, skipped: usize) -> Option<UiCommand> {
     })
 }
 
-/// The open project's files, in clip order.
 pub fn open_clips() -> Vec<PathBuf> {
     FLOW.with_borrow(|f| f.clips.iter().map(|c| c.path.clone()).collect())
 }
@@ -650,7 +637,6 @@ fn path_model(files: &[PathBuf]) -> ModelRc<slint::SharedString> {
     ModelRc::new(VecModel::from(paths))
 }
 
-/// True when the list of an open tool dialog took the files.
 fn drop_on_tool(files: &[PathBuf]) -> bool {
     FLOW.with_borrow(|f| f.win.as_ref().and_then(|w| w.upgrade()))
         .is_some_and(|w| {
@@ -667,13 +653,11 @@ fn drop_on_batch(files: &[PathBuf]) -> bool {
         })
 }
 
-/// Entry for files from outside a file dialog (window drops) and for Open media.
 pub fn drop_files(files: Vec<PathBuf>) {
     if drop_on_tool(&files) || drop_on_batch(&files) {
         return;
     }
-    // Finder can hand over more while the last ones are still being looked at.
-    // Files the system hands over at start arrive while the recovery question is up.
+    // More files can arrive while earlier ones are read or the recovery question is up.
     if opening_waits() || recovery_asked() {
         return defer(files);
     }
@@ -703,7 +687,6 @@ fn drop_checked(
     plan: DropPlan,
     listing: Option<std::io::Result<FolderListing>>,
 ) {
-    // A dialog opened while the disk was answering.
     if modal_blocks() {
         return defer(files);
     }
@@ -763,7 +746,7 @@ fn set_waiting(on: bool) {
     }
 }
 
-/// Looking at a file waits while its disk spins up.
+/// Even looking at a file blocks while its disk spins up.
 #[cfg(not(test))]
 fn off_ui_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -848,7 +831,6 @@ fn close_notices() {
     present();
 }
 
-/// Native dialog texts come from the `@tr` properties on `AppState`, read when the dialog opens.
 struct DialogTexts {
     open_media: String,
     #[cfg_attr(test, allow(dead_code))]
@@ -891,7 +873,6 @@ fn dialog_texts() -> DialogTexts {
     t
 }
 
-/// The file dialog of every media picker; see `media_filters` for what each system gets.
 pub(super) fn media_dialog(title: &str, video: &str, all: &str) -> rfd::AsyncFileDialog {
     let mut dialog = rfd::AsyncFileDialog::new().set_title(title);
     for filter in media_filters(cfg!(target_os = "macos")) {
@@ -964,7 +945,6 @@ fn open_project() {
     });
 }
 
-/// The name Save As offers: the shown file name without its extension.
 fn save_name(shown: &str) -> String {
     Path::new(shown)
         .file_stem()
@@ -991,7 +971,6 @@ fn save_as() {
     });
 }
 
-/// Without a project file yet, Save asks for one.
 fn save_project() {
     if FLOW.with_borrow(|f| f.implicit) {
         save_as();
@@ -1000,7 +979,7 @@ fn save_project() {
     }
 }
 
-/// Missing media comes first because the project cannot play until it is relinked.
+/// Missing media first: the project cannot play until it is relinked.
 pub fn first_stale(stale: &[(ClipId, Staleness)]) -> Option<ClipId> {
     stale
         .iter()
@@ -1009,12 +988,10 @@ pub fn first_stale(stale: &[(ClipId, Staleness)]) -> Option<ClipId> {
         .map(|(id, _)| *id)
 }
 
-/// The clip a relink request is about: the one named by a banner, else the first stale clip.
 pub fn relink_target(hint: Option<ClipId>, stale: &[(ClipId, Staleness)]) -> Option<ClipId> {
     hint.or_else(|| first_stale(stale))
 }
 
-/// Nothing is sent when the dialog was cancelled.
 pub fn relink_command(clip: ClipId, picked: Option<PathBuf>) -> Option<UiCommand> {
     picked.map(|path| UiCommand::Relink { clip, path })
 }
@@ -1036,7 +1013,6 @@ fn clip_at_playhead(f: &Flow) -> Option<ClipId> {
     f.clips.get(at).or_else(|| f.clips.first()).map(|c| c.id)
 }
 
-/// Both the menu item (no hint) and a banner button (its clip) go through here.
 fn request_relink(hint: Option<ClipId>) {
     // With nothing flagged, a wrong pick can still be put right.
     let Some((clip, name)) = FLOW.with_borrow(|f| {
@@ -1104,7 +1080,7 @@ fn winit_drop(event: &winit::event::WindowEvent) {
     });
 }
 
-/// A dialog owns the window: file actions from the menu must not swap the project under it.
+/// Menu file actions must not swap the project under an open dialog.
 fn modal_blocks() -> bool {
     FLOW.with_borrow(|f| {
         f.win
@@ -1192,8 +1168,7 @@ type WindowHook = Box<dyn FnMut(&slint::Window) -> bool>;
 
 thread_local!(static WINDOW_HOOKS: RefCell<Vec<WindowHook>> = RefCell::default());
 
-/// Slint keeps one winit event callback, the one in `bind_project`: others add theirs here.
-/// A hook runs on every window event until it returns false.
+/// Slint keeps one winit event callback (in `bind_project`); a hook here runs until false.
 pub fn add_window_hook(hook: impl FnMut(&slint::Window) -> bool + 'static) {
     WINDOW_HOOKS.with_borrow_mut(|h| h.push(Box::new(hook)));
 }
@@ -1218,7 +1193,7 @@ pub fn bind_project(win: &MainWindow, app: &AppHandle) {
         }
         winit_drop(event);
         super::timeline::winit_wheel(event);
-        // Taken out: a hook may add one.
+        // Taken out because a hook may add another.
         let mut hooks = WINDOW_HOOKS.take();
         hooks.retain_mut(|hook| hook(window));
         WINDOW_HOOKS.with_borrow_mut(|added| {
@@ -1699,7 +1674,6 @@ mod tests {
         reset(false);
         FLOW.with_borrow_mut(|f| f.win = Some(win.as_weak()));
         let s = state(&win);
-        // The dialog was opened while the disk was still answering.
         s.set_settings_open(true);
         let plan = plan_drop(files(1), |_| false);
         drop_checked(files(1), plan, None);
@@ -1929,7 +1903,6 @@ mod tests {
         }
     }
 
-    /// A window bound to a real session; `tapped` holds what reached it.
     fn bound() -> (
         MainWindow,
         AppHandle,
@@ -1978,7 +1951,6 @@ mod tests {
             let tapped = tapped.lock().unwrap().clone();
             match answer {
                 0 => assert!(tapped.is_empty()),
-                // The engine is told, so that the recovery copy goes with the project.
                 2 => assert!(matches!(tapped.as_slice(), [UiCommand::DiscardThen { .. }])),
                 _ => assert!(matches!(tapped.as_slice(), [UiCommand::OpenMedia(_)])),
             }
@@ -1987,7 +1959,6 @@ mod tests {
                 usize::from(answer == 0)
             );
         }
-        // Other senders, such as Reload in Settings, are held too.
         tapped.lock().unwrap().clear();
         app.send(UiCommand::OpenProject("/p/x.sharpcut".into()));
         assert!(s.get_save_question() && tapped.lock().unwrap().is_empty());
@@ -2106,7 +2077,6 @@ mod tests {
             on_event(&win, &offer("trip"));
             assert!(s.get_recovery_question() && s.get_modal_open());
             assert_eq!(s.get_recovery_name(), "trip");
-            // Local time, to the minute.
             assert_eq!(s.get_recovery_time().len(), "2023-11-14 22:13".len());
             s.invoke_recovery_answer(answer);
             assert!(!s.get_recovery_question());
@@ -2170,7 +2140,6 @@ mod tests {
         let (win, app, tapped) = bound();
         let s = state(&win);
         let later = || i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(250));
-        // With a project open the file would be asked about instead.
         FLOW.with_borrow_mut(|f| f.has_project = false);
         for (answer, opens) in [(0, true), (2, true), (1, false)] {
             tapped.lock().unwrap().clear();
@@ -2186,7 +2155,6 @@ mod tests {
                 .iter()
                 .any(|c| matches!(c, UiCommand::OpenMedia(_)));
             assert_eq!(opened, opens, "{answer}");
-            // What a restore leaves pending must not reach the next round.
             opening::set_waiting(&win, false);
             later();
         }

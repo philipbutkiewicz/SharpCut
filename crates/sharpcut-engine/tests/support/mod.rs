@@ -13,7 +13,6 @@ use sharpcut_media::{Rational, Timestamp, VideoPicture};
 
 pub const MICROS: Rational = Rational::new(1, 1_000_000);
 
-/// Polls `cond` until it holds or `timeout` passes; true when it held.
 pub fn wait_until(timeout: std::time::Duration, cond: impl Fn() -> bool) -> bool {
     let deadline = std::time::Instant::now() + timeout;
     loop {
@@ -149,7 +148,6 @@ impl EventLog {
     }
 }
 
-/// Lets a test inspect and break the device while the player owns the backend.
 #[derive(Clone)]
 pub struct SharedNull(pub Arc<Mutex<NullBackend>>, Arc<Mutex<Vec<bool>>>);
 
@@ -169,7 +167,6 @@ impl SharedNull {
         self.0.lock().unwrap().log()
     }
 
-    /// Every `set_muted` the player issued, in order.
     pub fn mute_calls(&self) -> Vec<bool> {
         self.1.lock().unwrap().clone()
     }

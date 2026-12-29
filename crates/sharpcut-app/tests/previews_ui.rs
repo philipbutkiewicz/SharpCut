@@ -90,11 +90,9 @@ fn lanes_and_hover_picture_follow_the_settings() {
         s.get_film_tiles().row_count() > 5
             && w.width > 100
             && !s.get_hover_visible()
-            // Written after the pictures are already there.
             && cache.path().read_dir().is_ok_and(|d| d.count() > 0)
     });
 
-    // Over the ruler, not over the segment lanes.
     let strip = ElementHandle::find_by_accessible_label(&win, "Seek")
         .next()
         .unwrap()

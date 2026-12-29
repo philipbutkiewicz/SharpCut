@@ -14,12 +14,10 @@ export global TransformState {
     // 0 rotate, 1 crop, 2 resize.
     in property <int> kind;
 
-    // 0 next to source, 1 folder.
     in-out property <int> destination;
     in property <string> folder;
     in-out property <string> template;
     in property <string> template-default;
-    // 0 add a number, 1 overwrite.
     in-out property <int> on-exists;
     in-out property <bool> write-log;
     in-out property <int> after;
@@ -29,8 +27,6 @@ export global TransformState {
     in property <[string]> warnings;
     in property <bool> can-start;
 
-    // The selected file as it is shown before the change, and what becomes of it.
-    // Turned as chosen.
     in property <image> picture;
     in property <bool> has-picture;
     in property <bool> unreadable;
@@ -39,24 +35,20 @@ export global TransformState {
     in property <int> result-width;
     in property <int> result-height;
 
-    // 90° left, 180°, 90° right.
     in-out property <int> turn: 2;
 
-    // Pixels of the shown picture that are really cut.
     in property <int> cut-left;
     in property <int> cut-right;
     in property <int> cut-top;
     in property <int> cut-bottom;
-    // Free, original, 16:9, 4:3, 1:1, 9:16.
     in-out property <int> shape;
     in-out property <string> left-text: "0";
     in-out property <string> right-text: "0";
     in-out property <string> top-text: "0";
     in-out property <string> bottom-text: "0";
-    // -1 none, else left, right, top, bottom: the text is no such crop, so the last good one applies.
+    // -1 none, else left, right, top, bottom; the last good crop applies then.
     in property <int> bad-side: -1;
 
-    // 2160p, 1440p, 1080p, 720p, 480p, percent, custom.
     in-out property <int> size: 2;
     in-out property <string> percent-text: "50";
     in-out property <string> width-text;
@@ -66,38 +58,28 @@ export global TransformState {
     in property <bool> height-invalid;
     in-out property <bool> aspect-lock: true;
 
-    // Without re-encoding, re-encode.
     in-out property <int> method;
-    // What happens: the choice, or re-encode where nothing else is possible.
     in-out property <int> shown-method;
-    // False when every file has to be re-encoded.
     in property <bool> lossless-possible: true;
-    // Then no file has a codec that allows it.
     in property <bool> codec-blocks;
-    // Then a crop of the right and bottom would do for some.
     in property <bool> right-bottom-possible;
     in property <bool> hides-edges;
     in-out property <float> quality: 70;
     in property <string> quality-text: "70";
     in property <bool> reencodes;
-    // False when all of them go to codecs without a quality.
     in property <bool> quality-counts;
-    // The files that will be: the first names, and how many more.
     in property <string> reencoded-names;
     in property <int> reencoded-more;
 
     callback open(int);
     callback close();
     callback start();
-    // The name of the property that was edited.
     callback changed(string);
     callback pick-folder();
     callback folder-picked(string);
-    // A side's field was left.
     callback side-done();
     callback grab();
-    // The sides held (-1 left or top, 1 right or bottom, 0 none) and how far from where they were
-    // grabbed, as fractions of the picture.
+    // Sides held: -1 left or top, 1 right or bottom. The offsets are fractions of the picture.
     callback drag(int, int, float, float);
     callback drop();
 }
@@ -109,7 +91,6 @@ component Handle inherits Rectangle {
 }
 
 component CropBox inherits Rectangle {
-    // Around the picture, so that its edges can be grabbed from outside too.
     in property <length> margin;
     property <length> reach: 16px;
     property <float> per-px-x: root.width / 1px / max(1, TransformState.shown-width);
@@ -120,8 +101,7 @@ component CropBox inherits Rectangle {
     property <length> to-y: root.height - TransformState.cut-bottom * root.per-px-y * 1px;
     property <color> shade: #000000a6;
 
-    // Which side a position holds: -1, 1, 0 for between them, 2 for outside. The reach inside
-    // shrinks with the rectangle, so that a small one can still be moved.
+    // -1, 1, 0 between them, 2 outside. The inner reach shrinks, so that a small one can move.
     pure function side(at: length, from: length, to: length) -> int {
         if (at < from - root.reach || at > to + root.reach) {
             return 2;
@@ -213,7 +193,6 @@ component CropBox inherits Rectangle {
             : self.over-y == 0 ? MouseCursor.ew-resize
             : self.over-x == self.over-y ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
         pointer-event(event) => {
-            // It comes without a button.
             if (event.kind == PointerEventKind.cancel && self.held) {
                 self.held = false;
                 TransformState.drop();
@@ -241,7 +220,6 @@ component CropBox inherits Rectangle {
     }
 }
 
-// The selected file as it will be: turned or in its new shape, or with the crop drawn on it.
 component Picture inherits Rectangle {
     property <bool> crops: TransformState.kind == 1;
     property <length> margin: 10px;
@@ -443,7 +421,7 @@ component QualityFields inherits HorizontalLayout {
     }
 }
 
-// Its height does not depend on the crop: the picture must not move while it is dragged on.
+// Fixed height: the picture must not move while the crop is dragged on it.
 component MethodFields inherits VerticalLayout {
     spacing: 8px;
     HorizontalLayout {
@@ -459,7 +437,7 @@ component MethodFields inherits VerticalLayout {
             label: @tr("Method");
             enabled: TransformState.lossless-possible;
             model: [@tr("Without re-encoding"), @tr("Re-encode")];
-            // Both ways: the dropdown sets its index, which would end a one-way binding.
+            // Two-way: the dropdown sets its index, which would end a one-way binding.
             current-index <=> TransformState.shown-method;
             selected(i) => {
                 TransformState.method = i;
@@ -498,7 +476,7 @@ export component TransformDialog inherits Rectangle {
         has-notice: true;
         property <string> hidden: !TransformState.hides-edges ? "" : @tr("The hidden edges stay in the file and can be recovered.");
         property <string> reencoded: !TransformState.reencodes ? "" : @tr("Will be re-encoded: {}.", TransformState.reencoded-more > 0 ? @tr("{0} and {n} more" | "{0} and {n} more" % TransformState.reencoded-more, TransformState.reencoded-names) : TransformState.reencoded-names) + " " + @tr("This takes longer and loses some quality.");
-        // Both need to be read before Start, so neither is in the part that scrolls.
+        // Both must be read before Start, so neither scrolls.
         notice: self.hidden + (self.hidden != "" && self.reencoded != "" ? " " : "") + self.reencoded;
         primary-text: @tr("action" => "Start");
         primary-icon: Icons.play;

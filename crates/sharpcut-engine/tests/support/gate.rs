@@ -10,7 +10,6 @@ use sharpcut_engine::export::types::{ExportPlan, ExportProgress, ExportReport};
 use sharpcut_engine::job::JobCtx;
 use sharpcut_engine::jobs::Protected;
 
-/// The real executor, held mid-write (part file present) until `open`.
 #[derive(Clone, Default)]
 pub struct Gate(Arc<Flags>);
 

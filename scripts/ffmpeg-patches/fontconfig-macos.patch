@@ -1,0 +1,24 @@
+--- a/src/fcinit.c
++++ b/src/fcinit.c
+@@ -51,6 +51,10 @@
+ 	"</include>"
+ 	"  <include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/conf.d</include>"
+ 	"  <include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/fonts.conf</include>"
++	"  <alias><family>Sans</family><prefer><family>Helvetica</family></prefer></alias>"
++	"  <alias><family>sans-serif</family><prefer><family>Helvetica</family></prefer></alias>"
++	"  <alias><family>Serif</family><prefer><family>Times</family></prefer></alias>"
++	"  <alias><family>Monospace</family><prefer><family>Menlo</family></prefer></alias>"
+ 	"</fontconfig>";
+ 
+     config = FcConfigCreate();
+--- a/src/fcxml.c
++++ b/src/fcxml.c
+@@ -3739,7 +3739,7 @@
+     if (!ret && complain_again) {
+ 	if (name)
+ 	    FcConfigMessage (0, FcSevereError, "Cannot %s config file \"%s\": %s", load ? "load" : "scan", name, FcStrBufDoneStatic (&reason));
+-	else
++	else if (getenv ("FONTCONFIG_FILE"))
+ 	    FcConfigMessage (0, FcSevereError, "Cannot %s default config file: %s", load ? "load" : "scan", FcStrBufDoneStatic (&reason));
+ 	FcStrBufDestroy (&reason);
+ 	return FcFalse;

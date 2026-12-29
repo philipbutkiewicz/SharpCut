@@ -37,7 +37,6 @@ impl Bound {
         Dataset::open(&self.data().join("training/datasets/default")).unwrap()
     }
 
-    /// Runs the window's timers until `done`.
     fn until(&self, what: &str, done: impl Fn(&TrainingState) -> bool) {
         let start = Instant::now();
         while !done(&self.state()) {
@@ -85,7 +84,6 @@ fn opening_touches_nothing_and_offers_no_download_by_itself() {
     assert!(!b.win.global::<AppState>().get_modal_open());
 }
 
-/// Runs the button's action, as a click would.
 fn press(b: &Bound, label: &str) {
     ElementHandle::find_by_accessible_label(&b.win, label)
         .find(|e| e.size().width > 0.0)
@@ -105,10 +103,9 @@ fn installed_tools_are_uninstalled_or_reinstalled_only_after_a_confirm() {
     b.state().invoke_open();
     b.state().set_tab(1);
     assert!(b.state().get_installed());
-    // Off where training is not supported (Linux arm64), and Reinstall with it.
+    // Training is not supported on Linux and Windows on ARM.
     b.state().set_supported(true);
 
-    // Replaced, so that nothing is downloaded.
     let reinstalls = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = reinstalls.clone();
     b.state().on_reinstall(move || count.set(count.get() + 1));
@@ -189,7 +186,6 @@ fn reopening_the_dialog_forgets_that_another_window_was_busy() {
     b.state().invoke_open();
     assert_eq!(b.state().get_setup_error(), 0);
 
-    // Other failures stay, as before.
     b.state().set_setup_error(8);
     b.state().invoke_close();
     b.state().invoke_open();
@@ -237,7 +233,6 @@ fn training_in_another_window_blocks_install_reinstall_and_uninstall() {
 fn a_setup_that_gets_the_lock_forgets_that_a_start_was_refused() {
     let b = bound();
     let env = Env::new(b.data().join("training/env"));
-    // Every step done, so that an install downloads nothing.
     for step in steps(false) {
         env.mark(step).unwrap();
     }
@@ -255,11 +250,9 @@ fn a_setup_that_gets_the_lock_forgets_that_a_start_was_refused() {
 
 const PROXIED: &str = "SHARPCUT_TEST_PROXIED";
 
-/// Runs `the_lock_is_held_through_install_and_reinstall` behind a proxy that
-/// never answers: its downloads hang until cancelled, and nothing is fetched.
+/// Runs the lock test behind a proxy that never answers, so nothing is fetched.
 #[test]
 fn install_and_reinstall_hold_the_lock_until_they_end() {
-    // Nothing runs where training is not supported.
     if matches!(
         Platform::current(),
         Platform::OldMac | Platform::Unsupported
@@ -315,7 +308,6 @@ fn the_lock_is_held_through_install_and_reinstall() {
     }
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        // Takes the lock if it is let go once the removal has begun.
         let watch = scope.spawn(|| {
             let mut free = false;
             while !stop.load(Ordering::SeqCst) {
@@ -354,7 +346,6 @@ fn labelling_a_video_saves_frames_and_boxes() {
     assert_eq!(b.state().get_frame_count(), 1);
     assert!(!b.state().get_previewing());
 
-    // Dragged from bottom right to top left, partly outside.
     b.state().invoke_draw_box(0.5, 0.5, -0.2, 0.25);
     assert_eq!(b.state().get_boxes().row_count(), 1);
     let drawn = b.state().get_boxes().row_data(0).unwrap();
@@ -408,11 +399,9 @@ mod runs {
         fn present(&self, _frame: PresentedFrame) {}
     }
 
-    // As in training.slint.
     const IMPORT_EXISTS: i32 = 1;
     const IMPORT_FAILED: i32 = 2;
 
-    /// An environment whose Python is a shell script, and a labelled dataset.
     fn ready(script: &str) -> Bound {
         prepare(bound(), script)
     }
@@ -448,7 +437,6 @@ mod runs {
         b
     }
 
-    /// What the run of `script` was asked to do.
     fn asked(b: &Bound) -> String {
         b.state().invoke_start();
         b.until("done", |s| s.get_run_state() != 1);
@@ -521,10 +509,9 @@ mod runs {
         assert!(!b.data().join("training/runs").exists());
         assert!(shown());
 
-        // Half removed by the other window: not "install first".
         std::fs::remove_dir_all(env.root().join("done")).unwrap();
         b.state().invoke_start();
-        // Before `shown`: the answer about the GPU may come then and look at the environment again.
+        // Before `shown`: the GPU answer may arrive then and look at the environment again.
         assert_eq!(b.state().get_blocked(), 0);
         assert!(shown());
         for step in steps(false) {
@@ -568,8 +555,6 @@ echo '@sc {"event":"ap50","value":0.5,"heldout":false}'"#,
         );
     }
 
-    /// The import is refused for a model already there before the file is read,
-    /// so a fake one shows that finishing a run imports it.
     #[test]
     fn a_finished_run_goes_to_the_model_manager() {
         let script = r#"out="$(dirname "$last")/out"; mkdir -p "$out"; echo m > "$out/model.onnx""#;

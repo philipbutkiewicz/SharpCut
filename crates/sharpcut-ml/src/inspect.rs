@@ -1,5 +1,3 @@
-//! Guesses a manifest for a bare `.onnx` file from its shapes and metadata.
-
 use std::path::Path;
 
 use ort::value::{Outlet, TensorElementType, TensorRef, ValueType};
@@ -12,18 +10,14 @@ use crate::{MANIFEST_FILE, MODEL_FILE, MlError};
 
 const STRIDES: [u32; 3] = [8, 16, 32];
 const DEFAULT_SIDE: u32 = 640;
-/// Most boxes an export with built-in suppression returns.
 const MAX_KEPT: i64 = 1000;
 
 pub struct Draft {
     pub manifest: Manifest,
-    /// The input size is not in the file.
     pub need_size: bool,
-    /// The class names are not in the file.
     pub need_classes: bool,
 }
 
-/// Whether `path` comes with a `manifest.toml` of its own.
 pub fn has_manifest(path: &Path) -> bool {
     let named = |name: &str| path.file_name().is_some_and(|n| n == name);
     path.is_dir()
@@ -36,11 +30,9 @@ pub struct TensorInfo {
     pub name: String,
     /// -1 where the size is dynamic.
     pub dims: Vec<i64>,
-    /// `float32`, `int64`, ...; `other` if not a tensor.
     pub kind: String,
 }
 
-/// What a model file says about itself.
 #[derive(Clone, Debug)]
 pub struct ModelInfo {
     pub inputs: Vec<TensorInfo>,
@@ -84,7 +76,6 @@ pub fn describe(model: &Path) -> Result<ModelInfo, MlError> {
     })
 }
 
-/// Class names, or numbered ones if the file does not have `count`.
 fn classes(named: Vec<String>, count: usize) -> (Vec<String>, bool) {
     if named.len() == count {
         (named, false)
@@ -93,7 +84,6 @@ fn classes(named: Vec<String>, count: usize) -> (Vec<String>, bool) {
     }
 }
 
-/// The quoted values of `{0: 'a', 1: 'b'}`, as exporters write them.
 fn names(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut chars = text.chars();
@@ -103,7 +93,6 @@ fn names(text: &str) -> Vec<String> {
     out
 }
 
-/// `[height, width]`.
 fn size(text: &str) -> Option<(u32, u32)> {
     let mut numbers = text
         .split(|c: char| !c.is_ascii_digit())
@@ -180,7 +169,6 @@ pub fn inspect(model: &Path) -> Result<Draft, MlError> {
             need_classes,
         })
     };
-    // Stretched RGB from 0 to 1, as most models outside the YOLO family take it.
     let plain = Input {
         width,
         height,
@@ -262,7 +250,6 @@ pub fn inspect(model: &Path) -> Result<Draft, MlError> {
     } else {
         0
     };
-    // (layout, classes, pixels as YOLOX takes them)
     let (layout, classes_in, yolox) = if b >= 6 && cells > 0 && a == cells {
         // The raw head holds logarithms of sizes, a decoded one pixels.
         let decoded = values
@@ -290,7 +277,6 @@ pub fn inspect(model: &Path) -> Result<Draft, MlError> {
         return Err(MlError::Shape);
     };
 
-    // The graph does not say how many classes a suppressed output has.
     let count = match layout {
         Layout::Boxes if named.is_empty() => 80,
         Layout::Boxes => named.len(),
@@ -314,8 +300,6 @@ pub fn inspect(model: &Path) -> Result<Draft, MlError> {
     draft(input, output, classes, need)
 }
 
-/// A draft for a picture model whose outputs `inspect` cannot place: the
-/// layout is for the user to choose.
 pub fn fallback(model: &Path) -> Result<Draft, MlError> {
     let found = describe(model)?;
     let [input] = &found.inputs[..] else {
@@ -376,7 +360,6 @@ fn stem(model: &Path) -> String {
 
 type Float<'a> = (&'a str, Vec<i64>, &'a [f32]);
 
-/// The scores and boxes of a two-output detector.
 fn pair<'a, 'b>(floats: &'a [Float<'b>]) -> Option<(&'a Float<'b>, &'a Float<'b>)> {
     let three = || floats.iter().filter(|f| f.1.len() == 3 && f.1[0] == 1);
     let boxes = three()

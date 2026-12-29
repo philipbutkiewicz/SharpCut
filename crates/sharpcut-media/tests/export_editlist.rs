@@ -29,7 +29,6 @@ fn stream(idx: &PacketIndex, kind: StreamType) -> Option<&StreamIndex> {
     idx.streams.iter().find(|s| s.kind == kind)
 }
 
-/// Raw pts of the displayed frames, in display order.
 fn shown(v: &StreamIndex) -> Vec<i64> {
     let mut p: Vec<i64> = v
         .packets
@@ -46,7 +45,6 @@ struct Exported {
     cut: VideoCut,
     audio: Option<AudioCut>,
     lead: LeadIn,
-    /// Segment duration of the cut, in seconds.
     seconds: f64,
     frame_seconds: f64,
     _dir: TempDir,
@@ -59,7 +57,6 @@ fn lead_in(e: &Exported) -> u32 {
     }
 }
 
-/// A minimal stand-in for the packet copy: frames `[first, last)` of `src`.
 fn export(src: &Path, first: usize, last: usize, container: Container) -> Exported {
     ff::init().unwrap();
     let origin = probe(src).unwrap().start;
@@ -147,7 +144,6 @@ fn seconds_ts(s: f64) -> Timestamp {
     Timestamp::new((s * 1e6).round() as i64, Rational::new(1, 1_000_000))
 }
 
-/// Every frame in the file, edit list ignored.
 fn decoded_without_edit_list(path: &Path) -> usize {
     let out = Command::new(ffmpeg_bin())
         .args(["-v", "error", "-ignore_editlist", "1", "-i"])
@@ -201,7 +197,6 @@ fn be(data: &[u8]) -> u64 {
     data.iter().fold(0, |v, &b| v << 8 | b as u64)
 }
 
-/// Edit list of the `n`th track.
 fn elst(path: &Path, n: usize) -> Elst {
     let data = std::fs::read(path).unwrap();
     let moov = child(&data, &[b"moov"]);
@@ -272,7 +267,6 @@ fn edit_list_duration_equals_segment_duration_within_one_frame() {
         return;
     }
     let fx = generate(Kind::BFrames, Cont::Mp4);
-    // Ends inside a B-frame run, so a later reference frame is copied too.
     for last in [98, 99, 100, 101, 102] {
         let e = export(&fx.path, 45, last, Container::Mp4);
         let l = elst(&e.out, 0);
@@ -309,7 +303,6 @@ fn a_copy_hides_the_same_pictures_at_the_end() {
         whole(&e.out, 45..last as u32);
     }
 
-    // The video starts after the sound.
     let late = dir.path().join("late.mp4");
     let path = fx.path.to_str().unwrap();
     let done = Command::new(ffmpeg_bin())
@@ -324,8 +317,7 @@ fn a_copy_hides_the_same_pictures_at_the_end() {
     assert_eq!(frames, 60);
     whole(&late, 0..frames);
 
-    // It hides pictures before the first one too. They show, as the edit starts at the first packet,
-    // but none is lost for it.
+    // Pictures before the first one show too, as the edit starts at the first packet.
     let l = elst(&late, 0);
     assert_eq!(l.entries.len(), 2, "an empty edit first");
     let (duration, media_time) = l.entries[1];
@@ -341,7 +333,6 @@ fn a_copy_hides_the_same_pictures_at_the_end() {
     }
 }
 
-/// Puts the `n`th box of this name first in `moov`, which comes after the media.
 fn move_first(path: &Path, name: &[u8; 4], n: usize) {
     let mut data = std::fs::read(path).unwrap();
     let (from, to) = find(&data, b"moov")[0];
@@ -446,8 +437,7 @@ fn mov_container_same_result_as_mp4() {
     assert_eq!(a.video_pts_us, b.video_pts_us);
 }
 
-/// Adaptive B placement leaves the testmedia open-GOP fixtures without leading
-/// pictures, so these force them.
+/// Adaptive B placement leaves the testmedia open GOP fixtures without leading pictures.
 fn open_gop(dir: &Path, encoder: &str, params_flag: &str) -> PathBuf {
     let fx = generate(Kind::ClosedGop, Cont::Mp4);
     let out = dir.join(format!("{encoder}.mp4"));
@@ -497,7 +487,6 @@ fn audio_priming_preserved_and_av_offset_reported() {
     let audio = e.audio.as_ref().unwrap();
     assert!((-21_334..=0).contains(&audio.offset_us), "{audio:?}");
     let f = check(&e, 45, 100);
-    // The packet straddling the start is hidden up to the first frame.
     let l = elst(&e.out, 1);
     let skip = l.entries.last().unwrap().1 as f64 / l.media_scale as f64;
     assert!(

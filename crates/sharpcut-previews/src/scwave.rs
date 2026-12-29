@@ -83,7 +83,6 @@ impl Waveform {
         self.peaks_per_second
     }
 
-    /// Level 0 bins.
     pub fn len(&self) -> usize {
         self.levels[0].len()
     }
@@ -100,7 +99,6 @@ impl Waveform {
         self.levels[0].get(bin).is_some_and(|p| p.known())
     }
 
-    /// Widens the bin, and the coarser bins above it, to include `peak`.
     pub fn add(&mut self, mut bin: usize, peak: Peak) {
         if bin >= self.len() {
             return;
@@ -111,7 +109,6 @@ impl Waveform {
         }
     }
 
-    /// The envelope of bins `from..to`; `None` when none of them is computed.
     pub fn range(&self, from: usize, to: usize) -> Option<Peak> {
         let (mut from, mut to) = (from, to.min(self.len()));
         let mut all = Peak::NONE;

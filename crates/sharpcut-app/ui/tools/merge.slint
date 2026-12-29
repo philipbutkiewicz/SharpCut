@@ -14,9 +14,7 @@ import { OptionsPanel, OptionsState } from "options.slint";
 
 export struct MergeCell {
     text: string,
-    // Silence in place of a missing track.
     filled: bool,
-    // Custom only: silence or nothing, then the file's streams.
     choices: [string],
     current: int,
 }
@@ -28,14 +26,11 @@ export struct MergeTrack {
 
 export global MergeState {
     in property <bool> shown;
-    // Read inputs, one grid row each.
     in property <[string]> files;
-    // Same as source, MP4, MOV, MKV, WebM, MPEG-TS.
     in-out property <int> container;
     in property <string> container-note;
     in-out property <bool> chapters: true;
     in property <bool> tracks-differ;
-    // Follow a file, keep all, custom.
     in property <int> layout;
     in-out property <int> follow;
     in property <[MergeTrack]> tracks;
@@ -44,13 +39,11 @@ export global MergeState {
     in property <[string]> warnings;
     in property <bool> can-reencode;
     in property <bool> reencode-ready;
-    // Re-encode to match was chosen.
     in property <bool> reencoding;
     in property <bool> can-start;
     in property <string> output;
     in-out property <string> template;
     in property <string> default-template;
-    // Next to the first file, chosen folder.
     in-out property <int> destination;
     in property <string> folder;
     in-out property <bool> overwrite;
@@ -79,10 +72,8 @@ export global MergeState {
     callback open-with([string]);
     callback changed();
     callback set-layout(int);
-    // Track, file, choice.
     callback set-cell(int, int, int);
     callback remove-track(int);
-    // 0 audio, 1 subtitles.
     callback add-track(int);
     callback pick-folder();
     callback reencode();
@@ -119,7 +110,6 @@ component Cell inherits Text {
     overflow: TextOverflow.elide;
 }
 
-// Horizontal counterpart of ScrollArea, as tall as its content.
 component SideScroll inherits Rectangle {
     in property <length> content-width;
     in property <length> content-height;
@@ -249,7 +239,6 @@ export component MergeDialog inherits Rectangle {
         }
 
         HorizontalLayout {
-            // As tall as the list or the options need, up to the window.
             height: min(max(360px, max(inputs.preferred-height, options.preferred-height)), root.height - 170px);
             spacing: 16px;
 
@@ -357,7 +346,6 @@ export component MergeDialog inherits Rectangle {
                         }
                     }
 
-                    // The panel below has its own.
                     if MergeState.reencoding: OptionsPanel { }
                     if !MergeState.reencoding: Field {
                         label: @tr("Container");

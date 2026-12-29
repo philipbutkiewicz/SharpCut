@@ -9,7 +9,7 @@ export component Slider inherits Rectangle {
     in property <string> label;
     in property <bool> show-hover;
     in property <bool> show-focus;
-    // Fired for user edits only, with the new value already applied.
+    // User edits only, with the new value already applied.
     callback changed(float);
     callback released();
     public function grab-focus() {

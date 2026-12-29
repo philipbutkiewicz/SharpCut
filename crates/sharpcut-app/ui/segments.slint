@@ -7,7 +7,6 @@ import { ScrollArea } from "controls/scroll-area.slint";
 
 export component SegmentsPanel inherits Rectangle {
     callback restore-focus();
-    // Narrows when the three side panels would not fit beside the video.
     horizontal-stretch: 0;
     min-width: 180px;
     preferred-width: 280px;
@@ -93,7 +92,6 @@ export component SegmentsPanel inherits Rectangle {
                 alignment: start;
                 for row[index] in AppState.segment-list: rowbox := Rectangle {
                     property <SegmentDetail> detail: AppState.segment-details[index];
-                    // The times take two lines in a narrow panel.
                     property <bool> narrow: root.width < 232px;
                     height: self.narrow ? 84px : 68px;
                     property <length> indent: self.narrow ? 28px : 32px;
@@ -110,7 +108,7 @@ export component SegmentsPanel inherits Rectangle {
                     property <bool> tools: self.selected || rowtouch.has-hover;
                     background: selected ? Theme.selection-strong : (rowtouch.has-hover ? Theme.surface-hover : transparent);
                     animate background { duration: Theme.dur-fast; }
-                    // The content is inside, so hovering a button does not end the row's hover.
+                    // The content is inside, so that hovering a button does not end the row's hover.
                     rowtouch := TouchArea {
                         mouse-cursor: MouseCursor.pointer;
                         clicked => {

@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use sharpcut_train::process::{ProcessError, run_pausable};
 
-/// `cmd` starts PowerShell, so the worker is a grandchild of the test.
 fn ticking(ticks: &Path) -> Command {
     let mut c = Command::new("cmd");
     c.args(["/c", "powershell", "-NoProfile", "-Command"])

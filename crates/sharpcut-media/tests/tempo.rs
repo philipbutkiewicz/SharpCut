@@ -160,7 +160,6 @@ fn mid_stream_speed_change_keeps_total_consistent() {
         out.extend(f.process(c).unwrap());
     }
     out.extend(f.drain().unwrap());
-    // 2 s at 2.0x then 2 s at 0.5x
     let expected = 1.0 + 4.0;
     let s = seconds_of(&out);
     assert!((s - expected).abs() / expected < 0.03, "got {s}");

@@ -1,5 +1,3 @@
-//! Lowers the calling thread below the threads that serve the user.
-
 #[cfg(target_os = "macos")]
 pub(crate) fn lower() {
     // SAFETY: only changes the calling thread's scheduling class.
@@ -27,7 +25,6 @@ pub(crate) fn lower() {
     }
 }
 
-/// Back to normal for work that has the machine to itself, or down again.
 #[cfg(target_os = "macos")]
 pub(crate) fn set(low: bool) {
     let class = if low {

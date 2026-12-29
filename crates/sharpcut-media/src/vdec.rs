@@ -10,8 +10,7 @@ use crate::hw::{self, HwFallback, OpenGroups};
 use crate::keyframes::MAX_CONSECUTIVE_ERRORS;
 use crate::time::{Rational, Timestamp};
 
-/// Video of this height or more is taken as BT.709, below it as BT.601. The
-/// software converter and the GPU importers must agree, so both use this.
+/// The software converter and the GPU importers must agree, so both use this.
 pub const BT709_MIN_HEIGHT: u32 = 720;
 
 pub fn uses_bt709(height: u32) -> bool {
@@ -42,8 +41,7 @@ pub enum VideoPicture {
 }
 
 impl VideoPicture {
-    /// The same picture again. A hardware frame shares its surface, so no
-    /// further surface of the decoder's pool is pinned.
+    /// A hardware frame shares its surface, so no further pool surface is pinned.
     pub fn try_clone(&self) -> Option<VideoPicture> {
         match self {
             VideoPicture::Rgba {
@@ -57,8 +55,7 @@ impl VideoPicture {
             }),
             VideoPicture::Hardware(frame) => {
                 let mut out = ff::frame::Video::empty();
-                // SAFETY: both point to live frames and `out` is empty. The
-                // `Clone` of ffmpeg-next would copy pixels instead.
+                // SAFETY: both frames live, `out` empty; ffmpeg-next's `Clone` would copy pixels.
                 let r = unsafe { ff::ffi::av_frame_ref(out.as_mut_ptr(), frame.0.as_ptr()) };
                 (r >= 0).then(|| VideoPicture::Hardware(HwFrame(out)))
             }
@@ -71,23 +68,18 @@ pub struct DecodedVideo {
     pub picture: VideoPicture,
 }
 
-/// What the caller of `VideoDecoder::receive_if` wants of the frame the decoder has next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wanted {
     Yes,
     No,
-    /// The frame passed over last, first: this one is offered again by the next call.
     Before,
 }
 
-/// What `VideoDecoder::receive_if` got from the decoder.
 pub enum Received {
     Picture(DecodedVideo),
-    /// A frame that was not wanted: decoded, but never made into a picture.
     Passed(Timestamp),
 }
 
-/// Smaller pictures are made on one thread: waking others gains nothing.
 const MIN_THREADED_PIXELS: u64 = 640 * 360;
 const MAX_SCALER_THREADS: usize = 8;
 
@@ -99,7 +91,7 @@ fn scaler_threads(cores: usize, width: u32, height: u32) -> usize {
     (cores / 2).clamp(1, MAX_SCALER_THREADS)
 }
 
-/// swscale to RGBA. Its threads live as long as it does; the context of ffmpeg-next has none.
+/// ffmpeg-next's context has no threads; these live as long as it does.
 struct Scaler {
     ctx: *mut ff::ffi::SwsContext,
     format: Pixel,
@@ -119,45 +111,33 @@ pub struct VideoDecoder {
     hw_active: bool,
     fallback: Option<HwFallback>,
     download: bool,
-    /// The surfaces the renderer was last asked about: their pool and picture size.
     surfaces: (usize, u32, u32),
-    /// `hw::render_failures` when it was opened.
     render_failures: u64,
     failed: bool,
     params: ff::codec::Parameters,
     low_latency: bool,
-    /// Nothing was sent since the last flush.
     fresh: bool,
-    /// Nothing was ever sent.
     unused: bool,
-    /// The stream marks its keyframes.
     keyframes: bool,
-    /// Packets were held back for want of a keyframe.
     held_back: bool,
     unmarked: bool,
-    /// The time of the keyframe that opened the group, until the next one: packets of pictures
-    /// shown before it are left out.
+    /// Packets of pictures shown before this keyframe of the group are left out.
     entry: Option<i64>,
-    /// The same, until a picture is as late: earlier ones are damaged.
+    /// Earlier pictures than this are damaged.
     shown_from: Option<i64>,
-    /// Drained after the keyframe; what follows it is ignored until the next flush.
+    /// Drained after the keyframe; what follows is ignored until the next flush.
     alone: bool,
-    /// Waiting for the second field of the keyframe.
     half: bool,
-    /// The packets of that keyframe, until its picture came.
     lead: Vec<ff::Packet>,
-    /// The last frame passed over since a picture: a later call may want it after all, and the
-    /// end of the stream makes a picture of it.
+    /// A later call may still want it, and the end of the stream makes a picture of it.
     passed: Option<(i64, ff::frame::Video)>,
-    /// A frame offered and put off for the one before it.
     again: Option<(i64, ff::frame::Video)>,
     discarding: bool,
-    /// Interlaced or in temporal layers: what is marked as no reference may still be needed.
+    /// Interlaced or temporal layers: pictures marked no reference may still be needed.
     keep_all: bool,
 }
 
-/// Whether an HEVC packet is of a higher temporal layer, whose pictures may refer to ones of the
-/// layers below that are marked as no reference.
+/// Higher temporal layers may refer to lower pictures marked as no reference.
 fn is_layered(params: &ff::codec::Parameters, packet: &ff::Packet) -> bool {
     // SAFETY: the extradata belongs to the parameters and holds `extradata_size` bytes.
     let extradata = unsafe {
@@ -194,7 +174,6 @@ fn is_interlaced(params: &ff::codec::Parameters) -> bool {
     matches!(order, AV_FIELD_TT | AV_FIELD_BB | AV_FIELD_TB | AV_FIELD_BT)
 }
 
-/// Whether an H.264 packet holds an IDR picture.
 fn is_idr(params: &ff::codec::Parameters, packet: &ff::Packet) -> bool {
     // SAFETY: the extradata belongs to the parameters and holds `extradata_size` bytes.
     let extradata = unsafe {
@@ -221,9 +200,7 @@ fn is_idr(params: &ff::codec::Parameters, packet: &ff::Packet) -> bool {
     false
 }
 
-/// Whether the first picture of a packet can be decoded alone, and whether it is one field of a
-/// frame, for which MPEG-TS has a packet each. An intra refresh marks keyframes that become whole
-/// only over the pictures that follow.
+/// MPEG-TS has one packet per field. An intra refresh marks keyframes that are not yet whole.
 fn whole_and_field(params: &ff::codec::Parameters, packet: &ff::Packet) -> (bool, bool) {
     use ff::ffi;
     use ff::packet::Ref;
@@ -267,7 +244,6 @@ fn whole_and_field(params: &ff::codec::Parameters, packet: &ff::Packet) -> (bool
     }
 }
 
-/// `None` when the platform, the GPU or the decoder made for it does not take the stream.
 fn open_hardware(params: &ff::codec::Parameters) -> Option<ff::decoder::Video> {
     if !hw::supports(params) {
         return None;
@@ -276,6 +252,10 @@ fn open_hardware(params: &ff::codec::Parameters) -> Option<ff::decoder::Video> {
     hw::attach(&mut ctx).ok()?;
     let codec = hw::backend().decoder(params.id())?;
     ctx.decoder().open_as(codec).and_then(|o| o.video()).ok()
+}
+
+fn in_memory(asked: bool, backend: &dyn hw::HwBackend) -> bool {
+    asked || backend.copies()
 }
 
 fn build(
@@ -349,13 +329,8 @@ impl VideoDecoder {
         })
     }
 
-    /// Software decoding drops frame threading and reordering delay, so the
-    /// first picture after a seek needs one packet instead of several; frames
-    /// may then come out in decode order, so use it for scrubbing only.
-    /// Rebuilds the codec context: queued frames are discarded, so seek and
-    /// feed from a keyframe afterwards. The scaler and hardware state are kept.
-    /// A hardware decoder without such a delay is left as it is; one that has it
-    /// yields the picture of that keyframe and nothing after it.
+    /// Drops frame threading and reordering delay (decode order possible): for scrubbing only.
+    /// Rebuilds the codec: seek to a keyframe after. A delayed hardware one gives only that one.
     pub fn set_low_latency(&mut self, on: bool) -> Result<(), MediaError> {
         if on == self.low_latency {
             return Ok(());
@@ -373,8 +348,6 @@ impl VideoDecoder {
         self.hw_active
     }
 
-    /// The renderer failed to draw a hardware frame since this decoder was opened. The caller
-    /// opens a software one and seeks.
     pub fn renderer_lost(&self) -> bool {
         self.hw_active && self.render_failures != hw::render_failures()
     }
@@ -383,13 +356,10 @@ impl VideoDecoder {
         self.fallback
     }
 
-    /// Whether hardware frames are copied to the CPU and yielded as `Rgba`.
     pub fn set_download(&mut self, on: bool) {
         self.download = on;
     }
 
-    /// Rebuilds the decoder in software, typically after `HwFailed`. Seek and
-    /// feed packets from a keyframe afterwards.
     pub fn reopen_software(&mut self, params: ff::codec::Parameters) -> Result<(), MediaError> {
         let (decoder, _, _) = build(params.clone(), HwPreference::Off, self.low_latency)?;
         self.decoder = decoder;
@@ -415,8 +385,7 @@ impl VideoDecoder {
         self.set_discard(false);
     }
 
-    /// Leaves pictures that no other refers to undecoded, from the next packet on. Only where
-    /// the codec and the stream allow it without damage; those frames never come out.
+    /// Only where the codec and stream allow it without damage.
     pub fn set_discard(&mut self, on: bool) {
         use ff::codec::Id::{H264, HEVC, MPEG2VIDEO};
         let on = on && !self.keep_all && matches!(self.params.id(), H264 | HEVC | MPEG2VIDEO);
@@ -428,9 +397,7 @@ impl VideoDecoder {
         self.discarding
     }
 
-    /// Whether a hardware decoder is to be spared this packet, because the ones it refers to are
-    /// missing: MPEG-TS starts anywhere, after a seek and in recordings. The decoder would give
-    /// up for good, where software shows nothing.
+    /// MPEG-TS can start mid group: a hardware decoder gives up for good on missing references.
     fn lacks_references(&mut self, packet: &Packet) -> bool {
         self.keyframes |= packet.keyframe;
         if !self.hw_active {
@@ -444,7 +411,6 @@ impl VideoDecoder {
         self.fresh || (self.entry.zip(packet.pts)).is_some_and(|(entry, pts)| pts.pts < entry)
     }
 
-    /// Prepares a hardware decoder for an H.264 keyframe that is no IDR picture.
     fn enter_open_group(&mut self, pts: Option<i64>) -> Result<(), MediaError> {
         if !self.unused {
             let Some(decoder) = open_hardware(&self.params) else {
@@ -457,12 +423,10 @@ impl VideoDecoder {
         Ok(())
     }
 
-    /// The picture of the keyframe came and no other will until the next `flush`.
     pub fn stopped_at_keyframe(&self) -> bool {
         self.alone && self.lead.is_empty()
     }
 
-    /// The stream needs a software decoder.
     fn refused(&mut self) -> MediaError {
         self.hw_failure();
         self.fallback = Some(HwFallback::Unsupported);
@@ -476,14 +440,8 @@ impl VideoDecoder {
         MediaError::HwFailed
     }
 
-    /// Call `receive` until it returns `None` after every `send`; a full
-    /// decoder reports `Err(Decode)`.
-    ///
-    /// The packet's `pts` and `dts` fields override the ones inside the
-    /// FFmpeg packet.
-    ///
-    /// After a hardware failure `HwFailed` is returned once; input is then
-    /// ignored until `reopen_software`.
+    /// Drain `receive` after every `send`. The packet's `pts`/`dts` override FFmpeg's.
+    /// `HwFailed` comes once; input is then ignored until `reopen_software`.
     pub fn send(&mut self, packet: Packet) -> Result<(), MediaError> {
         if self.failed || self.alone || self.lacks_references(&packet) {
             return Ok(());
@@ -556,8 +514,7 @@ impl VideoDecoder {
         }
     }
 
-    /// `receive`, but `wanted` is asked about each frame by its time, and one it says no to is not
-    /// converted to a picture. The last one of a drained stream is a picture all the same.
+    /// The last frame of a drained stream is a picture even if not wanted.
     pub fn receive_if(
         &mut self,
         wanted: impl FnOnce(Timestamp) -> Wanted,
@@ -595,7 +552,7 @@ impl VideoDecoder {
                     return self.offer(pts, frame, wanted);
                 }
                 Err(ff::Error::Eof) => {
-                    // No picture in the keyframe alone: go on the normal way.
+                    // No picture from the keyframe alone: go on the normal way.
                     if self.alone && !self.lead.is_empty() {
                         self.alone = false;
                         self.decoder.flush();
@@ -672,7 +629,7 @@ impl VideoDecoder {
             }
             return self.convert_rgba(&frame);
         }
-        if !self.download {
+        if !in_memory(self.download, hw::backend()) {
             return Ok(VideoPicture::Hardware(HwFrame(frame)));
         }
         match hw::download(&frame) {
@@ -681,7 +638,6 @@ impl VideoDecoder {
         }
     }
 
-    /// Asked once for every set of surfaces, which are all alike.
     fn renders(&mut self, frame: &ff::frame::Video) -> bool {
         // SAFETY: plain field reads of a live frame, whose frames context may be null.
         let pool = unsafe {
@@ -707,10 +663,8 @@ impl VideoDecoder {
         self.receive_errors = 0;
     }
 
-    /// Signals end of input so buffered frames come out of `receive`. Call
-    /// `flush` before reusing the decoder afterwards.
     pub fn drain(&mut self) {
-        // Held back all of a stream that marks no keyframes: `receive` tells the caller.
+        // A stream marking no keyframes had all held back: `receive` tells the caller.
         self.unmarked = self.hw_active && self.held_back && !self.keyframes;
         let _ = self.decoder.send_eof();
     }
@@ -749,7 +703,6 @@ impl VideoDecoder {
 }
 
 impl Scaler {
-    /// On one thread if the system refuses that many.
     fn new(
         format: Pixel,
         width: u32,
@@ -784,8 +737,7 @@ impl Scaler {
         } else {
             ff::ffi::SWS_CS_ITU601
         };
-        // SAFETY: the context is ours and checked, and `sws_getCoefficients` returns a static
-        // table. Failure to set it leaves swscale's default matrix in place.
+        // SAFETY: our checked context, static table; on failure swscale keeps its default matrix.
         unsafe {
             let c = ctx.as_mut().ok_or(MediaError::Decode)?;
             c.flags = ff::ffi::SwsFlags::SWS_BICUBIC as u32;
@@ -849,6 +801,25 @@ mod tests {
     }
 
     #[test]
+    fn a_backend_that_copies_yields_pictures_in_memory() {
+        struct Backend(bool);
+        impl hw::HwBackend for Backend {
+            fn device_type(&self) -> Option<ff::ffi::AVHWDeviceType> {
+                None
+            }
+            fn frame_format(&self) -> Pixel {
+                Pixel::None
+            }
+            fn copies(&self) -> bool {
+                self.0
+            }
+        }
+        assert!(!in_memory(false, &Backend(false)));
+        assert!(in_memory(true, &Backend(false)));
+        assert!(in_memory(false, &Backend(true)));
+    }
+
+    #[test]
     fn a_bad_hardware_frame_does_not_give_up_hardware() {
         let mut d = hardware();
         for _ in 1..MAX_CONSECUTIVE_ERRORS {
@@ -887,7 +858,6 @@ mod tests {
             let mut demux = crate::Demuxer::open(&path, None).unwrap();
             let tb = demux.info().video.as_ref().unwrap().time_base;
             let mut d = VideoDecoder::new(demux.video_parameters(), tb, HwPreference::Off).unwrap();
-            // As `send` leaves a hardware decoder.
             let mut first = demux.read().unwrap().unwrap().into_ffmpeg();
             if untimed {
                 first.set_pts(None);
@@ -916,7 +886,6 @@ mod tests {
         }
     }
 
-    /// A picture of noise, cut out of a larger one if `crop`.
     fn noise(format: Pixel, (w, h): (u32, u32), crop: bool) -> ff::frame::Video {
         let edge = if crop { 6 } else { 0 };
         let mut frame = ff::frame::Video::new(format, w + edge, h + edge);
@@ -949,7 +918,6 @@ mod tests {
             .collect()
     }
 
-    /// By the plain call of ffmpeg-next, on one thread.
     fn plain(frame: &ff::frame::Video, full_range: bool, bt709: bool) -> ff::frame::Video {
         use ff::software::scaling::{Context, Flags};
         let (w, h) = (frame.width(), frame.height());
@@ -1026,7 +994,6 @@ mod tests {
                         let (w, h) = size;
                         let mut scaler =
                             Scaler::new(format, w, h, full_range, bt709, threads).unwrap();
-                        // The second one on the same threads.
                         for _ in 0..2 {
                             let got = scaler.run(&frame).unwrap();
                             assert!(
@@ -1061,13 +1028,11 @@ mod tests {
             let ctx = d.scaler.as_ref().unwrap().ctx;
             // SAFETY: the context of the scaler just used.
             assert_eq!(unsafe { (*ctx).threads }, threads as i32);
-            // The threads stay for the next picture.
             d.convert_rgba(&frame).unwrap();
             assert_eq!(d.scaler.as_ref().unwrap().ctx, ctx);
         }
     }
 
-    /// `sws_scale` in place of `sws_scale_frame` makes the same picture on one thread.
     #[cfg(unix)]
     #[test]
     fn the_calling_thread_has_only_its_share_of_the_work() {
@@ -1079,7 +1044,7 @@ mod tests {
         crate::probe::init();
         let (w, h) = (3840, 2160);
         let frame = noise(Pixel::YUV420P10LE, (w, h), false);
-        // Processor time, which other programs do not lengthen as they do the time taken.
+        // Processor time, which other programs do not lengthen.
         let own = |threads| {
             let mut scaler = Scaler::new(frame.format(), w, h, false, true, threads).unwrap();
             let used = || {

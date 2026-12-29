@@ -1,9 +1,4 @@
-//! Several inputs, one after another, into one output.
-//!
-//! Every input starts where the encoded video before it ends, and its audio is
-//! padded or cut to its own video, both computed from the output's start, so
-//! nothing adds up over many joins. Audio and subtitle packets wait until the
-//! video has passed them, so that none is written past a part's still unknown end.
+//! Audio and subtitle packets wait for the video, so none goes past a part's unknown end.
 
 use std::collections::VecDeque;
 
@@ -37,9 +32,7 @@ const COMMON: Rational = Rational::new(1, 90_000);
 struct Part {
     streams: Vec<SourceStream>,
     video: usize,
-    /// Source clock, in the video's time base.
     window: Window,
-    /// Expected length, for progress and chapter times.
     length_us: i64,
     jumps: bool,
 }
@@ -65,7 +58,6 @@ impl Part {
 pub(super) struct Joined {
     parts: Vec<Part>,
     tracks: Vec<JoinTrack>,
-    /// The HDR transfer of the output when some input has another one.
     convert: Option<Transfer>,
     /// Mastering display and content light of the first HDR input.
     hdr: [Option<Vec<u8>>; 2],
@@ -73,7 +65,6 @@ pub(super) struct Joined {
     metadata: Vec<(String, String)>,
 }
 
-/// Whether packets of both decode with one set of parameters.
 fn same_audio(a: &SourceStream, b: &SourceStream) -> bool {
     // SAFETY: both `params` own their structs; extradata holds `extradata_size` bytes.
     unsafe {
@@ -95,7 +86,6 @@ fn same_audio(a: &SourceStream, b: &SourceStream) -> bool {
     }
 }
 
-/// The first input's audio and subtitles, matched in the others by position.
 fn by_position(parts: &[Part]) -> Vec<JoinTrack> {
     let mut tracks = Vec::new();
     for kind in [StreamType::Audio, StreamType::Subtitle] {
@@ -228,9 +218,7 @@ impl Joined {
         })
     }
 
-    /// The job's chapters. Empty ones, one per input, are titles: each then
-    /// spans its input. Their times are needed before anything is encoded, so
-    /// they come from a read of the video packets.
+    /// Chapter times are needed before encoding, so they come from reading the video packets.
     fn chapters(
         &self,
         job: &TranscodeJob,
@@ -371,7 +359,6 @@ impl Joined {
     }
 }
 
-/// How long the part's pictures last, without decoding them.
 fn video_length(
     part: &Part,
     path: &std::path::Path,
@@ -437,11 +424,8 @@ struct PartReader<'r, 'j> {
     path: &'r std::path::Path,
     video: &'r mut VideoChain<'j>,
     sink: Option<&'r mut Sink<'j>>,
-    /// The graph's input time base.
     tb: Rational,
-    /// The part's start on the output, in `tb`.
     start: i64,
-    /// The first picture, on the source's clock.
     zero: Option<i64>,
     before: i64,
     total: i64,
@@ -505,12 +489,9 @@ impl Reader for PartReader<'_, '_> {
 
 enum Sound<'j> {
     Copy {
-        /// 1 / sample rate.
         samples: Rational,
         frame: i64,
-        /// End of the audio written so far, in samples.
         cursor: Option<i64>,
-        /// What moves the current input's audio onto the cursor.
         offset: Option<i64>,
     },
     Encode(Box<AudioChain<'j>>),
@@ -522,7 +503,6 @@ enum Sound<'j> {
 struct Track<'j> {
     job: &'j JoinTrack,
     sound: Sound<'j>,
-    /// Packets the video has not passed yet.
     held: VecDeque<ff::Packet>,
 }
 
@@ -531,12 +511,9 @@ struct Sink<'j> {
     joined: &'j Joined,
     chapters: Vec<Chapter>,
     tracks: Vec<Track<'j>>,
-    /// Created with the first encoded picture; nothing is written before.
     muxer: Option<Muxer>,
     part: usize,
-    /// The part's start on the output.
     start: Timestamp,
-    /// The part's first picture on the source's clock.
     zero: Option<Timestamp>,
 }
 
@@ -688,7 +665,6 @@ impl<'j> Sink<'j> {
         Ok(())
     }
 
-    /// The part's first picture is known: its audio can be placed.
     fn set_zero(
         &mut self,
         part: &Part,
@@ -747,8 +723,6 @@ impl<'j> Sink<'j> {
         }
     }
 
-    /// Writes what ends before `video_us`, counted from the part's start, and
-    /// keeps silent tracks up with the picture.
     fn release(&mut self, part: &Part, video_us: i64) -> Result<(), TranscodeError> {
         // With a set frame rate the encoder opens a few frames in.
         let (Some(zero), true) = (self.zero, self.muxer.is_some()) else {
@@ -814,7 +788,6 @@ impl<'j> Sink<'j> {
         Ok(())
     }
 
-    /// One source packet of the current part, on a time base of `tb`.
     fn put(
         &mut self,
         n: usize,

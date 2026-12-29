@@ -35,21 +35,18 @@ export global OptionsState {
         return @tr("At most {}", rate);
     }
 
-    // ProRes and DNxHR take these instead of a quality or bitrate.
     in property <[string]> profiles;
     in-out property <int> profile;
     in property <bool> has-rate: true;
     in property <bool> has-speed: true;
     in property <bool> has-audio: true;
 
-    // The user's own come first.
     in property <[GroupedRow]> presets;
     in property <int> own-presets;
     in property <length> presets-height;
     in-out property <int> preset: -1;
     in-out property <string> preset-name;
 
-    // MP4, MOV, MKV, WebM, MPEG-TS, MPEG-PS, AVI, GIF.
     in-out property <int> container;
     in property <[string]> codecs;
     in-out property <int> codec;
@@ -58,33 +55,26 @@ export global OptionsState {
     in-out property <int> encoder;
     in property <string> encoder-missing;
 
-    // Source, 2160p, 1440p, 1080p, 720p, 480p, custom.
     in-out property <int> size;
     in-out property <string> width-text;
     in-out property <string> height-text;
-    // The text is not a size, so the last good value still applies.
     in-out property <bool> width-invalid;
     in-out property <bool> height-invalid;
     in-out property <bool> aspect-lock: true;
     in property <[string]> frame-rates;
     in-out property <int> frame-rate;
-    // Bilinear, bicubic, Lanczos.
     in-out property <int> scaler: 1;
-    // Fast, medium, slow.
     in-out property <int> speed: 1;
 
-    // Quality, bitrate.
     in-out property <int> rate-mode;
     in-out property <float> quality: 70;
     in property <string> quality-text;
-    // What the number means to the chosen encoder.
     in property <string> quality-detail;
     in-out property <string> bitrate-text: "8000";
     in-out property <bool> bitrate-invalid;
     in-out property <bool> two-pass;
     in property <bool> two-pass-supported;
 
-    // Copy, encode, drop.
     in-out property <int> audio-mode;
     in property <[string]> audio-codecs;
     in-out property <int> audio-codec;
@@ -103,23 +93,16 @@ export global OptionsState {
     in-out property <bool> deinterlace;
     in-out property <bool> auto-deinterlace;
 
-    // The Filters section starts closed; the count shows what is on.
     in-out property <bool> filters-open;
     in property <int> filters-count;
     in-out property <int> detelecine;
-    // Bwdif, Yadif, W3fdif, Estdif.
     in-out property <int> deint-method;
-    // One per frame, one per field.
     in-out property <int> deint-rate;
-    // All, flagged, combed.
     in-out property <int> deint-which;
-    // Off, light, medium, strong.
     in-out property <int> deblock;
     in-out property <int> chroma-smooth;
-    // Off, hqdn3d, NLMeans; strength from light.
     in-out property <int> denoise;
     in-out property <int> denoise-strength: 1;
-    // Off, unsharp, CAS.
     in-out property <int> sharpen;
     in-out property <int> sharpen-strength: 1;
     in-out property <string> crop-left-text: "0";
@@ -131,13 +114,11 @@ export global OptionsState {
     in-out property <bool> hflip;
     in-out property <bool> vflip;
     in-out property <bool> grayscale;
-    // Progressive, TFF, BFF.
     in-out property <int> interlace;
     in property <bool> has-interlace: true;
 
     in property <string> estimate;
 
-    // The name of the property that was edited.
     callback changed(string);
     callback save-preset();
     callback delete-preset();
@@ -379,7 +360,6 @@ export component OptionsPanel inherits VerticalLayout {
             }
         }
     }
-    // Stacked: side by side the translated labels are cut off.
     Field {
         label: "";
         VerticalLayout {
@@ -420,7 +400,6 @@ export component OptionsPanel inherits VerticalLayout {
             OptionsState.changed("container");
         }
     }
-    // MPG.
     if OptionsState.container == 5: Field {
         label: "";
         Note {

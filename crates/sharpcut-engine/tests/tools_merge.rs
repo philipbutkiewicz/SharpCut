@@ -61,7 +61,7 @@ struct Rig {
     video: Fixture,
 }
 
-/// Codec, language, extra encoder options.
+/// (codec, language, extra encoder options)
 type Audio<'a> = (&'a str, &'a str, &'a [&'a str]);
 
 const AAC_ENG: Audio = ("aac", "eng", &[]);
@@ -79,7 +79,6 @@ impl Rig {
         self.dir.path().join(name)
     }
 
-    /// 2 s of video (stream 0) and a sine per audio entry.
     fn clip(&self, name: &str, audio: &[Audio]) -> PathBuf {
         let out = self.path(name);
         let mut a: Vec<String> = ["-i", s(&self.video.path)].map(String::from).into();
@@ -741,7 +740,6 @@ fn a_part_starting_on_an_open_gop_keyframe_blocks() {
         "{:?}",
         planned.preview.issues
     );
-    // A first part may start there.
     let info = inputs(&[rig.path("cut.ts"), whole]);
     let planned = merged(&info, Container::Mkv, TrackLayout::Follow(1));
     assert!(
@@ -783,7 +781,6 @@ fn a_part_starting_on_a_hevc_cra_blocks() {
         "{:?}",
         planned.preview.issues
     );
-    // A second copy of a whole file starts cleanly.
     let info = inputs(&[whole.clone(), whole]);
     let planned = merged(&info, Container::Mkv, TrackLayout::Follow(1));
     assert!(
@@ -860,10 +857,7 @@ fn an_input_not_read_yet_blocks() {
     assert!(planned.jobs.is_empty());
 }
 
-// Re-encode to match.
-
 impl Rig {
-    /// H.264 of the given size and rate with one mono or stereo sine per `channels`.
     fn other(&self, name: &str, size: &str, rate: u32, channels: &[u32]) -> PathBuf {
         let out = self.path(name);
         let mut a: Vec<String> = ["-f", "lavfi", "-i"].map(String::from).into();
@@ -947,7 +941,6 @@ fn a_merge_into_ts_warns_about_a_container_crop() {
         };
         assert_eq!(count(&planned), 1, "{container:?}");
         assert!(messages(&planned).contains(&&said), "{container:?}");
-        // It joins as it is.
         assert!(!planned.preview.can_reencode, "{container:?}");
         assert_eq!(planned.jobs.len(), 1, "{container:?}");
     }
@@ -1319,7 +1312,6 @@ fn a_reencoded_merge_names_the_files_that_lose_a_second_view_or_transparency() {
         lost([&clear, &spatial], Mpeg4, true),
         [(1, false), (2, false)]
     );
-    // The first file sets the pixel format.
     assert_eq!(lost([&clear, &plain], Ffv1, true), []);
     assert_eq!(lost([&plain, &clear], Ffv1, true), [(2, false)]);
     assert_eq!(lost([&clear, &spatial], Ffv1, true), [(2, false)]);

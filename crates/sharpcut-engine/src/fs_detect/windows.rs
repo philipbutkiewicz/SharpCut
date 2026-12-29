@@ -16,7 +16,7 @@ pub fn long_paths_enabled() -> bool {
     sys::long_paths_enabled()
 }
 
-/// Client for NFS reports "NFS" for a mounted export; any other network volume is treated as SMB.
+/// Client for NFS reports "NFS"; any other network volume is treated as SMB.
 fn is_nfs(fs_name: &str, remote: bool) -> bool {
     remote && fs_name.eq_ignore_ascii_case("nfs")
 }
@@ -39,7 +39,6 @@ pub fn profile_for(fs_name: &str, remote: bool, name_max: Option<usize>) -> FsPr
     };
     let caps = Caps {
         case_sensitive: None,
-        // Unknown names fall back to the strictest rules.
         name_max: if nfs {
             name_max.filter(|&n| n > 0)
         } else {
@@ -248,9 +247,7 @@ mod tests {
         assert!(p.reserved_device_names);
         assert!(!p.forbidden.is_empty());
         assert_eq!(label_for("NFS", true), "NFS");
-        // A short limit from the server is kept.
         assert!(!profile_for("NFS", true, Some(100)).fits_name(&"a".repeat(101)));
-        // No limit reported: the strictest rules, still an NFS volume.
         let none = profile_for("NFS", true, None);
         assert_eq!(none.kind, FsKind::Nfs);
         assert!(!none.fits_name(&"a".repeat(256)));
@@ -261,7 +258,6 @@ mod tests {
         assert_eq!(label_for("NTFS", true), "SMB");
         assert_eq!(label_for("NTFS", false), "NTFS");
         assert_eq!(label_for("NFS", false), "NFS");
-        // A local volume that claims NFS is not an NFS mount.
         assert_ne!(profile_for("NFS", false, Some(255)).kind, FsKind::Smb);
     }
 

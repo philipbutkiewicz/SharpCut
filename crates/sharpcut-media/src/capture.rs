@@ -1,5 +1,3 @@
-//! One frame at full resolution as it is shown: upright, square pixels, SDR.
-
 use std::path::Path;
 
 use ff::format::Pixel;
@@ -26,18 +24,15 @@ impl ImageFormat {
 
 #[derive(Clone, Debug)]
 pub struct Capture {
-    /// Of the frame found, in container time.
     pub pts: Timestamp,
     pub width: u32,
     pub height: u32,
-    /// Packed RGB.
     pub rgb: Vec<u8>,
-    /// The source was PQ or HLG and has been mapped to SDR.
     pub tone_mapped: bool,
 }
 
 const MICROS: Rational = Rational::new(1, 1_000_000);
-/// Rounding to microseconds must not land past the frame, which would pick the next one.
+/// Rounding to microseconds must not land past the frame and pick the next one.
 const SLACK_US: i64 = 1;
 const JPEG_QSCALE: i32 = 2;
 /// Diffuse white in the SDR picture, in nits.
@@ -77,7 +72,7 @@ pub fn capture_at(path: &Path, at: Timestamp) -> Result<Capture, MediaError> {
             sar.denominator().max(0) as u32,
         ),
     )?;
-    let (rgb, w, h) = turn(rgb, w, h, rotation);
+    let (rgb, w, h) = turn::<3>(&rgb, w, h, rotation);
     Ok(Capture {
         pts,
         width: w,
@@ -100,7 +95,6 @@ fn matrix(frame: &ff::frame::Video, hdr: bool) -> i32 {
     }
 }
 
-/// Packed `target` (RGB24 or RGB48LE) at the frame's size; the matrix is the tagged one or, untagged, the player's choice by height.
 fn to_rgb(frame: &ff::frame::Video, target: Pixel, hdr: bool) -> Result<Vec<u8>, MediaError> {
     let (w, h) = (frame.width(), frame.height());
     let mut ctx = scaling::Context::get(
@@ -149,7 +143,6 @@ fn pq_to_nits(e: f32) -> f32 {
     10000.0 * ((p - C1).max(0.0) / (C2 - C3 * p)).powf(1.0 / M1)
 }
 
-/// Scene light of an HLG signal, 0 to 1.
 fn hlg_to_scene(e: f32) -> f32 {
     const A: f32 = 0.178_832_77;
     const B: f32 = 0.284_668_92;
@@ -169,7 +162,6 @@ fn srgb_encode(l: f32) -> f32 {
     }
 }
 
-/// Identity below the knee, then rolls off so that the HDR peak lands on 1.
 fn roll_off(x: f32) -> f32 {
     if x <= KNEE {
         return x;
@@ -180,7 +172,6 @@ fn roll_off(x: f32) -> f32 {
     KNEE + (1.0 - KNEE) * t * (1.0 + t / (tp * tp)) / (1.0 + t)
 }
 
-/// BT.2020 to BT.709 primaries, linear light.
 fn to_709(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
     (
         1.660_491 * r - 0.587_641 * g - 0.072_850 * b,
@@ -250,7 +241,6 @@ fn tone_map(frame: &ff::frame::Video) -> Result<Vec<u8>, MediaError> {
     Ok(out)
 }
 
-/// Widens to square pixels.
 fn square(
     rgb: Vec<u8>,
     w: u32,
@@ -287,10 +277,10 @@ fn square(
     Ok((packed, nw, h))
 }
 
-/// Clockwise degrees, as the display matrix gives them.
-fn turn(src: Vec<u8>, w: u32, h: u32, rotation: u16) -> (Vec<u8>, u32, u32) {
+/// Pixels of `N` bytes, by 90, 180 or 270 degrees; any other angle copies.
+pub fn turn<const N: usize>(src: &[u8], w: u32, h: u32, rotation: u16) -> (Vec<u8>, u32, u32) {
     if !matches!(rotation, 90 | 180 | 270) {
-        return (src, w, h);
+        return (src.to_vec(), w, h);
     }
     let (w, h) = (w as usize, h as usize);
     let (ow, oh) = if rotation == 180 { (w, h) } else { (h, w) };
@@ -302,15 +292,14 @@ fn turn(src: Vec<u8>, w: u32, h: u32, rotation: u16) -> (Vec<u8>, u32, u32) {
                 180 => (w - 1 - x, h - 1 - y),
                 _ => (w - 1 - y, x),
             };
-            let i = (sy * w + sx) * 3;
-            out.extend_from_slice(&src[i..i + 3]);
+            let i = (sy * w + sx) * N;
+            out.extend_from_slice(&src[i..i + N]);
         }
     }
     (out, ow as u32, oh as u32)
 }
 
 impl Capture {
-    /// Left and right swapped, or top and bottom.
     pub fn mirrored(mut self, sideways: bool) -> Capture {
         let row = self.width as usize * 3;
         if sideways {
@@ -329,9 +318,8 @@ impl Capture {
         self
     }
 
-    /// Clockwise by 90, 180 or 270 degrees.
     pub fn turned(self, degrees: u16) -> Capture {
-        let (rgb, width, height) = turn(self.rgb, self.width, self.height, degrees);
+        let (rgb, width, height) = turn::<3>(&self.rgb, self.width, self.height, degrees);
         Capture {
             rgb,
             width,
@@ -426,12 +414,11 @@ mod tests {
 
     #[test]
     fn turning_moves_the_top_left_pixel() {
-        // 2x1: red, green.
         let src = vec![255, 0, 0, 0, 255, 0];
-        let (out, w, h) = turn(src.clone(), 2, 1, 90);
+        let (out, w, h) = turn::<3>(&src, 2, 1, 90);
         assert_eq!((w, h), (1, 2));
         assert_eq!(out, vec![255, 0, 0, 0, 255, 0]);
-        let (out, ..) = turn(src, 2, 1, 270);
+        let (out, ..) = turn::<3>(&src, 2, 1, 270);
         assert_eq!(out, vec![0, 255, 0, 255, 0, 0]);
     }
 }

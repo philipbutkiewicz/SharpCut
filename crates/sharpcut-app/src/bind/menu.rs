@@ -17,7 +17,6 @@ pub fn keymap() -> Keymap {
     KEYMAP.with(|k| k.borrow().clone())
 }
 
-/// Publishes the effective keymap to the native menu and the shortcut list.
 pub fn set_keymap(win: &MainWindow, keymap: Keymap) {
     let s = state(win);
     s.set_menu_keys(ModelRc::new(VecModel::from(keymap.menu_keys())));
@@ -43,7 +42,6 @@ pub fn bind_menu(win: &MainWindow, app: &AppHandle) {
     segments::bind_segments(win, app);
 }
 
-/// The key handler and menu shortcuts alone, for tests that have no Session.
 pub fn bind_keys(win: &MainWindow) {
     let s = state(win);
     set_keymap(win, Keymap::defaults());
@@ -84,7 +82,7 @@ fn bind_fullscreen(win: &MainWindow) {
         }
     });
     let weak = win.as_weak();
-    // The window may have been full screen already, which leaving must keep.
+    // The window may already be full screen, which leaving must keep.
     let before = Cell::new(false);
     state(win).on_toggle_fullscreen(move || {
         let Some(win) = weak.upgrade() else { return };

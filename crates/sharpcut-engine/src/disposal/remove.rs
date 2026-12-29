@@ -3,9 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::assess::{Candidate, Keep, World, check_world, plain_file};
 
-/// The operating system's trash, or a stand-in.
 pub trait Trasher: Send + Sync {
-    /// Whether the volume of `path` has a trash; `None` if that cannot be told.
     fn available(&self, path: &Path) -> Option<bool>;
     fn trash(&self, path: &Path) -> io::Result<()>;
     fn delete(&self, path: &Path) -> io::Result<()>;
@@ -14,7 +12,6 @@ pub trait Trasher: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Removal {
     Trashed,
-    /// For good: the volume has no trash, or the trash refused the file.
     Deleted,
     Kept(Keep),
     Failed(String),
@@ -26,9 +23,7 @@ pub struct RemovalResult {
     pub result: Removal,
 }
 
-/// Each file on its own: one failure never stops or touches the others. A file is deleted for
-/// good if its volume has no trash or the trash refuses it. `permanent` are the files the
-/// question said have no trash.
+/// `permanent` are the files the question said have no trash.
 pub fn remove(
     candidates: &[Candidate],
     permanent: &[PathBuf],
@@ -56,7 +51,6 @@ fn remove_one(c: &Candidate, permanent: bool, world: &World, trash: &dyn Trasher
     let skip = permanent && available == Some(false);
     if !skip {
         match trash.trash(&c.path) {
-            // As the question said.
             Ok(()) if permanent && available.is_none() => return Removal::Deleted,
             Ok(()) => return Removal::Trashed,
             // The refused call may have taken long, or moved the file.
@@ -126,7 +120,7 @@ fn trash_available(path: &Path) -> Option<bool> {
     if dirs::home_dir().and_then(|h| dev(&h)) == Some(file) {
         return Some(true);
     }
-    // Another volume: its own trash folder must already exist at the volume's root.
+    // Another volume: its trash folder must already exist at the volume's root.
     let mut root = path.parent();
     while let Some(dir) = root {
         match dir.parent() {

@@ -1,4 +1,3 @@
-//! Dev-only fixture generator and golden verifier.
 mod crop;
 mod fields;
 mod r#gen;

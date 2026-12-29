@@ -51,7 +51,6 @@ fn rgba(p: &VideoPicture) -> &[u8] {
     }
 }
 
-/// The driver's decode profiles (`VAProfile` in va.h), `None` without a VAAPI device.
 #[cfg(target_os = "linux")]
 fn decode_profiles() -> Option<Vec<i32>> {
     use std::ffi::{c_int, c_void};
@@ -75,8 +74,7 @@ fn decode_profiles() -> Option<Vec<i32>> {
     }
     let node = sharpcut_media::hw::render_nodes().into_iter().next()?;
     let mut device = std::ptr::null_mut();
-    // SAFETY: the out pointer and the name are valid, and no options are allowed. The display is
-    // used before the one reference to the device is dropped.
+    // SAFETY: valid out pointer and name; the display is used before the reference is dropped.
     unsafe {
         let kind = AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI;
         let none = std::ptr::null_mut();
@@ -98,7 +96,6 @@ fn decode_profiles() -> Option<Vec<i32>> {
     }
 }
 
-/// True when this Linux machine has no VAAPI device at all, such as a container.
 fn skip(name: &str) -> bool {
     #[cfg(target_os = "linux")]
     if decode_profiles().is_none() {
@@ -160,7 +157,6 @@ fn mean_diff(a: &DecodedVideo, b: &DecodedVideo) -> f64 {
     sum as f64 / x.len() as f64
 }
 
-/// Same times and sizes, and pixels at most `limit` apart on average in every frame.
 fn assert_same(soft: &[DecodedVideo], hard: &[DecodedVideo], limit: f64) {
     assert_eq!(soft.len(), hard.len());
     let mut worst = 0.0f64;
@@ -220,13 +216,11 @@ fn a_downloaded_frame_keeps_its_colour_range() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    // Dark grey, which the wrong range moves by more than the limit.
     let filter = "drawbox=color=0x202020:t=fill,scale=out_range=full";
     let args = ["-vf", filter, "-color_range", "pc", "-pix_fmt", "yuv420p"];
     assert_download_matches(&encode(dir.path(), "range.mp4", "640x360", &args));
 }
 
-/// VideoToolbox ignores cropping on the left and top.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_downloaded_frame_is_cropped() {
@@ -243,7 +237,6 @@ fn a_downloaded_frame_is_cropped() {
     assert_download_matches(&encode(dir.path(), "crop.mp4", "640x360", &args));
 }
 
-/// FFmpeg's own AV1 decoder does not open with such a header, libdav1d only warns.
 #[cfg(target_os = "linux")]
 #[test]
 fn av1_with_an_unreadable_header_opens_in_software() {
@@ -254,7 +247,7 @@ fn av1_with_an_unreadable_header_opens_in_software() {
     let args = ["-c:v", "libsvtav1", "-pix_fmt", "yuv420p"];
     let path = encode(dir.path(), "header.mp4", "640x360", &args);
     let mut bytes = std::fs::read(&path).unwrap();
-    // The size of the sequence header in the `av1C` box, after four bytes of flags and the OBU type.
+    // Sequence header size in `av1C`: after four bytes of flags and the OBU type.
     let at = bytes.windows(4).position(|w| w == b"av1C").unwrap() + 4 + 4 + 1;
     bytes[at] = 0x7f;
     std::fs::write(&path, bytes).unwrap();
@@ -264,7 +257,6 @@ fn av1_with_an_unreadable_header_opens_in_software() {
     assert_eq!(decode(&mut d, &mut dec, 10).len(), 10);
 }
 
-/// FFmpeg would go on in software on a single thread.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_stream_refused_while_decoding_asks_for_a_software_decoder() {
@@ -357,7 +349,6 @@ fn scrubbing_in_hardware_needs_only_the_keyframe() {
     assert_same(&soft, &hard, 1.5);
 }
 
-/// Seeks as the player does and returns the pictures of the next `n` packets that give one.
 fn after_seek(
     d: &mut Demuxer,
     dec: &mut VideoDecoder,
@@ -391,7 +382,6 @@ fn after_seek(
     Ok(out)
 }
 
-/// Every picture is the one software decoding gives at that time.
 fn assert_among(soft: &[DecodedVideo], hard: &[DecodedVideo], what: &str) {
     for h in hard {
         let same = soft.iter().position(|s| s.pts == h.pts);
@@ -401,7 +391,6 @@ fn assert_among(soft: &[DecodedVideo], hard: &[DecodedVideo], what: &str) {
     }
 }
 
-/// A seek in MPEG-TS lands between two keyframes.
 #[test]
 fn seeks_do_not_cost_the_hardware_decoder() {
     if skip("seeks_do_not_cost_the_hardware_decoder") {
@@ -444,7 +433,6 @@ fn seeks_do_not_cost_the_hardware_decoder() {
     }
 }
 
-/// Keyframes that are no IDR pictures: open groups, and intra refresh, which has no whole one.
 #[test]
 fn h264_without_idr_pictures_plays_undamaged_after_a_seek() {
     if skip("h264_without_idr_pictures_plays_undamaged_after_a_seek") {
@@ -514,7 +502,6 @@ fn h264_without_idr_pictures_plays_undamaged_after_a_seek() {
     }
 }
 
-/// As recordings of a broadcast do.
 #[test]
 fn a_file_that_starts_between_keyframes_stays_in_hardware() {
     if skip("a_file_that_starts_between_keyframes_stays_in_hardware") {
@@ -587,7 +574,6 @@ fn a_stream_that_marks_no_keyframe_goes_to_software() {
     assert_eq!(dec.fallback_reason(), Some(HwFallback::Unsupported));
 }
 
-/// Scrubbing stops at the keyframe, which here takes two packets.
 #[cfg(target_os = "linux")]
 #[test]
 fn scrubbing_shows_both_fields() {
@@ -618,7 +604,6 @@ fn scrubbing_shows_both_fields() {
     assert!(hw.uses_hardware());
 }
 
-/// Every codec, in hardware exactly where the driver lists the profile.
 #[cfg(target_os = "linux")]
 #[test]
 fn vaapi_yields_the_pictures_of_software_decoding() {
@@ -655,7 +640,6 @@ fn vaapi_yields_the_pictures_of_software_decoding() {
         let (mut d, mut hw) = open(&path, HwPreference::Auto);
         hw.set_download(true);
         let listed = profiles.contains(&profile);
-        // A profile that is not offered is known before decoding.
         assert_eq!(hw.uses_hardware(), listed, "{name}");
         let hard = decode(&mut d, &mut hw, usize::MAX);
         assert_eq!(soft.len(), 50, "{name}");

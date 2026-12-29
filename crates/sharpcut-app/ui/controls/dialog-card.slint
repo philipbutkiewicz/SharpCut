@@ -5,18 +5,15 @@ import { IconButton } from "icon-button.slint";
 import { ScrollArea } from "scroll-area.slint";
 import { AppState } from "../state.slint";
 
-// The one dialog shape: title and X, scrolling body, footer with Cancel beside the action.
-// Visual only: DialogFrame adds the scrim, focus and key handling.
 export component DialogCard inherits Rectangle {
     in property <string> title;
     in property <length> card-width: 440px;
-    // Fixed distance from the top, for dialogs whose height changes while open. Below 0 centres.
+    // Below 0 centres.
     in property <length> top: -1px;
     in property <bool> closable: true;
     // False where dragging by touch means something else than scrolling.
     in property <bool> touch-pan: true;
-    // A warning above the buttons that does not scroll away. With `has-notice` it has room for
-    // two lines even while it is empty, so that nothing moves when it comes and goes.
+    // With `has-notice` it keeps room for two lines even when empty, so that nothing moves.
     in property <bool> has-notice;
     in property <string> notice;
     in property <string> primary-text;
@@ -26,7 +23,6 @@ export component DialogCard inherits Rectangle {
     in property <string> secondary-text;
     in property <image> secondary-icon;
     in property <bool> secondary-enabled: true;
-    // Left aligned.
     in property <string> tertiary-text;
     in property <image> tertiary-icon;
     in property <bool> tertiary-boxed;
@@ -34,7 +30,6 @@ export component DialogCard inherits Rectangle {
     in property <bool> cancel-button: primary-text != "";
     in property <string> cancel-text: @tr("Cancel");
     in property <bool> cancel-enabled: true;
-    // The X. Owners send Esc to the same place.
     callback closed();
     callback accepted();
     callback secondary();
@@ -48,7 +43,7 @@ export component DialogCard inherits Rectangle {
     property <length> footer-height: has-footer ? 57px : 0px;
     property <length> notice-height: has-notice ? max(32px, warning.preferred-height) + 16px : 0px;
     property <length> card-w: min(root.card-width, root.width - 32px);
-    // Toasts sit top right: a card that would reach under them starts below them.
+    // A card that would reach under the toasts (top right) starts below them.
     property <length> min-top: AppState.toast-bottom > 0px && (root.width + card-w) / 2 > AppState.toast-left - 16px
         ? AppState.toast-bottom + 8px : 16px;
 
@@ -65,7 +60,6 @@ export component DialogCard inherits Rectangle {
         drop-shadow-blur: 32px;
         drop-shadow-color: Theme.shadow;
         drop-shadow-offset-y: 8px;
-        // Keeps clicks on the card from what is behind it.
         TouchArea { }
         VerticalLayout {
             header := HorizontalLayout {

@@ -35,7 +35,7 @@ const DEBOUNCE: Duration = Duration::from_millis(150);
 // Dropdown order in export_dialog.slint.
 const SNAPS: [SnapMode; 3] = [SnapMode::Nearest, SnapMode::Before, SnapMode::After];
 
-/// Options that decide how a segment is cut; consent does not outlive them.
+/// Consent to re-encode does not outlive a change of these.
 type MethodInputs = (i32, i32, i32, Vec<StreamKey>, bool);
 
 #[derive(Default)]
@@ -57,14 +57,12 @@ struct Ctx {
     offered: BTreeMap<SegmentId, ConsentItem>,
     consent_ids: Vec<SegmentId>,
     method_inputs: Option<MethodInputs>,
-    /// The option panel was reset for this opening.
     options_seeded: bool,
-    /// Transcode's choices while this dialog has the panel.
+    /// Transcode's choices, while this dialog borrows the panel.
     saved_options: Option<options::Saved>,
 }
 
 impl Ctx {
-    /// The open project's working folder, else the default in Settings.
     fn working_folder(&self) -> Option<PathBuf> {
         sharpcut_engine::working_folder::resolve(
             self.project_folder.as_deref(),
@@ -92,7 +90,6 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
-/// Index 0 of the dropdown is the source's own container.
 fn container_at(index: i32) -> Option<Container> {
     let at = usize::try_from(index.checked_sub(1)?).ok()?;
     Some(*CONTAINERS.get(at).unwrap_or(&Container::Mkv))
@@ -104,7 +101,7 @@ fn container_index(container: Option<Container>) -> i32 {
         .map_or(0, |i| i as i32 + 1)
 }
 
-/// What the first clip's container stands for until a plan names the real one.
+/// A stand-in until a plan names the real container.
 fn source_kind() -> Container {
     with(|c| {
         let clip = c
@@ -120,8 +117,7 @@ fn default_template(mode: usize) -> &'static str {
     [DEFAULT_CUT_TEMPLATE, DEFAULT_CUT_MERGED_TEMPLATE][mode]
 }
 
-/// The export the dialog would start unchanged, for a run without one. `source` is the first
-/// segment's file; `folder` overrides where the settings save to.
+/// `source` is the first segment's file; `folder` overrides where the settings save to.
 pub fn saved_request(e: &ExportSettings, source: &Path, folder: Option<PathBuf>) -> ExportRequest {
     let merge = e.mode == ExportMode::Merge;
     let chapters = if merge {
@@ -148,7 +144,6 @@ pub fn saved_request(e: &ExportSettings, source: &Path, folder: Option<PathBuf>)
     request
 }
 
-/// The dialog's request for a default Separate keyframe export into `folder`.
 pub fn default_request(e: &ExportSettings, source: &Path, folder: PathBuf) -> ExportRequest {
     let container = e.container.unwrap_or_else(|| source_container(source));
     ExportRequest {
@@ -181,7 +176,6 @@ fn segment_label(win: &MainWindow, segments: &[Segment], id: SegmentId) -> Strin
         .into()
 }
 
-/// The option panel has its own container while re-encoding.
 fn container_of(win: &MainWindow) -> Container {
     let s = state(win);
     if s.get_export_reencode() {
@@ -191,7 +185,6 @@ fn container_of(win: &MainWindow) -> Container {
     }
 }
 
-/// The first time in a dialog: Transcode's last choices do not carry over.
 fn seed_options(win: &MainWindow) {
     let s = state(win);
     if !s.get_export_reencode() || with(|c| std::mem::replace(&mut c.options_seeded, true)) {
@@ -241,7 +234,7 @@ fn publish_chapters(win: &MainWindow, planned_support: bool, container: Containe
     });
 }
 
-/// Rows the plan lists, plus decided ones it no longer lists, so a choice can be changed.
+/// Decided rows stay when the plan drops them, so a choice can be changed.
 fn publish_consent(win: &MainWindow, needed: &[ConsentItem]) {
     let (items, choices, segments) = with(|c| {
         let mut items = needed.to_vec();
@@ -285,7 +278,6 @@ fn publish_consent(win: &MainWindow, needed: &[ConsentItem]) {
     state(win).set_export_consent(model(rows));
 }
 
-/// True when an agreement no longer matches what the plan would re-encode.
 fn withdraw_outdated(needed: &[ConsentItem]) -> bool {
     with(|c| {
         let mut withdrawn = false;
@@ -436,7 +428,7 @@ fn show_plan(win: &MainWindow, plan: &ExportPlan) {
     if withdrawn {
         changed(win);
     }
-    // Last: a size preset may follow the source, which asks for a new plan.
+    // Last: a size preset may follow the source and so ask for a new plan.
     if s.get_export_reencode() {
         options::set_source(plan.sources.first().map(|src| {
             let mut video = src.video.clone();
@@ -515,7 +507,6 @@ fn send_prepare(win: &MainWindow) {
     }
 }
 
-/// Invalidates the shown plan at once; the request itself goes out after the debounce.
 fn schedule(win: &MainWindow) {
     state(win).set_export_can_start(false);
     let id = with(|c| {
@@ -531,7 +522,6 @@ fn schedule(win: &MainWindow) {
     });
 }
 
-/// Pulls the choices the dialog writes into its row models.
 fn read_choices(win: &MainWindow) {
     let s = state(win);
     let consent = s.get_export_consent();
@@ -736,7 +726,6 @@ fn show_working_folder(win: &MainWindow) {
     );
 }
 
-/// Sets the project's own folder; the plan follows when the session answers.
 fn pick_folder(win: &MainWindow) {
     let weak = win.as_weak();
     let opening = with(|c| c.opening);

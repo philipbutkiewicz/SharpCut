@@ -18,7 +18,7 @@ pub struct VideoFrame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
-    /// Pixel aspect; a zero means unknown.
+    /// A zero means unknown.
     pub sar: (u32, u32),
 }
 
@@ -107,7 +107,6 @@ pub fn decode_frame_at_diagnostic(
     Ok((to_rgba(&frame, pts)?, attempts))
 }
 
-/// The frame as the decoder made it, with the pixel format of the file.
 pub(crate) fn decode_native_at(
     path: &Path,
     target: Timestamp,

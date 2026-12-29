@@ -1,12 +1,5 @@
-//! Actions that have keys, their defaults, key sequence parsing and the effective keymap.
-//!
-//! Syntax: modifiers `Mod` (Cmd on macOS, Ctrl on Windows; `Cmd` and `Ctrl` parse as `Mod`),
-//! `Meta` (Control on macOS), `Alt` and `Shift`, then one key, joined with `+`: `Mod+Shift+Z`, `Alt+Left`, `[`.
-//! Keys: a letter, digit or punctuation character, or a name from `NAMED`.
-//!
-//! Combinations with `Mod` are delivered by the native menu (`ui/main.slint` binds each menu
-//! item's shortcut to `AppState.menu-keys`); all others by the window's key handler through
-//! `Keymap::action_for`. Native plain-key accelerators would steal typing from text fields.
+//! Keys are like `Mod+Shift+Z`, `Alt+Left`, `[`; `Mod` is Cmd or Ctrl, `Meta` Control on macOS.
+//! Only `Mod` ones use the native menu: plain accelerators would steal typing.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -42,7 +35,6 @@ pub struct Action {
     pub id: &'static str,
     pub keys: &'static str,
     pub area: Area,
-    /// Slint statement the menu item runs; `main_slint_binds_every_action` ties it to `ui/main.slint`.
     pub call: &'static str,
     pub repeat: bool,
     pub remappable: bool,
@@ -242,7 +234,7 @@ pub const ACTIONS: &[Action] = &[
     ),
     action("undo", "Mod+Z", Area::Edit, "AppState.undo()", false),
     action("redo", "Mod+Shift+Z", Area::Edit, "AppState.redo()", false),
-    // Last, so the menu key indices above stay put.
+    // Last, so that the menu key indices above stay put.
     action(
         "toggle-fullscreen",
         FULLSCREEN_KEYS,
@@ -418,8 +410,7 @@ impl Combo {
         Ok(combo)
     }
 
-    /// `None` for modifier-only presses and combinations with the Windows or physical Control key on macOS.
-    /// Shift is dropped for characters it changes (`{` for `[`): the character already says it.
+    /// Shift is dropped for characters it changes (`{` for `[`).
     pub fn from_event(
         text: &str,
         shift: bool,
@@ -454,7 +445,6 @@ impl Combo {
         NAMED.iter().any(|(n, _)| *n == self.key)
     }
 
-    /// Text shown to the user: glyphs on macOS (Apple order), words joined with `+` elsewhere.
     pub fn display(&self, mac: bool) -> String {
         if mac {
             let key = match self.key.as_str() {
@@ -482,7 +472,6 @@ impl Combo {
         }
     }
 
-    /// For the native menu; default (unbound) when Slint rejects it.
     pub fn to_keys(&self) -> Keys {
         let key = match self.key.as_str() {
             "Left" => "LeftArrow",
@@ -557,7 +546,6 @@ impl fmt::Display for Combo {
     }
 }
 
-/// The effective bindings: defaults with the user's overrides applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keymap {
     bound: Vec<Option<Combo>>,
@@ -579,8 +567,7 @@ impl Keymap {
         }
     }
 
-    /// Unknown ids, unparsable or reserved keys and overrides of fixed actions are ignored; an empty value unassigns.
-    /// A combination claimed twice stays with an override over a default, else the earlier action.
+    /// A key claimed twice: an override beats a default, then the earlier action. Empty unassigns.
     pub fn from_overrides(overrides: &BTreeMap<String, String>) -> Keymap {
         let mut map = Keymap::defaults();
         for (id, text) in overrides {
@@ -595,7 +582,6 @@ impl Keymap {
                 map.bound[i] = Some(c);
             }
         }
-        // Overrides claim their keys first, then the untouched defaults; a loser is unassigned.
         let mut seen = std::collections::BTreeSet::new();
         for pass in [true, false] {
             for i in 0..map.bound.len() {
@@ -620,7 +606,6 @@ impl Keymap {
         self.bound.iter().position(|b| b.as_ref() == Some(combo))
     }
 
-    /// Plain (no `Mod`) combinations only: the rest belong to the native menu.
     pub fn action_for(&self, combo: &Combo) -> Option<&'static Action> {
         if combo.modifier || combo.meta {
             return None;
@@ -667,7 +652,6 @@ impl Keymap {
             .collect()
     }
 
-    /// Native menu shortcuts in table order: only `Mod` combinations.
     pub fn menu_keys(&self) -> Vec<Keys> {
         self.bound
             .iter()
@@ -679,7 +663,6 @@ impl Keymap {
     }
 }
 
-/// Runs the action's AppState callback.
 pub fn dispatch(state: &AppState<'_>, id: &str) {
     match id {
         "play-pause" => state.invoke_play_pause(),

@@ -1,5 +1,3 @@
-//! One picture per interval, scaled and upright, for analysis.
-
 use std::path::Path;
 
 use ff::format::Pixel;
@@ -15,13 +13,10 @@ use crate::time::{Rational, Timestamp};
 const MILLIS: Rational = Rational::new(1, 1000);
 
 pub struct SampledPicture {
-    /// From the start of the file.
     pub time_ms: i64,
-    /// Of the file, 0 if unknown.
     pub duration_ms: i64,
     pub width: u32,
     pub height: u32,
-    /// Packed RGB, turned as the player shows it.
     pub rgb: Vec<u8>,
 }
 
@@ -43,7 +38,6 @@ struct Sampler<'a> {
 }
 
 impl Sampler<'_> {
-    /// False once `each` wants no more.
     fn take(&mut self, frame: &ff::frame::Video) -> Result<bool, MediaError> {
         let Some(pts) = frame.timestamp().or(frame.pts()) else {
             return Ok(true);
@@ -106,7 +100,6 @@ impl Sampler<'_> {
     }
 }
 
-/// The width in square pixels.
 fn squared(width: u32, sar: (u32, u32)) -> u32 {
     if sar.0 == 0 || sar.1 == 0 {
         return width;
@@ -115,7 +108,6 @@ fn squared(width: u32, sar: (u32, u32)) -> u32 {
     ((f64::from(width) * r).round() as u32).max(1)
 }
 
-/// Packed RGB of the scaler's output size.
 fn run(
     scaler: &mut scaling::Context,
     frame: &ff::frame::Video,
@@ -132,7 +124,6 @@ fn run(
     Ok(rgb)
 }
 
-/// The picture shown `at_ms` into the file: upright, in square pixels, full size.
 pub fn picture_at(path: &Path, at_ms: i64) -> Result<SampledPicture, MediaError> {
     let info = crate::probe::probe(path)?;
     let video = info.video.as_ref().ok_or(MediaError::NoVideo)?;
@@ -179,7 +170,6 @@ pub fn picture_at(path: &Path, at_ms: i64) -> Result<SampledPicture, MediaError>
     })
 }
 
-/// Clockwise by 90, 180 or 270 degrees.
 fn turn(rgb: Vec<u8>, w: usize, h: usize, rotation: u16) -> Vec<u8> {
     if rotation == 0 {
         return rgb;
@@ -199,8 +189,6 @@ fn turn(rgb: Vec<u8>, w: usize, h: usize, rotation: u16) -> Vec<u8> {
     out
 }
 
-/// Calls `each` with the first picture at or after every `every_ms`, scaled to
-/// `size` of its displayed size, until it returns false or the file ends.
 pub fn sample_pictures(
     path: &Path,
     every_ms: u32,

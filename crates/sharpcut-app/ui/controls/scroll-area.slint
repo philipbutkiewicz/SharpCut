@@ -1,12 +1,9 @@
 import { Theme } from "../theme.slint";
 
-// A Flickable whose scrollbar stays visible whenever the content overflows.
-// The gutter is always reserved, so wrapped text cannot oscillate with the bar.
+// The gutter is always reserved, so that wrapped text cannot oscillate with the bar.
 export component ScrollArea inherits Rectangle {
     in property <length> content-height;
-    // Off where dragging inside means something else than scrolling.
     in property <bool> drag-pan: true;
-    // Touch pans even without `drag-pan`.
     in property <bool> touch-pan: true;
     property <length> gutter: 12px;
     property <bool> overflowing: content-height > self.height + 0.5px;

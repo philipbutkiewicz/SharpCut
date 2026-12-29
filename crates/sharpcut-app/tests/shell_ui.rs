@@ -1,5 +1,3 @@
-//! The shared dialog shape, and where toasts go.
-
 use std::sync::Arc;
 
 use i_slint_backend_testing::ElementHandle;
@@ -66,7 +64,6 @@ fn choose(win: &MainWindow, id: DialogId) {
     settle();
 }
 
-/// Left, top, right, bottom of the last visible element with this label.
 fn edges(win: &MainWindow, label: &str) -> Option<(f32, f32, f32, f32)> {
     ElementHandle::find_by_accessible_label(win, label)
         .filter(|e| e.size().height > 0.0)
@@ -118,7 +115,6 @@ fn every_dialog_has_an_x_and_only_action_dialogs_have_cancel() {
     }
 }
 
-// Slint draws the menu bar itself on Linux, from Palette.
 #[test]
 fn a_forced_appearance_reaches_the_menu_bar() {
     let b = bound(1200, 800);
@@ -172,7 +168,6 @@ fn settings_are_only_as_tall_as_their_tab() {
     assert!(general.1 < 600.0, "{general:?}");
     assert!(audio.1 < general.1, "{audio:?} {general:?}");
     assert!(shortcuts.1 > 900.0, "{shortcuts:?}");
-    // Changing tabs does not move the tab bar.
     assert_eq!(general.0, audio.0);
 }
 

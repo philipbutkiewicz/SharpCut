@@ -1,4 +1,3 @@
-//! Setup tools end with the app and with a cancel, children included.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -31,7 +30,6 @@ fn fake_uv(root: &Path, script: &str) {
     std::fs::set_permissions(&uv, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// Plays the app; does nothing when run by hand.
 #[test]
 #[ignore = "started by another test"]
 fn app() {
@@ -45,7 +43,6 @@ struct Ticking {
     ticks: PathBuf,
 }
 
-/// A tool whose child writes for ten seconds.
 fn ticking() -> Ticking {
     let dir = tempfile::tempdir().unwrap();
     let ticks = dir.path().join("ticks");

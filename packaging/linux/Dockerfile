@@ -2,29 +2,16 @@
 ARG UBUNTU=24.04
 FROM ubuntu:${UBUNTU}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    build-essential clang libclang-dev pkg-config curl ca-certificates git perl gettext nasm xz-utils \
-    libx264-dev libx265-dev libsvtav1enc-dev libvpx-dev libdav1d-dev libopus-dev libvorbis-dev \
-    libmp3lame-dev libzimg-dev zlib1g-dev libbz2-dev libssl-dev \
-    libasound2-dev libfontconfig-dev libxkbcommon-dev libwayland-dev libgtk-3-dev libudev-dev \
-    libva-dev libdrm-dev libffmpeg-nvenc-dev \
-    patchelf binutils file
-# Ubuntu's FFmpeg is too old (26.04 has 8.0); this is the release the macOS build pins.
-RUN curl -fL --retry 3 -o /tmp/ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz \
-    && echo "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
-    && mkdir /tmp/ffmpeg && tar xf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components 1 && cd /tmp/ffmpeg \
-    && ./configure --prefix=/usr/local --enable-shared --disable-static --enable-gpl --enable-version3 \
-        --disable-autodetect --disable-doc --disable-debug --disable-ffplay --enable-pthreads \
-        --enable-zlib --enable-bzlib --enable-iconv --enable-openssl \
-        --enable-libzimg --enable-libx264 --enable-libx265 --enable-libsvtav1 --enable-libvpx \
-        --enable-libdav1d --enable-libmp3lame --enable-libopus --enable-libvorbis \
-        --enable-vaapi --enable-libdrm --enable-ffnvcodec --enable-nvenc \
-    && make -j"$(nproc)" && make install && ldconfig \
-    && mkdir -p /usr/local/licenses/ffmpeg && cp COPYING.GPLv3 COPYING.GPLv2 LICENSE.md /usr/local/licenses/ffmpeg/ \
-    && printf 'ffmpeg 8.1.4 (GPL v3)\n  source: https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz\n  sha256: 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac\n  build: packaging/linux/Dockerfile in the SharpCut source\n' >/usr/local/licenses/LIBRARY-SOURCES.txt \
-    && cp /usr/share/doc/libffmpeg-nvenc-dev/copyright /usr/local/licenses/ffmpeg/nv-codec-headers.txt \
-    && dpkg-query -W -f='nv-codec-headers ${source:Version} (MIT, headers compiled into FFmpeg)\n  source: https://launchpad.net/ubuntu/+source/${source:Package}/${source:Version}\n' \
-        libffmpeg-nvenc-dev >>/usr/local/licenses/LIBRARY-SOURCES.txt \
-    && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz
+    build-essential clang libclang-dev pkg-config curl ca-certificates git perl gettext xz-utils \
+    libasound2-dev libfontconfig-dev libxkbcommon-dev libwayland-dev libgtk-3-dev libudev-dev libva-dev libdrm-dev \
+    patchelf binutils file \
+    nasm cmake ninja-build autoconf automake libtool libltdl-dev autopoint subversion bzip2 diffutils \
+    gperf bison flex texinfo xxd libssl-dev python3 python3-pip python3-setuptools \
+    libx11-dev libx11-xcb-dev libxext-dev libxv-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev \
+    libxcb1-dev libxcb-shm0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-dri3-dev libvdpau-dev \
+    libdecor-0-dev libegl-dev libgl-dev libgles-dev libgbm-dev libdbus-1-dev \
+    libpulse-dev libpipewire-0.3-dev libjack-jackd2-dev \
+    && pip install --no-cache-dir --break-system-packages meson==1.12.1
 # appimagetool, and the runtime it puts in front of the AppImage. packaging/linux/appimage-runtime/ has
 # the runtime's licences and names its checksum. appimagetool is an AppImage and a container has no FUSE.
 ENV APPIMAGE_EXTRACT_AND_RUN=1
@@ -45,8 +32,21 @@ RUN arch=$(uname -m) \
         "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch" \
     && echo "$runtime  /usr/local/lib/appimage/runtime-$arch" | sha256sum -c -
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Fewer than the processors where the memory is short: 2 GB for each.
+ARG JOBS
 # Same version as rust-toolchain.toml. World writable so the container can run as any user.
-RUN curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs \
-    | sh -s -- -y --profile minimal --default-toolchain 1.100 -c clippy -c rustfmt \
-    && chmod -R a+rwX /opt/rustup /opt/cargo
+RUN case $(uname -m) in \
+        x86_64) sum=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13 ;; \
+        aarch64) sum=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125 ;; \
+    esac \
+    && curl -fsSL --retry 3 -o /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/1.29.4/$(uname -m)-unknown-linux-gnu/rustup-init" \
+    && echo "$sum  /tmp/rustup-init" | sha256sum -c - && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100 -c clippy -c rustfmt && rm /tmp/rustup-init \
+    && cargo install --locked -j "${JOBS:-$(nproc)}" cargo-c@0.10.28 \
+    && rm -rf /opt/cargo/registry && chmod -R a+rwX /opt/rustup /opt/cargo
+COPY rust-toolchain.toml /tmp/sharpcut/
+COPY scripts/build-ffmpeg-linux.sh scripts/ffmpeg-libraries.sh /tmp/sharpcut/scripts/
+COPY scripts/ffmpeg-patches /tmp/sharpcut/scripts/ffmpeg-patches
+RUN CARGO_HOME=/tmp/work/cargo JOBS=${JOBS:-$(nproc)} /tmp/sharpcut/scripts/build-ffmpeg-linux.sh /usr/local /tmp/work \
+    && ldconfig && rm -rf /tmp/work /tmp/sharpcut
 WORKDIR /src

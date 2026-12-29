@@ -50,7 +50,7 @@ impl TimelineGeometry {
     }
 }
 
-/// Keyframes must already be timeline times (see `Editor::to_timeline`).
+/// Keyframes must already be timeline times.
 pub fn tick_positions(
     keyframes: &[Timestamp],
     geometry: &TimelineGeometry,
@@ -123,11 +123,11 @@ pub struct SegmentView {
     pub start: f32,
     pub end: f32,
     pub open: bool,
-    /// Empty when the stored name is blank: the UI then shows `Segment {number}`.
+    /// Empty when blank: the UI then shows `Segment {number}`.
     pub name: String,
-    /// 1-based position in the segment list, used for the fallback label.
+    /// 1-based.
     pub number: i32,
-    /// Position in the segment list, the index `select-segment` takes.
+    /// The index `select-segment` takes.
     pub index: i32,
     pub lane: i32,
     pub color: Rgb,
@@ -137,7 +137,6 @@ pub struct SegmentView {
     pub selected: bool,
 }
 
-/// Segment list texts; empty when unknown.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SegmentDetail {
     pub duration_text: String,
@@ -149,7 +148,6 @@ pub struct TimelineView {
     pub ticks: Vec<f32>,
     pub clip_marks: Vec<(f32, String)>,
     pub segments: Vec<SegmentView>,
-    /// One per segment of the list, in its order.
     pub details: Vec<SegmentDetail>,
     pub total_duration_text: String,
     pub total_size_text: String,
@@ -164,7 +162,7 @@ pub struct TimelineView {
     pub view_span: f32,
 }
 
-/// The visible part of the timeline: `scroll` is the left edge as a fraction of the total.
+/// `scroll` is the left edge as a fraction of the total.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Window {
     pub zoom: f64,
@@ -198,10 +196,8 @@ impl Window {
 
 const FRAME_PX: f64 = 8.0;
 const DEFAULT_FPS: f64 = 30.0;
-/// Blocks are cut this far outside the window, which keeps their borders off screen and
-/// their clip layers within the GPU texture limit.
+/// Cut just off screen, to hide borders and stay within the GPU texture limit.
 const OVERHANG: f32 = 0.01;
-/// Room a clip name needs before the next boundary.
 const PINNED_NAME_PX: f64 = 120.0;
 /// A position change this large while playing is a seek.
 const JUMP_US: i64 = 1_000_000;
@@ -214,20 +210,16 @@ fn estimate_text(bytes: u64) -> String {
     }
 }
 
-/// Blank and whitespace-only names count as unnamed.
 pub fn is_unnamed(name: &str) -> bool {
     name.trim().is_empty()
 }
 
-/// The name to show, or "" when the UI should show the translated `Segment {number}`
-/// fallback; the number is the 1-based list position, so it follows reorder and delete.
 pub fn display_name(name: &str, position: usize) -> (String, i32) {
     let shown = if is_unnamed(name) { "" } else { name };
     (shown.to_string(), position as i32 + 1)
 }
 
-/// Each rect `(start, end)`, in list order, takes the first lane it overlaps nothing in. Not by
-/// start time: moving one cut past another must not swap their rows.
+/// First free lane in list order, not by start: moving a cut must not swap rows.
 pub fn pack_lanes(rects: &[(f32, f32)]) -> Vec<usize> {
     let mut taken: Vec<Vec<(f32, f32)>> = Vec::new();
     rects
@@ -266,7 +258,6 @@ const RULER_STEPS_US: [i64; 15] = [
     3_600_000_000,
 ];
 
-/// Smallest nice step whose labels are at least `min_px` apart.
 pub fn ruler_step_us(duration_us: i64, width_px: f64, min_px: f64) -> i64 {
     if duration_us <= 0 || width_px <= 0.0 {
         return RULER_STEPS_US[RULER_STEPS_US.len() - 1];
@@ -304,7 +295,6 @@ fn ruler_text(us: i64, step_us: i64, with_hours: bool) -> String {
 
 const FRAME_STEPS: [i64; 8] = [1, 2, 5, 10, 15, 20, 30, 50];
 
-/// Labels between `left` and `right` of a geometry as wide as the whole zoomed timeline.
 /// With a frame rate, steps under a second are counted in frames.
 pub fn ruler_labels(
     geometry: &TimelineGeometry,
@@ -320,7 +310,6 @@ pub fn ruler_labels(
     let px_per_us = geometry.width_px / dur as f64;
     let with_hours = dur >= 3_600_000_000;
     let mut out = Vec::new();
-    // A label that would run past the end of the timeline is dropped.
     let mut push = |x: f64, text: String| {
         if x + min_px >= left && x <= right && (x + min_px * 0.6 <= geometry.width_px || x == 0.0) {
             out.push((x, text));
@@ -368,7 +357,7 @@ pub fn ruler_labels(
     out
 }
 
-/// Fires at most once per `interval`; a value offered too early is kept and replaced by newer ones.
+/// A value offered too early is kept, and newer ones replace it.
 #[derive(Debug)]
 pub struct Throttle<T> {
     interval: std::time::Duration,
@@ -422,11 +411,10 @@ impl<T> Throttle<T> {
     }
 }
 
-/// Scroll distance of one wheel notch, in logical px.
+/// In logical px.
 const NOTCH_PX: f32 = 60.0;
 const WHEEL_IDLE: std::time::Duration = std::time::Duration::from_millis(200);
 
-/// Turns scroll deltas into whole notches.
 #[derive(Debug, Default)]
 pub struct Wheel {
     rest: f32,
@@ -454,7 +442,7 @@ impl Wheel {
     }
 }
 
-/// Where the playhead goes; a notch up (positive) is forwards, as in v1, unless `reverse`.
+/// A positive notch is forwards unless `reverse`.
 pub fn wheel_target(base_us: i64, notches: i32, step_us: i64, total_us: i64, reverse: bool) -> i64 {
     let notches = if reverse { -notches } else { notches };
     (base_us + i64::from(notches) * step_us).clamp(0, total_us.max(0))
@@ -467,7 +455,7 @@ pub enum DragZone {
     Body,
 }
 
-/// Clip-local microseconds of a segment dragged by `delta`; `None` is an open end.
+/// Clip-local microseconds; `None` is an open end.
 pub fn drag_bounds(
     (start, end): (i64, Option<i64>),
     clip: i64,
@@ -499,13 +487,10 @@ pub fn drag_bounds(
 pub struct SegmentDrag {
     pub id: SegmentId,
     pub zone: DragZone,
-    /// Timeline time under the pointer when the drag began.
     press_us: i64,
     origin: (Timestamp, Option<Timestamp>),
     pub current: (Timestamp, Option<Timestamp>),
-    /// Rows as they were, so blocks do not jump while dragged over each other.
     lanes: Vec<(SegmentId, i32)>,
-    /// Where the playhead was.
     pub restore: Timestamp,
     /// Released, and shown until the session answers.
     pub released: bool,
@@ -524,10 +509,10 @@ pub struct TimelineState {
     pub keyframes: Vec<Option<Vec<Timestamp>>>,
     pub segments: Vec<Segment>,
     pub selected: Option<SegmentId>,
-    /// Bytes of each clip's file, 0 when unknown.
+    /// 0 when unknown.
     pub clip_sizes: Vec<(ClipId, u64)>,
     pub width_px: f64,
-    /// As requested; `window()` is what fits the current media and width.
+    /// `window()` is what fits the current media and width.
     pub requested: Window,
     pub fps: Option<f64>,
     pub position: Timestamp,
@@ -593,7 +578,7 @@ impl TimelineState {
         g.time_at(whole * g.width_px)
     }
 
-    /// Where `t` falls in the visible window; outside 0..1 when scrolled away.
+    /// Outside 0..1 when scrolled away.
     pub fn fraction_of(&self, t: Timestamp) -> f32 {
         let w = self.window();
         ((self.whole_of(t) - w.scroll) * w.zoom) as f32
@@ -608,8 +593,7 @@ impl TimelineState {
         self.requested = window.clamped(self.max_zoom());
     }
 
-    /// Zoom is relative to the total, so it is rescaled to keep the same time span in
-    /// view; true when the request changed.
+    /// Rescales the zoom to keep the time span; true if the request changed.
     pub fn set_clips(&mut self, clips: Vec<ClipLayout>) -> bool {
         let window = self.window();
         let old = self.geometry().duration_us() as f64;
@@ -626,7 +610,7 @@ impl TimelineState {
         self.requested != before
     }
 
-    /// Keeps the time under `anchor` (a fraction of the window) in place.
+    /// `anchor` is a fraction of the window.
     pub fn zoom_at(&mut self, anchor: f64, factor: f64) {
         if self.clips.is_empty() || !factor.is_finite() || factor <= 0.0 {
             return;
@@ -641,7 +625,6 @@ impl TimelineState {
         });
     }
 
-    /// Zoom from the keyboard: around the playhead when it is visible.
     pub fn zoom_step(&mut self, factor: f64) {
         let at = f64::from(self.fraction_of(self.position));
         let anchor = if (0.0..=1.0).contains(&at) { at } else { 0.5 };
@@ -655,7 +638,7 @@ impl TimelineState {
         }
     }
 
-    /// `delta` is in window widths, positive towards the end.
+    /// In window widths, positive towards the end.
     pub fn pan(&mut self, delta: f64) {
         if self.clips.is_empty() {
             return;
@@ -667,7 +650,7 @@ impl TimelineState {
         });
     }
 
-    /// `progress` is 0..1 of the scrollable range.
+    /// 0..1 of the scrollable range.
     pub fn pan_to(&mut self, progress: f64) {
         if self.clips.is_empty() {
             return;
@@ -679,7 +662,6 @@ impl TimelineState {
         });
     }
 
-    /// Records the playhead and pages the window to it; true when the window moved.
     pub fn follow(&mut self, position: Timestamp, playing: bool) -> bool {
         let previous = std::mem::replace(&mut self.position, position);
         let was_playing = std::mem::replace(&mut self.playing, playing);
@@ -698,7 +680,7 @@ impl TimelineState {
         let us = |t: Timestamp| t.rescale(TIMELINE_BASE).pts;
         let moved = us(position) != us(previous);
         let jumped = (us(position) - us(previous)).abs() > JUMP_US;
-        // Panning away while playing is left alone until the playhead is seen again or jumps.
+        // Panning away while playing holds until the playhead is seen again or jumps.
         let paused = !playing && !stopped;
         let wanted = started
             || (moved && (paused || jumped || visible(f64::from(self.fraction_of(previous)))));
@@ -715,7 +697,6 @@ impl TimelineState {
         self.requested != before
     }
 
-    /// Starts dragging the segment at `index` of the list, pointer at `fraction`.
     pub fn drag_start(&mut self, index: usize, zone: DragZone, fraction: f32) -> bool {
         let Some(s) = self.segments.get(index) else {
             return false;
@@ -740,7 +721,6 @@ impl TimelineState {
         true
     }
 
-    /// Moves the dragged edge or body; the timeline time of the edge to show.
     pub fn drag_to(&mut self, fraction: f32) -> Option<Timestamp> {
         let pointer = self.time_at_fraction(fraction).rescale(TIMELINE_BASE).pts;
         let drag = self.drag.as_ref().filter(|d| !d.released)?;
@@ -792,7 +772,6 @@ impl TimelineState {
         }
     }
 
-    /// Per segment (length, estimated bytes of a stream copy), from the file's average bitrate.
     fn measure(&self, s: &Segment) -> (Option<i64>, Option<u64>) {
         let us = |t: Timestamp| t.rescale(TIMELINE_BASE).pts;
         let clip = self.layout_of(s.clip);
@@ -1640,7 +1619,6 @@ mod view_tests {
         st.pan(3.0);
         assert!(!st.follow(Timestamp::new(5_040_000, TIMELINE_BASE), false));
         assert_eq!(st.window().scroll, 0.3);
-        // A later step or seek while paused still follows.
         assert!(st.follow(Timestamp::new(5_080_000, TIMELINE_BASE), false));
     }
 
@@ -1680,7 +1658,6 @@ mod view_tests {
         };
         let marks = st.view().clip_marks;
         assert_eq!(marks, vec![(-0.01, "clip2".to_string())]);
-        // Too close to the next boundary for both names.
         st.requested.scroll = 0.65;
         let names: Vec<String> = st.view().clip_marks.into_iter().map(|m| m.1).collect();
         assert_eq!(names, ["clip3"]);
@@ -1729,7 +1706,6 @@ mod view_tests {
         st.pan(3.0);
         assert!(!st.follow(Timestamp::new(5_100_000, TIMELINE_BASE), true));
         assert_eq!(st.window().scroll, 0.3);
-        // A seek still brings the view along.
         assert!(st.follow(us(70), true));
     }
 
@@ -1802,7 +1778,6 @@ mod view_tests {
         let mut w = Wheel::default();
         let sum: i32 = (0..10).map(|_| w.notches(13.0, false, t)).sum();
         assert_eq!(sum, 2);
-        // A turn around or a pause starts over.
         assert_eq!(w.notches(-50.0, false, t), 0);
         assert_eq!(w.notches(-10.0, false, t), -1);
         assert_eq!(w.notches(50.0, false, t), 0);

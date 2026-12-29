@@ -10,13 +10,8 @@ use crate::time::Timestamp;
 #[derive(Clone, Debug)]
 pub struct KeyframeIndex {
     pub keyframes: Vec<Timestamp>,
-    /// False when the scan stopped early because the file is damaged or cut.
-    ///
-    /// Limit: a cut is detected either by a demuxer error or by the last
-    /// packet ending more than 2 s short of the video stream's claimed end.
-    /// A cut that removes 2 s or less, in a container whose demuxer reports
-    /// clean EOF, is not detected, and neither is any cut in a container whose
-    /// stream carries no duration (MKV, TS): those report `complete == true`.
+    /// A cut of 2 s or less with a clean EOF, or in a container without stream duration (MKV, TS),
+    /// is not detected.
     pub complete: bool,
 }
 

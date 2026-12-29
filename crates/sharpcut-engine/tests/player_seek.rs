@@ -93,7 +93,6 @@ impl Rig {
         }
     }
 
-    /// Waits for a new frame after `n` and returns it.
     fn next_frame(&self, n: usize) -> Presented {
         self.wait_frames(n + 1)[n].clone()
     }
@@ -102,7 +101,6 @@ impl Rig {
         sleep(Duration::from_millis(250));
     }
 
-    /// Returns once the commands sent so far have their frame up.
     fn settled(&self) {
         let deadline = Instant::now() + WAIT;
         while self.player.frame_on_screen().is_none() {
@@ -116,7 +114,6 @@ fn pts_ms(f: &Presented) -> i64 {
     millis(f.pts).round() as i64
 }
 
-/// Timeline times in milliseconds of every video packet, in presentation order.
 fn stream_pts(path: &Path) -> Vec<i64> {
     let mut d = Demuxer::open(path, Some(usize::MAX)).unwrap();
     let start = d.info().start;
@@ -426,8 +423,7 @@ fn seek_while_playing_holds_the_clock_until_the_frame_is_up() {
         "the clock ran on while decoding: {} ms",
         millis(fresh[0].clock)
     );
-    // A busy machine shows frames late and drops some, so the clock is held against real time
-    // and the frames against the clock. The null device takes a whole buffer at once.
+    // A busy machine drops frames, so clock is checked against real time and frames against clock.
     let buffer = r
         .audio
         .log()
@@ -556,8 +552,8 @@ fn playing_a_vfr_clip_shows_its_own_frame_times() {
     assert!(shown.iter().all(|t| list.contains(t)), "{shown:?}");
 }
 
-/// MPEG-TS seeks land between keyframes, which a hardware decoder cannot start from, and a cut
-/// file begins there. Intra refresh, which has no whole keyframe, may cost it, but has to play.
+/// MPEG-TS seeks and a cut file start between keyframes, where hardware cannot begin. Intra
+/// refresh may cost the hardware decoder, but has to play.
 #[test]
 fn seeks_in_streams_with_awkward_keyframes_land() {
     #[cfg(target_os = "linux")]

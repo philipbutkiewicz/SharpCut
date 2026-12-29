@@ -1,5 +1,3 @@
-//! Transcode planner.
-
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
@@ -30,7 +28,6 @@ use crate::job::JobCtx;
 use crate::jobs::{After, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work};
 use crate::messages::{MessageKey, SOURCE_SHORT};
 
-/// `inputs` may hold more than the request lists.
 pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     let mut preview = ToolPreview {
         request_id: req.request_id,
@@ -98,7 +95,7 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
     Planned { preview, jobs }
 }
 
-/// Room for the player; on Windows the low priority does not reach encoder threads.
+/// Room for the player; on Windows low priority does not reach encoder threads.
 pub(crate) fn threads() -> usize {
     thread::available_parallelism()
         .map_or(1, |n| n.get())
@@ -106,8 +103,7 @@ pub(crate) fn threads() -> usize {
         .max(1)
 }
 
-/// Whether the re-encode of `input` drops its second view or transparency. `first` is the first
-/// input of a join, whose pictures set the format.
+/// `first` is the first input of a join, whose pictures set the format.
 pub(crate) fn loses_beside(input: &InputInfo, first: &InputInfo, target: &VideoTarget) -> bool {
     let video = |i: &InputInfo| {
         let v = i.params.video.as_ref()?;
@@ -126,8 +122,6 @@ pub(crate) fn loses_beside(input: &InputInfo, first: &InputInfo, target: &VideoT
     }
 }
 
-/// What re-encoding one input blocks, loses or changes. Export uses it too. `planned` is as in
-/// `TranscodeJob`.
 pub(crate) fn check<'a>(
     input: &'a InputInfo,
     options: &TranscodeOptions,
@@ -142,7 +136,6 @@ pub(crate) fn check<'a>(
     check
 }
 
-/// What one input loses or changes, and the job it becomes.
 pub(crate) struct Check<'a> {
     input: &'a InputInfo,
     container: Container,
@@ -168,7 +161,6 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// `issues` are all of the preview, which the report repeats.
     pub(super) fn into_job(
         self,
         req: &ToolRequest,
@@ -466,7 +458,7 @@ impl<'a> Check<'a> {
     }
 }
 
-// The engine has no FFmpeg bindings of its own, so the enums are matched by name.
+// No FFmpeg bindings here, so the enums are matched by name.
 /// VideoToolbox and VAAPI would code the fields as one progressive picture and tag it so.
 pub(super) fn no_interlaced_coding(encoder: &str) -> bool {
     // DNxHR has no interlaced form.
@@ -493,9 +485,7 @@ fn has_dolby_vision(s: &SourceStream) -> bool {
 #[derive(Clone)]
 struct TranscodeWork {
     input: InputInfo,
-    /// `output` is the planned name; the transcode writes its part file.
     job: TranscodeJob,
-    /// Set for a hardware encoder that has a software one to fall back on.
     software: Option<String>,
     dropped: Vec<DroppedStream>,
     warnings: Vec<MessageKey>,
@@ -550,7 +540,6 @@ impl Work for TranscodeWork {
 }
 
 impl TranscodeWork {
-    /// The output, and whether the source is damaged or cut off.
     fn write(
         &self,
         ctx: &JobCtx<TaskProgress>,
@@ -623,7 +612,6 @@ impl TranscodeWork {
     }
 }
 
-/// `<output>.log`, never over an existing file.
 fn log(work: &TranscodeWork, output: &Path, protected: &Protected) -> io::Result<()> {
     let src = &work.input.path;
     let source = if remote::is_remote(src) {
@@ -639,7 +627,6 @@ fn log(work: &TranscodeWork, output: &Path, protected: &Protected) -> io::Result
         work.job.video.encoder,
     );
     for d in &work.dropped {
-        // Writing into a String cannot fail.
         let _ = writeln!(text, "Dropped: #{} ({})", d.stream, d.codec);
     }
     for n in 0..1000 {

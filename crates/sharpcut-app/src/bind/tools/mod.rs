@@ -36,7 +36,6 @@ pub fn bind_all_tools(win: &MainWindow, app: &AppHandle) {
     models::bind(win, app);
 }
 
-/// UI thread only.
 pub fn on_event(win: &MainWindow, event: &ToolEvent) {
     jobs::on_event(win, event);
     chapters::on_event(win, event);
@@ -49,7 +48,6 @@ pub fn on_event(win: &MainWindow, event: &ToolEvent) {
     objects::on_event(win, event);
 }
 
-/// UI thread only.
 pub fn on_session(win: &MainWindow, event: &SessionEvent) {
     chapters::on_session(win, event);
     remux::on_session(win, event);
@@ -57,14 +55,12 @@ pub fn on_session(win: &MainWindow, event: &SessionEvent) {
     objects::on_session(win, event);
 }
 
-/// Ends model tasks before the process exits.
 pub fn shutdown() {
     models::shutdown();
 }
 
-/// False keeps the app open.
 pub fn may_quit(win: &MainWindow) -> bool {
-    // Its question takes the keys; nothing may come up over it.
+    // The quit question takes the keys; nothing may come up over it.
     if win.global::<crate::JobsState>().get_quit_confirm() {
         return false;
     }

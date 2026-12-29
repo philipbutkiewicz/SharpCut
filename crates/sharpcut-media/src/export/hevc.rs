@@ -1,8 +1,4 @@
-//! The HEVC bitstream work of a boundary re-encode.
-//!
-//! x265 numbers its parameter sets 0, as almost every source does. Ours are
-//! renumbered to ids the source does not use, so both stay valid side by side:
-//! in the sample entry, and when a player seeks across the join.
+//! x265's parameter sets are renumbered to ids the source does not use, so both stay valid.
 
 use ffmpeg_next as ff;
 
@@ -17,8 +13,7 @@ pub(super) const SEI: u8 = 39;
 const DV_RPU: u8 = 62;
 const DV_ENHANCEMENT: u8 = 63;
 
-/// End of sequence: makes the copied CRA after it start afresh, so that open-GOP
-/// sources keep their picture order.
+/// End of sequence: the copied CRA after it starts afresh, keeping open-GOP picture order.
 pub(super) const EOS: [u8; 2] = [36 << 1, 1];
 
 pub(super) fn kind(nal: &[u8]) -> u8 {
@@ -36,7 +31,6 @@ fn payload(nal: &[u8]) -> Vec<u8> {
     unescape(nal.get(2..).unwrap_or(&[]))
 }
 
-/// `payload` behind `header`, with emulation prevention.
 pub(super) fn escaped(header: &[u8], payload: &[u8]) -> Vec<u8> {
     let mut out = header.to_vec();
     let mut zeros = 0;
@@ -88,14 +82,12 @@ impl Writer {
         }
     }
 
-    /// Stop bit and alignment.
     pub(super) fn close(mut self) -> Vec<u8> {
         self.bit(1);
         self.data
     }
 }
 
-/// Position of the stop bit.
 pub(super) fn stop_bit(data: &[u8]) -> Option<usize> {
     let (i, b) = data.iter().enumerate().rev().find(|(_, b)| **b != 0)?;
     Some(i * 8 + 7 - b.trailing_zeros() as usize)
@@ -105,7 +97,6 @@ fn skip(b: &mut Bits, n: usize) {
     b.at += n;
 }
 
-/// Skips `profile_tier_level` and returns the general tier flag.
 fn profile_tier_level(b: &mut Bits, sub_layers: u32) -> Option<bool> {
     skip(b, 2);
     let high = b.bit()? == 1;
@@ -136,8 +127,7 @@ pub(super) fn sps_head(b: &mut Bits) -> Option<(u32, bool)> {
 pub(super) struct Ids {
     vps: u32,
     sps: u32,
-    /// 15..31: nine bits where x265's 0 takes one, so a slice header grows by
-    /// exactly one byte and its data stays aligned.
+    /// 15..31: nine bits for x265's one, so the slice header grows by one byte and stays aligned.
     pps: u32,
 }
 
@@ -200,7 +190,6 @@ impl Ids {
         Some(escaped(&nal[..2], &w.data))
     }
 
-    /// An x265 NAL under our ids.
     pub(super) fn apply(&self, nal: &[u8]) -> Result<Vec<u8>, MediaError> {
         match kind(nal) {
             VPS => self.vps(nal),
@@ -213,7 +202,6 @@ impl Ids {
     }
 }
 
-/// NALs of an `hvcC` or Annex B extradata, and the length prefix size.
 pub(super) fn extradata_nals(extradata: &[u8]) -> (Option<usize>, Vec<&[u8]>) {
     if !is_hvcc(extradata) {
         return (None, annexb_nals(extradata));
@@ -229,7 +217,6 @@ fn is_hvcc(extradata: &[u8]) -> bool {
     extradata.len() > 22 && !extradata.starts_with(&[0, 0, 1]) && !extradata.starts_with(&[0, 0, 0])
 }
 
-/// `(array header byte, NALs)` of an `hvcC`.
 fn hvcc_arrays(data: &[u8]) -> Vec<(u8, Vec<&[u8]>)> {
     let u16_at = |at: usize| {
         data.get(at..at + 2)
@@ -255,7 +242,6 @@ fn hvcc_arrays(data: &[u8]) -> Vec<(u8, Vec<&[u8]>)> {
     out
 }
 
-/// `extradata` with the parameter sets of `sets` added, in its own framing.
 pub(super) fn with_sets(extradata: &[u8], sets: &[Vec<u8>]) -> Vec<u8> {
     let new = |have: &[&[u8]], n: &Vec<u8>| !have.contains(&n.as_slice());
     let sets = sets.iter().filter(|n| matches!(kind(n), VPS..=PPS));
@@ -290,7 +276,6 @@ pub(super) fn with_sets(extradata: &[u8], sets: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
-/// `(type, payload)` of each message in an SEI NAL.
 fn sei_messages(nal: &[u8]) -> Vec<(u32, Vec<u8>)> {
     messages(&payload(nal))
 }
@@ -323,7 +308,6 @@ fn messages(data: &[u8]) -> Vec<(u32, Vec<u8>)> {
     out
 }
 
-/// One SEI NAL with the source's static HDR messages, if it has any.
 fn static_hdr(nals: &[&[u8]]) -> Option<Vec<u8>> {
     // Mastering display, content light level, alternative transfer, ambient light.
     const KEEP: [u32; 4] = [137, 144, 147, 148];
@@ -358,8 +342,7 @@ fn sei_payload(messages: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
     data
 }
 
-/// An SEI NAL of either codec without its messages of this type; empty if there are no others.
-/// None if it has none of them, or cannot be read to its end.
+/// Empty if no other messages remain; `None` if there is none of the type or it cannot be read.
 pub(super) fn without_sei(nal: &[u8], header: usize, kind: u32) -> Option<Vec<u8>> {
     let mut data = unescape(nal.get(header..)?);
     data.truncate(data.iter().rposition(|&b| b != 0)? + 1);
@@ -383,19 +366,16 @@ fn is_hdr10_plus(kind: u32, body: &[u8]) -> bool {
     kind == 4 && body.starts_with(&[0xb5, 0x00, 0x3c, 0x00, 0x01, 0x04])
 }
 
-/// Whether the RPUs of a stream with this Dolby Vision record can be moved to
-/// re-encoded frames: profile 8, one layer, no metadata compression. `None`
-/// without a record.
+/// Profile 8, one layer, no metadata compression; `None` without a record.
 pub(super) fn dovi_carries(p: &ff::ffi::AVCodecParameters) -> Option<bool> {
-    // AVDOVIDecoderConfigurationRecord, one byte per field: version (2),
-    // profile, level, RPU, EL and BL flags, compatibility id, compression.
+    // AVDOVIDecoderConfigurationRecord, one byte per field: version (2), profile, level, RPU,
+    // EL and BL flags, compatibility id, compression.
     Some(
         matches!(dovi_record(p)?, [_, _, 8, _, 1, 0, 1, _, rest @ ..]
         if rest.first().is_none_or(|&c| c == 0)),
     )
 }
 
-/// The Dolby Vision configuration record in the stream's side data.
 pub(super) fn dovi_record(p: &ff::ffi::AVCodecParameters) -> Option<&[u8]> {
     (0..p.nb_coded_side_data.max(0) as usize).find_map(|i| {
         // SAFETY: the array holds nb_coded_side_data entries of `size` bytes each.
@@ -454,12 +434,9 @@ fn rpu_stands_alone(nal: &[u8]) -> bool {
     check(&mut b) == Some(true)
 }
 
-/// The metadata of one source picture, as NAL units.
 #[derive(Default, PartialEq, Eq)]
 pub(super) struct Dynamic {
-    /// Goes ahead of the slices.
     pub hdr10_plus: Option<Vec<u8>>,
-    /// Goes after them.
     pub rpu: Option<Vec<u8>>,
 }
 
@@ -469,7 +446,7 @@ impl Dynamic {
     }
 }
 
-/// `None` when the access unit holds metadata a re-encode cannot take along.
+/// `None` when the access unit holds metadata a re-encode cannot carry.
 pub(super) fn dynamic(packet: &[u8], length_size: Option<usize>, dovi: bool) -> Option<Dynamic> {
     let mut out = Dynamic::default();
     let mut plus = Vec::new();
@@ -501,8 +478,6 @@ fn packet_nals(packet: &[u8], length_size: Option<usize>) -> Vec<&[u8]> {
     }
 }
 
-/// Why a splice cannot use the GOP starting with this keyframe packet. `dovi`
-/// is [`dovi_carries`] of its stream.
 pub(super) fn keyframe_block(
     packet: &[u8],
     length_size: Option<usize>,
@@ -520,12 +495,11 @@ pub(super) fn keyframe_block(
     }
 }
 
-/// Length prefix size of a source's packets; `None` is Annex B.
+/// `None` is Annex B.
 pub(super) fn length_size(extradata: &[u8]) -> Option<usize> {
     extradata_nals(extradata).0
 }
 
-/// What the re-encode takes from the source.
 pub(super) struct SourceInfo {
     pub length_size: Option<usize>,
     pub ids: Ids,

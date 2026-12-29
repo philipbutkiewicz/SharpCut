@@ -1,13 +1,11 @@
-//! The arithmetic of the crop rectangle, in shares of the picture as shown.
-
 use sharpcut_engine::tools::CropShare;
 
-/// Dragging stops at this many pixels; the fields go further.
+/// In pixels; only dragging stops here, the fields go further.
 const SMALLEST: f64 = 16.0;
-/// Rows of an interlaced picture.
+/// The step for interlaced pictures, in rows.
 const LARGEST_STEP: u32 = 4;
 
-/// What a drag holds: -1 left or top, 1 right or bottom, 0 neither. Both 0 moves the rectangle.
+/// -1 left or top, 1 right or bottom, 0 neither. Both 0 moves the rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grip {
     pub x: i32,
@@ -32,7 +30,7 @@ impl Span {
         self.from + self.size
     }
 
-    /// From the far side, or the middle if neither side is held.
+    /// Keeps the far side, or the middle if neither side is held.
     fn resized(self, size: f64, side: i32) -> Span {
         let from = match side {
             -1 => self.end() - size,
@@ -45,7 +43,6 @@ impl Span {
         }
     }
 
-    /// The largest size a drag of this side can reach.
     fn room(self, side: i32) -> f64 {
         match side {
             -1 => self.end(),
@@ -65,12 +62,11 @@ fn share(x: Span, y: Span) -> CropShare {
     }
 }
 
-/// Width by height in shares, for a shape in pixels.
+/// `shape` is width by height in pixels; the result is in shares.
 fn in_shares(shape: f64, shown: (u32, u32)) -> f64 {
     shape * f64::from(shown.1) / f64::from(shown.0)
 }
 
-/// The largest rectangle of this shape, in the middle.
 pub fn largest(shape: f64, shown: (u32, u32)) -> CropShare {
     let k = in_shares(shape, shown);
     let whole = Span::new(0.0, 0.0);
@@ -115,7 +111,6 @@ pub fn drag(
     let wanted = match (grip.x, grip.y) {
         (_, 0) => w,
         (0, _) => h * k,
-        // The side that is further out leads.
         _ => w.max(h * k),
     };
     let room = x.room(grip.x).min(y.room(grip.y) * k);
@@ -123,8 +118,8 @@ pub fn drag(
     share(x.resized(w, grip.x), y.resized(w / k, grip.y))
 }
 
-/// The ways to cut `px` more of one direction, as pixels before and after: from the held side, or
-/// shared if neither is, the most even way first and at most a step from each.
+/// Ways to cut `px` more as (before, after): from the held side, or else
+/// shared, most even first and at most a step from each.
 fn split(held: i32, px: u32) -> Vec<(u32, u32)> {
     match held {
         -1 => vec![(px, 0)],
@@ -138,8 +133,8 @@ fn split(held: i32, px: u32) -> Vec<(u32, u32)> {
     }
 }
 
-/// The grid takes a little off each side, so a shape can miss by a step. Cuts up to two steps more
-/// if that comes closer to it, see `split`. `size` is what a share leaves of the picture.
+/// The grid trims each side, so this cuts up to two more steps to meet the shape.
+/// `size` is what a share leaves of the picture, in pixels.
 pub fn meet_shape(
     to: CropShare,
     grip: Grip,
@@ -154,7 +149,6 @@ pub fn meet_shape(
     };
     let mut best = (off(&to), to);
     for px in 1..=2 * LARGEST_STEP {
-        // One direction at a time: the shape is what both leave.
         let across = split(grip.x, px)
             .into_iter()
             .map(|(before, after)| CropShare {
@@ -178,9 +172,7 @@ pub fn meet_shape(
     best.1
 }
 
-/// Shifts a moved rectangle to where it keeps its size on the codec's grid: its two sides would
-/// otherwise round apart. `size` is what a share leaves of the picture. Unchanged where there is
-/// no such place, as when the move changes how the file is cropped.
+/// Moves the rectangle so that grid rounding keeps its size, if there is such a place.
 pub fn keep_size(
     from: CropShare,
     to: CropShare,

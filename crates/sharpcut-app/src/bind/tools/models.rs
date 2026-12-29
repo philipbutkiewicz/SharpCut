@@ -1,5 +1,3 @@
-//! The model manager dialog.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -38,11 +36,9 @@ enum Msg {
 struct Offer {
     draft: Draft,
     info: Option<ModelInfo>,
-    /// The layout is not one the file shows.
     need_layout: bool,
 }
 
-/// One frame and what the spec being edited finds in it.
 struct Shot {
     rgb: Vec<u8>,
     width: u32,
@@ -66,11 +62,9 @@ struct Task {
 struct View {
     app: Option<AppHandle>,
     task: Option<Task>,
-    /// Models the detect dialog offers, in its order.
     usable: Vec<String>,
     checks: HashMap<String, i32>,
     from_detect: bool,
-    /// What the form edits.
     form: Option<Form>,
     /// The running task stores the form: success goes back to the list.
     saving: bool,
@@ -78,7 +72,7 @@ struct View {
 
 #[derive(Clone)]
 struct Form {
-    /// A file to install; `None` edits the installed model of the form's id.
+    /// `None` edits the installed model of the form's id.
     source: Option<PathBuf>,
     manifest: Manifest,
     /// As first shown: untouched fields keep the manifest's exact values.
@@ -90,7 +84,6 @@ struct Form {
     range: i32,
 }
 
-/// In the order of the dropdown.
 const LAYOUTS: [Layout; 7] = [
     Layout::Yolox,
     Layout::YoloxDecoded,
@@ -224,7 +217,6 @@ fn details(win: &MainWindow, m: &Manifest) -> String {
     )
 }
 
-/// The detect dialog's model changed or was reread.
 pub(super) fn show_info(win: &MainWindow, index: i32) {
     let model = id_at(index).and_then(|id| {
         let store = store()?;
@@ -240,12 +232,11 @@ pub(super) fn show_info(win: &MainWindow, index: i32) {
 
 pub(super) fn remember_excluded(id: &str, names: &[String]) {
     if let Some(store) = store() {
-        // Not being able to remember is not worth a message.
+        // Failing to remember is not worth a message.
         let _ = store.set_excluded(id, names);
     }
 }
 
-/// Reads the store into both dialogs.
 pub(super) fn refresh(win: &MainWindow) {
     let Some(store) = store() else { return };
     let mut entries = store.list();
@@ -324,7 +315,6 @@ fn error_code(e: &MlError) -> i32 {
     }
 }
 
-/// One task at a time, off the UI thread.
 fn run(
     win: &MainWindow,
     measured: bool,
@@ -414,7 +404,6 @@ fn poll(win: &MainWindow) {
     }
 }
 
-/// A model with a manifest is copied as it is; a bare file is looked into first.
 fn import(win: &MainWindow, path: PathBuf) {
     if has_manifest(&path) {
         run(win, false, move |store, _, _| {
@@ -536,7 +525,6 @@ fn show_output(win: &MainWindow, output: &Output) {
     s.set_form_normalized(output.normalized());
 }
 
-/// A newly chosen layout starts from its own defaults.
 fn layout_picked(win: &MainWindow, index: i32) {
     let Some(&layout) = usize::try_from(index).ok().and_then(|i| LAYOUTS.get(i)) else {
         return;
@@ -563,7 +551,6 @@ fn fraction(text: &str) -> Option<f32> {
     (0.0..=100.0).contains(&n).then_some(n / 100.0)
 }
 
-/// The manifest the form describes, or `None` if a field cannot be read.
 fn entered(win: &MainWindow, form: &Form) -> Option<Manifest> {
     let s = win.global::<ModelsState>();
     let mut m = form.manifest.clone();
@@ -633,11 +620,10 @@ fn entered(win: &MainWindow, form: &Form) -> Option<Manifest> {
         });
         m.output.normalized = Some(s.get_form_normalized());
     }
-    // Refused here, so the message is about the form and not a file.
+    // Refused here, so that the message is about the form and not a file.
     Manifest::parse(&m.to_toml().ok()?).ok()
 }
 
-/// The form and what it says, or a message that it cannot be read.
 fn read_form(win: &MainWindow) -> Option<(Form, Manifest)> {
     let form = VIEW.with_borrow(|v| v.form.clone())?;
     let manifest = entered(win, &form);
@@ -740,7 +726,7 @@ fn import_spec(win: &MainWindow, path: PathBuf) {
     };
     match Manifest::read(&path) {
         Ok(mut manifest) => {
-            // The checksum belongs to the model, not to the spec brought in.
+            // The checksum belongs to the model, not to the imported spec.
             manifest.sha256 = form.manifest.sha256;
             fill(win, form.source, manifest);
             win.global::<crate::AppState>().set_dialog_edited(true);
@@ -867,7 +853,6 @@ fn cancel() {
     });
 }
 
-/// Gives a task a moment to clean up before the process ends.
 pub fn shutdown() {
     cancel();
     let Some(task) = VIEW.with_borrow_mut(|v| v.task.take()) else {

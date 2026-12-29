@@ -17,7 +17,7 @@ pub struct TranscodeOptions {
     pub codec: VideoCodec,
     pub encoder: Option<String>,
     pub size: Option<(u32, u32)>,
-    /// A resolution preset: each input keeps its shape, `size` is the first one's.
+    /// Each input keeps its shape; `size` is the first one's.
     pub short_side: Option<u32>,
     pub fps: Option<Rational>,
     pub scaler: Scaler,
@@ -27,11 +27,10 @@ pub struct TranscodeOptions {
     pub hdr: HdrMode,
     pub deinterlace: bool,
     pub filters: Filters,
-    /// Deinterlace only what is flagged as interlaced.
     pub auto_deinterlace: bool,
-    /// Shape the `size` raster is shown at, with pixels that are not square.
+    /// The shape the raster is shown at, for non square pixels.
     pub display: Option<(u32, u32)>,
-    /// A faster source is brought down to this; a slower one is left alone.
+    /// A faster source is brought down; a slower one is left alone.
     pub max_fps: Option<Rational>,
 }
 
@@ -114,13 +113,12 @@ pub fn codecs_for(c: Container) -> (&'static [VideoCodec], &'static [AudioCodec]
 }
 
 impl TranscodeOptions {
-    /// Interlaced input comes out progressive.
     pub(super) fn deinterlaces(&self) -> bool {
         self.deinterlace || self.filters.deinterlaces()
     }
 }
 
-/// A codec's name, the most channels it takes, and its sample rates (any when empty).
+/// (name, most channels, sample rates; empty for any)
 pub(super) fn audio_limits(codec: AudioCodec) -> (&'static str, u32, &'static [u32]) {
     const DOLBY: &[u32] = &[48000, 44100, 32000];
     const AAC: &[u32] = &[
@@ -160,7 +158,6 @@ pub fn codec_label(codec: VideoCodec) -> &'static str {
     }
 }
 
-/// The encoder that needs no hardware.
 pub fn software_encoder(codec: VideoCodec) -> &'static str {
     match codec {
         VideoCodec::H264 => "libx264",
@@ -177,17 +174,14 @@ pub fn software_encoder(codec: VideoCodec) -> &'static str {
     }
 }
 
-/// Picks a profile, not a quality or bitrate.
 pub fn has_profiles(codec: VideoCodec) -> bool {
     matches!(codec, VideoCodec::ProRes | VideoCodec::DnxHr)
 }
 
-/// Quality or bitrate can be set.
 pub fn has_rate(codec: VideoCodec) -> bool {
     !has_profiles(codec) && !matches!(codec, VideoCodec::Ffv1 | VideoCodec::Gif)
 }
 
-/// True when something had to change to fit the container.
 pub fn fit_to(c: Container, o: &TranscodeOptions) -> (TranscodeOptions, bool) {
     let (video, audio) = codecs_for(c);
     let mut fitted = TranscodeOptions {
@@ -226,7 +220,6 @@ pub fn fit_to(c: Container, o: &TranscodeOptions) -> (TranscodeOptions, bool) {
 
 const DVD_AUDIO_KBPS: u32 = 448;
 
-/// The options as the container demands them for this picture.
 pub fn conform(o: &TranscodeOptions, v: Option<&VideoParams>) -> TranscodeOptions {
     let mut out = o.clone();
     match (has_profiles(o.codec), o.rate) {
@@ -254,7 +247,6 @@ pub fn conform(o: &TranscodeOptions, v: Option<&VideoParams>) -> TranscodeOption
     out
 }
 
-/// DVD-Video: NTSC or PAL, 4:3 or 16:9.
 fn dvd(o: &mut TranscodeOptions, v: Option<&VideoParams>) {
     let rate = o
         .fps
@@ -297,7 +289,7 @@ pub(super) fn even_size((w, h): (u32, u32)) -> (u32, u32) {
     ((w & !1).max(2), (h & !1).max(2))
 }
 
-/// The picture as shown (square pixels, upright), rounded up to even.
+/// Square pixels, upright, rounded up to even.
 pub(super) fn shown_size(input: &InputInfo) -> Option<(u32, u32)> {
     shown(input.params.video.as_ref()?)
 }
@@ -318,13 +310,12 @@ fn shown(v: &VideoParams) -> Option<(u32, u32)> {
     (w > 0 && h > 0).then_some((w + w % 2, h + h % 2))
 }
 
-/// The 2x2 part of a display matrix lies the picture on its side.
 pub(super) fn on_its_side(rotation: [i32; 4]) -> bool {
     let [a, b, ..] = rotation.map(i32::unsigned_abs);
     b > a
 }
 
-/// The shape as shown, not rounded: a rounded width gives 1282x720 from a DVD.
+/// Not rounded: a rounded width gives 1282x720 from a DVD.
 pub(super) fn ratio(v: &VideoParams) -> Option<(u32, u32)> {
     let (num, den) = v.display.sar;
     let (num, den) = if num > 0 && den > 0 {
@@ -350,7 +341,6 @@ pub fn preset_size(short: u32, (w, h): (u32, u32)) -> (u32, u32) {
     }
 }
 
-/// The size asked for this input; None keeps its own.
 pub(super) fn target_size(o: &TranscodeOptions, src: &InputInfo) -> Option<(u32, u32)> {
     match &src.params.video {
         Some(v) => size_for(o, v),
@@ -358,7 +348,6 @@ pub(super) fn target_size(o: &TranscodeOptions, src: &InputInfo) -> Option<(u32,
     }
 }
 
-/// `target_size` for one picture.
 pub(crate) fn size_for(o: &TranscodeOptions, v: &VideoParams) -> Option<(u32, u32)> {
     let o = &conform(o, Some(v));
     match o.short_side {

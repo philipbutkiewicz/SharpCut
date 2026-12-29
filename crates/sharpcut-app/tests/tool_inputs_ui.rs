@@ -72,7 +72,6 @@ impl Bound {
         self.event(ToolEvent::Inspected(id, Ok(Box::new(info))));
     }
 
-    /// The options as `get()` returns them.
     fn current(&self) -> TranscodeOptions {
         self.take();
         self.options().set_preset_name("probe".into());
@@ -266,7 +265,6 @@ fn forget_sent_on_remove_and_close() {
     b.inputs().invoke_remove(ids[1] as i32);
     assert_eq!(forgotten(&b.take()), [ids[1]]);
     assert_eq!(b.names(), ["a.mp4", "c.mp4"]);
-    // A result that arrives late leaves nothing open.
     b.event(ToolEvent::Inspected(
         ids[1],
         Ok(Box::new(info(ids[1], (640, 360), false))),
@@ -452,7 +450,6 @@ fn aspect_lock_keeps_ratio() {
     b.choose("width", |o| o.set_width_text("640".into()));
     assert_eq!(b.current().size, Some((640, 800)));
 
-    // Presets follow the first input's shape, the short side being the number.
     b.choose("size", |o| o.set_size(4));
     assert_eq!(b.current().size, Some((1728, 720)));
     b.inputs().invoke_open(TRANSCODE);
@@ -689,7 +686,6 @@ fn filter_controls_set_the_options() {
     );
     assert_eq!(b.options().get_filters_count(), 11);
 
-    // The strength is remembered while the filter is off.
     b.choose("denoise", |o| o.set_denoise(0));
     assert_eq!(b.current().filters.denoise, None);
     b.choose("denoise", |o| o.set_denoise(1));
@@ -803,8 +799,7 @@ fn deinterlace_checkbox_and_its_details_agree() {
     assert!(!got.deinterlace);
     assert_eq!(got.filters.deinterlace, None);
 
-    // At twice the source rate the plain checkbox sends one picture per field;
-    // changing a detail must not undo that.
+    // At twice the source rate the plain checkbox sends one picture per field.
     b.choose("frame-rate", |o| o.set_frame_rate(7));
     b.choose("deinterlace", |o| o.set_deinterlace(true));
     assert_eq!(b.options().get_deint_rate(), 1);

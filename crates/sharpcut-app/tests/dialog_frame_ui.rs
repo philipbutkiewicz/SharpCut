@@ -30,7 +30,6 @@ struct Dialog {
     watch: fn(&MainWindow, &Hooks),
     enter: Enter,
     esc: bool,
-    // What the first keys typed end up in, when the dialog opens on a text field.
     typed: Option<fn(&MainWindow, &Hooks) -> String>,
 }
 

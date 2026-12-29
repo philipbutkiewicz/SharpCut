@@ -38,9 +38,10 @@ jobs:
           persist-credentials: false
       - name: Build tools
         run: |
-          for tool in cmake meson ninja pkgconf autoconf automake libtool; do
+          for tool in cmake meson ninja pkgconf autoconf automake libtool cargo-c subversion; do
             brew list --versions "$tool" >/dev/null || brew install "$tool"
           done
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: FFmpeg
         run: scripts/build-ffmpeg-macos.sh "$RUNNER_TEMP/ffmpeg" "$RUNNER_TEMP/ffmpeg-work"
       - name: Package
@@ -55,14 +56,48 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  windows:
+  ffmpeg-windows:
     needs: check
-    runs-on: windows-2025
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: FFmpeg
+        env:
+          FFMPEG_ARCH: ${{ matrix.arch }}
+        run: |
+          docker build -t sharpcut-ffmpeg-windows - <packaging/windows/Dockerfile
+          mkdir -p target
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e FFMPEG_ARCH -v "$PWD":/src -w /src sharpcut-ffmpeg-windows \
+            scripts/build-ffmpeg-windows.sh target/ffmpeg-windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-windows-${{ matrix.arch }}
+          path: target/ffmpeg-windows
+          if-no-files-found: error
+          overwrite: true
+
+  windows:
+    needs: ffmpeg-windows
+    strategy:
+      matrix:
+        include:
+          - { runner: windows-2025, arch: x86_64 }
+          - { runner: windows-11-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffmpeg-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ffmpeg
       - name: Package
         shell: pwsh
         run: |
@@ -70,13 +105,13 @@ jobs:
           # bindgen needs libclang; vcvars does not point at one.
           $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
           if (-not (Test-Path "$env:LIBCLANG_PATH\libclang.dll")) { throw "no libclang.dll in $env:LIBCLANG_PATH" }
-          $env:FFMPEG_DIR = scripts\win-ffmpeg.ps1 "$env:RUNNER_TEMP\ffmpeg"
+          $env:FFMPEG_DIR = "$env:RUNNER_TEMP\ffmpeg"
           & "$env:FFMPEG_DIR\bin\ffmpeg.exe" -v error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine `
             -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac "$env:RUNNER_TEMP\test.mp4"
           scripts\win-package.bat "$env:RUNNER_TEMP\test.mp4"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: package-windows
+          name: package-windows-${{ matrix.arch }}
           path: |
             target/package/pkg-stage/*.zip
             target/package/pkg-stage/*-setup.exe
@@ -101,7 +136,7 @@ jobs:
       - name: Build image
         env:
           UBUNTU: ${{ matrix.ubuntu }}
-        run: docker build -t sharpcut-build --build-arg "UBUNTU=$UBUNTU" - <packaging/linux/Dockerfile
+        run: docker build -t sharpcut-build --build-arg "UBUNTU=$UBUNTU" -f packaging/linux/Dockerfile .
       - name: Package
         env:
           FORMATS: ${{ matrix.formats }}

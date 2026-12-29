@@ -44,7 +44,6 @@ impl Source {
         self.of(StreamType::Video)[0]
     }
 
-    /// Segment time of source frame `n` of a 30 fps fixture.
     fn frame(&self, n: u32) -> Timestamp {
         let v = self.video();
         let first = v.packets.iter().filter_map(|p| p.pts).min().unwrap();
@@ -100,7 +99,6 @@ impl Source {
         )
     }
 
-    /// Frames at or after the cut's end that are only there as references.
     fn tail_frames(&self, c: &VideoCut) -> u32 {
         let v = self.video();
         let end = c.display_end.rescale(v.time_base).pts + self.origin.rescale(v.time_base).pts;
@@ -181,7 +179,7 @@ fn us(p: i64, tb: Rational) -> i64 {
         .pts
 }
 
-/// Output packets as (pts_us, dts_us, duration_us).
+/// (pts_us, dts_us, duration_us)
 fn packets(path: &Path, kind: StreamType, nth: usize) -> Vec<(i64, i64, i64)> {
     let idx = scan_packets(path, &|| false).unwrap();
     let s = idx
@@ -219,7 +217,6 @@ fn assert_unique_pts(path: &Path) {
     assert!(pts.windows(2).all(|w| w[1] > w[0]), "pts collide");
 }
 
-/// Exports one segment per range and checks the displayed source frames.
 fn check_frames(src: &Source, ranges: &[(u32, u32)], container: Container) -> Output {
     let parts: Vec<_> = ranges
         .iter()
@@ -278,7 +275,7 @@ fn part_starting_at_open_gop_keyframe_drops_leading_pictures_no_green() {
     }
 }
 
-// H.264 open GOP is left out of the decode check: see the note in copy.rs.
+// Open GOP H.264 is left out of the decode check: see the note in copy.rs.
 #[test]
 fn open_gop_parts_appended_decode_clean_and_tail_frame_does_not_collide() {
     if !x265_or_skip() {
@@ -398,7 +395,6 @@ fn join_drops_overlapping_audio_packet() {
         audio.windows(2).all(|w| w[1].0 >= w[0].0 + w[0].2 - 1000),
         "overlap"
     );
-    // The second part's offset is that of the first packet actually kept.
     assert!(out.stats[1].audio_offset_us[0].1 > 0);
 }
 

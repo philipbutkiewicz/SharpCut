@@ -1,5 +1,3 @@
-//! Turning and cropping without re-encoding.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -32,7 +30,6 @@ fn run(dir: &Path, args: &[&str], out: &str) -> PathBuf {
     out
 }
 
-/// Red, green, blue and white corners over moving detail in the middle.
 fn corners((w, h): (u32, u32), format: &str) -> String {
     let (a, b) = (w / 8 * 2, h / 8 * 2);
     let (x, y) = (w - a, h - b);
@@ -72,7 +69,6 @@ fn payloads(path: &Path) -> Vec<Vec<Vec<u8>>> {
     out
 }
 
-/// Every picture as the ffmpeg CLI shows it, turned and cropped as the container says.
 fn shown(path: &Path, filter: &str) -> Vec<u8> {
     let args = [
         "-v",
@@ -94,7 +90,6 @@ fn shown(path: &Path, filter: &str) -> Vec<u8> {
     out
 }
 
-/// As the app shows it.
 fn first_picture(path: &Path) -> SampledPicture {
     let mut first = None;
     let whole = |w, h| (w, h);
@@ -106,7 +101,6 @@ fn first_picture(path: &Path) -> SampledPicture {
     first.unwrap()
 }
 
-/// Which corner has which colour, clockwise from the top left.
 fn corner_names(p: &SampledPicture) -> String {
     let (w, h) = (p.width as usize, p.height as usize);
     [(2, 2), (w - 3, 2), (w - 3, h - 3), (2, h - 3)]
@@ -134,7 +128,6 @@ fn a_turn_changes_no_packet_and_adds_to_the_rotation() {
     }
     let dir = tempfile::tempdir().unwrap();
     let flat = clip(dir.path(), "flat.mkv", (320, 192), "yuv420p", X264);
-    // Clockwise from the top left.
     let ring = ["RGWB", "BRGW", "WBRG", "GWBR"];
     for (ext, container) in [
         ("mp4", Container::Mp4),
@@ -209,7 +202,6 @@ const CUT: ContainerCrop = ContainerCrop {
     right: 14,
 };
 
-/// What fits into the video stream alone.
 const FAR: ContainerCrop = ContainerCrop {
     top: 0,
     left: 0,
@@ -369,7 +361,6 @@ fn the_parameter_sets_are_the_ones_ffmpegs_filters_write() {
                 raw,
             ];
             let data = std::fs::read(run(dir.path(), &args, "raw")).unwrap();
-            // Start codes have three bytes or four.
             let nals = data
                 .windows(4)
                 .enumerate()
@@ -402,7 +393,7 @@ fn a_crop_that_is_there_already_is_added_to() {
     }
     let dir = tempfile::tempdir().unwrap();
     let flat = clip(dir.path(), "flat.mkv", (320, 192), "yuv420p", X264);
-    // The video itself hides 10 on the left and 4 at the top, more than any player looks at.
+    // The video hides 10 on the left and 4 at the top, more than any player looks at.
     let own = [
         "-c",
         "copy",
@@ -443,7 +434,6 @@ fn a_crop_that_is_there_already_is_added_to() {
             let shown_size = (size.0 - 5, size.1 - 14);
             let v = probe(&src).unwrap().video.unwrap();
             assert_eq!((v.width, v.height), shown_size, "{ext}");
-            // Twelve more on the right and nine at the bottom.
             let all = ContainerCrop {
                 top: 11,
                 bottom: 12,
@@ -479,7 +469,6 @@ fn a_crop_that_is_there_already_is_added_to() {
     );
 }
 
-/// The first file's video and then the second's, as one stream with the sets of both inside.
 fn joined(dir: &Path, a: &Path, b: &Path, ext: &str) -> PathBuf {
     let mut list = String::new();
     for (i, path) in [a, b].into_iter().enumerate() {
@@ -546,7 +535,6 @@ fn a_stream_whose_picture_changes_size_loses_the_same_edges_throughout() {
         assert!(raw(&out) == wanted, "{ext}");
     }
 
-    // The second part is too small for this one.
     let c = clip(dir.path(), "c.mkv", (64, 48), "yuv420p", X264);
     let src = joined(dir.path(), &a, &c, "ts");
     let out = dir.path().join("out.ts");
@@ -646,7 +634,6 @@ fn a_crop_moves_the_corner_of_a_turned_track_back() {
                 }
             }
         }
-        // Without a rotation there is still none.
         let src = run(
             dir.path(),
             &["-i", flat.to_str().unwrap(), "-c", "copy"],

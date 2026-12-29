@@ -5,7 +5,6 @@ use ffmpeg_next as ff;
 
 use crate::ffmpeg_bin;
 
-/// Rows and columns a container cuts off.
 #[derive(Clone, Copy, Debug)]
 pub struct Cut {
     pub top: u32,
@@ -21,12 +20,10 @@ pub const EVEN_CUT: Cut = Cut {
     right: 10,
 };
 
-/// Two seconds of a grey picture of `size`, light on the left and dark on the right, inside a red
-/// border that the container cuts off. The extension of `dst` picks the container.
 pub fn cropped_clip(dst: &Path, size: (u32, u32), cut: Cut, codec: &[&str]) -> PathBuf {
     let (w, h) = (size.0 + cut.left + cut.right, size.1 + cut.top + cut.bottom);
     let half = size.0 / 2;
-    // Drawn as it is encoded: converting afterwards would smear the border into the picture.
+    // Drawn while encoding: converting afterwards would smear the border into the picture.
     let format = codec
         .iter()
         .skip_while(|a| **a != "-pix_fmt")
@@ -56,7 +53,6 @@ pub fn cropped_clip(dst: &Path, size: (u32, u32), cut: Cut, codec: &[&str]) -> P
     dst.to_path_buf()
 }
 
-/// Copies `src` with a crop on its video, which the `ffmpeg` CLI has no option for.
 pub fn set_crop(src: &Path, dst: &Path, cut: Cut) {
     ff::init().unwrap();
     let mut input = ff::format::input(src).unwrap();
@@ -67,7 +63,7 @@ pub fn set_crop(src: &Path, dst: &Path, cut: Cut) {
             .add_stream(ff::encoder::find(ff::codec::Id::None))
             .unwrap();
         o.set_parameters(s.parameters());
-        // SAFETY: both streams belong to open contexts; the side data holds the 16 bytes written.
+        // SAFETY: both streams are of open contexts; the side data holds the 16 bytes written.
         unsafe {
             let (st, from) = (o.as_mut_ptr(), s.as_ptr());
             let p = (*st).codecpar;
@@ -102,7 +98,6 @@ pub fn set_crop(src: &Path, dst: &Path, cut: Cut) {
     out.write_trailer().unwrap();
 }
 
-/// Fails if any of the red border is left on an edge. `bytes` is the size of a pixel, red first.
 pub fn assert_no_border(pixels: &[u8], (w, h): (u32, u32), bytes: usize, what: &str) {
     assert_eq!(pixels.len(), (w * h) as usize * bytes, "{what}");
     let edge = (0..w)
@@ -118,7 +113,6 @@ pub fn assert_no_border(pixels: &[u8], (w, h): (u32, u32), bytes: usize, what: &
     }
 }
 
-/// `assert_no_border` for an upright picture, whose light half must also end in the middle.
 pub fn assert_uncut(pixels: &[u8], (w, h): (u32, u32), bytes: usize, what: &str) {
     assert_no_border(pixels, (w, h), bytes, what);
     let red = |x: u32| pixels[(h / 2 * w + x) as usize * bytes];

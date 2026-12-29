@@ -1,7 +1,3 @@
-//! The Shortcuts tab of the settings dialog. Edits a copy of the keymap; the dialog's apply
-//! path asks `edited_overrides` for what to store. The shell calls `open` when the dialog
-//! opens and `close` when it closes.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -177,7 +173,6 @@ pub fn bind(win: &MainWindow) {
     });
 }
 
-/// Starts editing a copy of the active keymap.
 pub fn open(win: &MainWindow) {
     EDIT.with(|e| *e.borrow_mut() = Some(Editor::new(menu::keymap())));
     refresh(win);
@@ -188,7 +183,6 @@ pub fn close(win: &MainWindow) {
     refresh(win);
 }
 
-/// The overrides to store when they differ from the active keymap, else `None`.
 pub fn edited_overrides() -> Option<BTreeMap<String, String>> {
     EDIT.with(|e| {
         let e = e.borrow();

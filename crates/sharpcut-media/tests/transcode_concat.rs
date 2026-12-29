@@ -37,7 +37,6 @@ fn ffmpeg(dir: &Dir, args: &[&str]) {
     );
 }
 
-/// A part: `video` is a lavfi picture, `audio` a lavfi sound with its length.
 fn part(dir: &Dir, name: &str, video: &str, audio: Option<&str>) -> PathBuf {
     let mut args = vec!["-f", "lavfi", "-i", video];
     if let Some(a) = audio {
@@ -116,7 +115,6 @@ fn streams(path: &Path, kind: StreamType) -> Vec<SourceStream> {
         .collect()
 }
 
-/// Mono samples of one audio track, on the picture's clock.
 fn samples(path: &Path, track: usize) -> Vec<i16> {
     let map = format!("0:a:{track}");
     let out = Command::new(ffmpeg_bin())
@@ -147,7 +145,6 @@ fn hz(s: &[i16]) -> f64 {
     crossings as f64 * 24_000.0 / s.len() as f64
 }
 
-/// Every frame's luma.
 fn frames(path: &Path, w: usize, h: usize) -> Vec<Vec<u8>> {
     let out = Command::new(ffmpeg_bin())
         .args(["-loglevel", "error", "-i"])
@@ -208,7 +205,6 @@ fn missing_audio_becomes_silence_of_video_length() {
     let out = dir.file("out.mp4");
     for inputs in [[&a, &b], [&b, &a]] {
         let mut j = job(&[inputs[0], inputs[1]], &out);
-        // The first input's tracks are the default.
         if inputs[0] == &b {
             j.tracks = Some(vec![JoinTrack {
                 kind: StreamType::Audio,
@@ -295,7 +291,6 @@ fn explicit_tracks_map_streams_across_inputs() {
     }
     assert!(peak(span(&second, 0.1, 1.9)) < 100);
 
-    // By position: the unlisted second track of a later input is ignored.
     let one = part(
         &dir,
         "one.mkv",
@@ -320,7 +315,6 @@ fn thirty_parts_drift_under_one_audio_frame() {
         return;
     }
     let dir = Dir::new();
-    // A flash and a beep at frame 15; audio runs past the picture.
     let a = part(
         &dir,
         "a.mp4",
@@ -379,7 +373,6 @@ fn mixed_frame_rates_become_cfr_with_expected_count() {
             .all(|w| (w[1] - w[0] - 33_333).abs() <= 2)
     );
 
-    // Without one, source timing is kept.
     j.video.fps = None;
     assert_eq!(run(&j).frames, 170);
     let f = inspect(&out);
@@ -438,7 +431,6 @@ fn chapters_at_join_times() {
     for fps in [None, Some(Rational::new(30, 1))] {
         let mut j = job(&[&a, &b, &a], &out);
         j.video.fps = fps;
-        // Empty chapters, one per input: titles to be timed at the joins.
         j.chapters = ["a", "b", "c"]
             .map(|t| Chapter {
                 start: ms(0),
@@ -507,7 +499,6 @@ fn copy_audio_with_different_rates_is_an_error() {
         audio_end(&f)
     );
 
-    // Encoded, the rate comes from the first.
     run(&job(&[&a, &b], &out));
     assert_eq!(streams(&out, StreamType::Audio)[0].sample_rate, 48_000);
     assert!((audio_end(&inspect(&out)) - 4_000_000).abs() <= 25_000);
@@ -554,7 +545,6 @@ fn subtitles_follow_their_part_and_missing_ones_stay_empty() {
             "-i", "p.mkv", "-i", "s.srt", "-map", "0", "-map", "1", "-c", "copy", "s.mkv",
         ],
     );
-    // The long cue is cut where the picture ends.
     let with = dir.file("s.mkv");
     let out = dir.file("out.mkv");
     let mut j = job(&[&with, &plain, &with], &out);
@@ -632,7 +622,6 @@ fn mixed_hdr_and_sdr_convert_or_refuse() {
             assert_eq!(v.display.color, want, "PQ, BT.2020");
         } else {
             assert!(!v.hdr, "{first_hdr}");
-            // An SDR first input keeps its own, possibly unsaid, tags.
             let sdr_tags = streams(&sdr.path, StreamType::Video)[0].display.color;
             let want = if first_hdr { 1 } else { sdr_tags[1] };
             assert_eq!(v.display.color[1], want, "{first_hdr}");

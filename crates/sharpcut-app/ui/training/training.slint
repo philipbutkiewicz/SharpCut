@@ -15,7 +15,6 @@ import { TabBar } from "../controls/tab-bar.slint";
 import { TextField } from "../controls/text-field.slint";
 import { ModeSwitch, ViewsState } from "../controls/mode-switch.slint";
 
-// Fractions of the picture.
 export struct TrainBox {
     x: float,
     y: float,
@@ -44,7 +43,6 @@ export global TrainingState {
     in property <image> picture;
     in property <int> picture-width;
     in property <int> picture-height;
-    // The picture is the video at the slider, not a saved frame.
     in property <bool> previewing;
     in property <int> frame-index: -1;
     in property <int> frame-count;
@@ -63,7 +61,6 @@ export global TrainingState {
     callback add-spread();
     callback show-frame(int);
     callback remove-frame();
-    // Corners of a drag, as fractions of the picture.
     callback draw-box(float, float, float, float);
     callback remove-box(int);
     callback add-class(string);
@@ -86,7 +83,6 @@ export global TrainingState {
     // 0 none, 1 download, 2 checksum, 3 tool, 4 disk.
     in property <int> setup-error;
     in property <string> setup-detail;
-    // Another window sets up.
     in property <bool> start-refused;
 
     callback weights-changed();
@@ -94,7 +90,7 @@ export global TrainingState {
     callback cancel-setup();
     callback remove-env();
     callback reinstall();
-    // The action awaiting confirmation: 1 reinstall, 2 uninstall.
+    // 1 reinstall, 2 uninstall.
     in-out property <int> asked;
 
     in-out property <string> name;
@@ -103,15 +99,13 @@ export global TrainingState {
     in-out property <string> epochs;
     in-out property <string> batch;
     in-out property <bool> pretrained;
-    // The simple view's stand-in for size, epochs and batch: fast, balanced, best.
+    // Stands in for size, epochs and batch: 0 fast, 1 balanced, 2 best.
     in-out property <int> quality: 1;
-    // AP50 in percent.
     in property <int> accuracy;
     // 0 ready, 1 no environment, 2 no dataset, 3 no classes, 4 no boxes.
     in property <int> blocked;
     // 0 idle, 1 running, 2 done, 3 failed, 4 cancelled.
     in property <int> run-state;
-    // Of the running one.
     in property <bool> paused;
     in property <int> epoch;
     in property <int> epoch-count;
@@ -123,7 +117,7 @@ export global TrainingState {
     in property <bool> exporting;
     in property <string> message;
     in property <string> model-folder;
-    // Into the model manager: 0 done, 1 one like it is there, 2 failed.
+    // 0 done, 1 one like it is there, 2 failed.
     in property <int> import;
 
     callback start();
@@ -143,7 +137,6 @@ component Note inherits Text {
     wrap: TextWrap.word-wrap;
 }
 
-// Secondary information and column headings.
 component Hint inherits Note {
     color: Theme.text-secondary;
 }
@@ -346,7 +339,6 @@ component LabelTab inherits HorizontalLayout {
     }
 
     VerticalLayout {
-        // The column and the scroll gutter.
         width: 260px;
         spacing: 8px;
 
@@ -855,12 +847,11 @@ export component TrainingLayer inherits Rectangle {
     DialogFrame {
         open: TrainingState.shown;
         title: @tr("Train Model");
-        // Labelling takes the whole window, for the picture.
         card-width: TrainingState.tab == 0 ? 10000px : 640px;
         primary-text: TrainingState.tab == 2 ? (TrainingState.run-state == 1 ? @tr("Cancel Training") : @tr("Start Training")) : "";
         primary-enabled: TrainingState.run-state == 1 || (TrainingState.blocked == 0 && !TrainingState.setting-up);
         primary-icon: TrainingState.run-state == 1 ? Icons.close : Icons.play;
-        // Beside "Cancel Training" a second Cancel would read as the same button.
+        // A second "Cancel" beside "Cancel Training" would read as the same button.
         cancel-button: TrainingState.tab == 2 && TrainingState.run-state != 1;
         accepted => {
             if (TrainingState.run-state == 1) {

@@ -5,7 +5,7 @@ use super::{InputInfo, TranscodeOptions};
 
 const UNKNOWN_AUDIO_BPS: f64 = 192_000.0;
 
-/// Bytes, and whether it is only a rough guess.
+/// (bytes, rough)
 pub fn estimate(o: &TranscodeOptions, src: &InputInfo, duration_us: i64) -> (u64, bool) {
     let secs = duration_us.max(0) as f64 / 1e6;
     let audio_bps: f64 = match &o.audio {
@@ -67,7 +67,6 @@ pub fn estimate(o: &TranscodeOptions, src: &InputInfo, duration_us: i64) -> (u64
                 VideoCodec::Mpeg2 => 2.0,
                 VideoCodec::Mpeg4 => 1.6,
                 VideoCodec::Mjpeg => 6.0,
-                // Lossless, or all but.
                 VideoCodec::Ffv1 => 40.0,
                 VideoCodec::Gif => 30.0,
                 VideoCodec::ProRes | VideoCodec::DnxHr => 30.0,

@@ -487,7 +487,6 @@ fn a_paused_queue_holds_old_and_new_jobs() {
     for id in [a, b, c] {
         assert_eq!(r.state(id), JobState::Paused);
     }
-    // Aborting the running one must not start a held one.
     r.queue.cancel(a);
     r.pump_finished();
     r.nothing_started();

@@ -75,11 +75,9 @@ pub enum PathProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FsProfile {
     pub kind: FsKind,
-    /// Every limit must hold at once.
     pub limits: Vec<(LengthUnit, usize)>,
     pub case_insensitive: bool,
-    /// Names that normalise to the same string are one name. Canonical forms
-    /// give the same equivalence classes, so Nfc and Nfd are interchangeable for keys.
+    /// Nfc and Nfd give the same equivalence classes, so are interchangeable for keys.
     pub normalization: Option<NormForm>,
     /// HFS+ stores names decomposed, so lengths are measured after normalising.
     pub limits_measured_on: Option<NormForm>,
@@ -168,7 +166,7 @@ impl FsProfile {
             ],
             case_insensitive: !case_sensitive,
             normalization: Some(NormForm::Nfd),
-            // Deliberately conservative: kept until verified on a real HFS+ volume.
+            // Conservative: kept until verified on a real HFS+ volume.
             limits_measured_on: Some(NormForm::Nfd),
             forbidden: APFS_FORBIDDEN.to_vec(),
             reserved_device_names: false,
@@ -221,7 +219,6 @@ impl FsProfile {
         }
     }
 
-    /// The host adds forbidden characters and path rules. It never changes name limits or case rules.
     pub fn for_host(mut self, host: HostOs) -> FsProfile {
         if matches!(self.kind, FsKind::Smb | FsKind::Nfs) {
             self.max_path = Some(match host {
@@ -252,9 +249,7 @@ impl FsProfile {
         }
     }
 
-    /// `name_max` above 255 is clamped. None means the mount reported nothing,
-    /// so names fall back to the strictest rules.
-    /// `max_path` is the Windows default until `for_host` is applied.
+    /// `name_max` above 255 is clamped; `None` falls back to the strictest rules.
     pub fn nfs(name_max: Option<usize>, case_insensitive: bool) -> FsProfile {
         match name_max {
             None => FsProfile {
@@ -310,14 +305,13 @@ impl FsProfile {
     pub fn name_key(&self, name: &str) -> String {
         let normalised = normalise(name, self.normalization);
         if self.case_insensitive {
-            // Defensive: no known input changes after folding, but folding is not guaranteed to preserve the form.
+            // Defensive: folding is not guaranteed to preserve the normal form.
             normalise(&normalised.to_lowercase(), self.normalization)
         } else {
             normalised
         }
     }
 
-    /// `long_paths_enabled` only lifts the classic Windows limit.
     pub fn check_path_len(
         &self,
         dir: &Path,

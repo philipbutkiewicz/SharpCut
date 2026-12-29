@@ -1,6 +1,3 @@
-//! Downloads that cannot hang: the network runs on a worker thread that is abandoned on
-//! cancel or stall, so the caller is never blocked on a socket for more than a poll.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -15,11 +12,8 @@ use crate::setup::SetupError;
 
 #[derive(Clone, Debug)]
 pub struct Limits {
-    /// No bytes (or no answer) for this long is a timeout.
     pub stall: Duration,
-    /// How often cancellation is looked at.
     pub poll: Duration,
-    /// Further attempts after a stall or a broken connection, each resuming where the last stopped.
     pub retries: u32,
 }
 
@@ -59,8 +53,7 @@ pub fn sha256_file(path: &Path) -> io::Result<String> {
     }
 }
 
-/// Writes `to` only when the content has the expected SHA-256. A partial file stays next to it
-/// after a cancel or a network failure and is resumed by the next call.
+/// `to` is written only if the SHA-256 matches; a partial file is resumed by the next call.
 pub fn download(
     url: &str,
     to: &Path,
@@ -198,7 +191,6 @@ fn read_failure(e: &io::Error) -> SetupError {
     }
 }
 
-/// Appends to `part` from `have` bytes on, or from the start when the server cannot resume.
 fn fetch(
     limits: &Limits,
     url: &str,
@@ -268,7 +260,6 @@ fn fetch(
     }
 }
 
-/// A write that failed: a full disk is told apart, everything else is a plain I/O error.
 pub fn disk(e: io::Error) -> SetupError {
     if e.kind() == io::ErrorKind::StorageFull {
         SetupError::DiskFull

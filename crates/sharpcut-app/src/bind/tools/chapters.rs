@@ -27,9 +27,9 @@ struct View {
     settings: Option<Settings>,
     sources: Vec<PathBuf>,
     project: Option<PathBuf>,
-    // As the engine returned it: the CSV byte order mark is kept for saving.
+    // Keeps the CSV byte order mark, for saving.
     text: String,
-    // Counts openings, so a late save does not report into a newer dialog.
+    // Counts openings, so that a late save does not report into a newer dialog.
     opening: u32,
 }
 
@@ -233,7 +233,7 @@ fn save(win: &MainWindow, path: PathBuf) {
         protected.set(v.sources.iter().chain(&v.project).cloned().collect());
         (v.text.clone(), v.opening)
     });
-    // The source check touches the disk, so it runs with the write.
+    // Off the UI thread: the source check touches the disk.
     let worker: JoinHandle<_> = thread::spawn(move || write(&path, &text, &protected));
     let mut worker = Some(worker);
     let weak = win.as_weak();

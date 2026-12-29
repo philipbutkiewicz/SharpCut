@@ -24,14 +24,12 @@ pub struct StreamFacts {
     pub sample_rate: u32,
     pub channels: u32,
     pub packets: usize,
-    /// "progressive", "tt", "bb", "tb", "bt" or "unknown"
     pub field_order: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HdrFacts {
     pub mastering_display: bool,
-    /// (max_cll, max_fall)
     pub content_light: Option<(u32, u32)>,
     pub color_primaries: String,
     pub color_transfer: String,
@@ -45,16 +43,14 @@ pub struct Facts {
     pub chapters: Vec<(i64, i64, String)>,
     pub first_video_pts_us: Option<i64>,
     pub first_audio_pts_us: Option<i64>,
-    /// Per decoded frame of the main video stream, in display order; None = unreadable (black, green, garbage).
+    /// Per frame in display order; `None` is unreadable (black, green, garbage).
     pub frame_counters: Vec<Option<u32>>,
     pub decode_errors: usize,
-    /// Decoded pts of the main video stream.
     pub video_pts_us: Vec<i64>,
-    /// End of the last decoded frame.
     pub video_end_us: Option<i64>,
     pub audio_samples: u64,
     pub audio_end_us: Option<i64>,
-    /// Packets whose dts goes back within their stream (equal is fine: mkv dts are guessed).
+    /// Equal dts is fine: mkv dts are guessed.
     pub dts_errors: usize,
     pub truncated: bool,
     audio_rate: u32,
@@ -63,7 +59,6 @@ pub struct Facts {
     frame_hdr: (bool, Option<(u32, u32)>),
 }
 
-/// Reads the counter from an 8-bit luma plane; None when the markers or any bit level is off.
 pub fn read_counter_luma8(luma: &[u8], stride: usize, w: usize, h: usize) -> Option<u32> {
     read_counter(|x, y| luma[y * stride + x] as u32, 255, w, h)
 }
@@ -96,14 +91,13 @@ fn read_counter(px: impl Fn(usize, usize) -> u32, max: u32, w: usize, h: usize) 
     if bits[0] != 1 || bits[1] != 0 {
         return None;
     }
-    // Everything outside the strip is flat grey; rows next to it ring, so start on the next macroblock.
+    // Rows next to the strip ring, so start on the next macroblock.
     let below = sh.next_multiple_of(16).min(h);
     let grey = flat_grey(&px, max, (0, w), (below, h))
         && flat_grey(&px, max, (18 * bw + 8, w), (0, sh.saturating_sub(8)));
     grey.then(|| bits[2..].iter().fold(0, |acc, b| (acc << 1) | b))
 }
 
-/// Every 8x8 block of the area averages mid grey (or neutral chroma).
 fn flat_grey(
     px: &impl Fn(usize, usize) -> u32,
     max: u32,
@@ -162,7 +156,6 @@ enum Dec {
     Audio(ff::decoder::Audio),
 }
 
-/// Full decode: every video frame, audio to EOF.
 pub fn inspect(path: &Path) -> Facts {
     ff::init().expect("ffmpeg init");
     let mut ictx = ff::format::input(path).expect("open fixture");
@@ -442,7 +435,6 @@ fn frame_counter(fr: &ff::frame::Video) -> Option<u32> {
     luma.filter(|_| neutral)
 }
 
-/// Median distance between decoded video frames.
 fn frame_gap(f: &Facts) -> i64 {
     let mut gaps: Vec<i64> = f.video_pts_us.windows(2).map(|w| w[1] - w[0]).collect();
     gaps.sort_unstable();
@@ -512,7 +504,6 @@ pub fn assert_frames(f: &Facts, expect: std::ops::Range<u32>) {
     assert_eq!(got, want, "frame counters not contiguous");
 }
 
-/// Video lasts `expected_us`: checks the decoded frame count and the end of the last frame.
 pub fn assert_duration(f: &Facts, expected_us: i64) {
     let gap = frame_gap(f);
     assert!(gap > 0, "not enough video frames");

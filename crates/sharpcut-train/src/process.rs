@@ -1,5 +1,3 @@
-//! Runs a child to the end, line by line; its whole tree can be paused or killed.
-
 use std::io::{self, BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +11,6 @@ pub enum ProcessError {
 }
 
 const POLL: Duration = Duration::from_millis(100);
-/// For output still in the pipes after the child has gone.
 const DRAIN: Duration = Duration::from_millis(500);
 
 fn read(stream: impl Read + Send + 'static, lines: Sender<String>) {
@@ -47,8 +44,7 @@ fn prepare(cmd: &mut Command) {
 
 #[cfg(unix)]
 fn kill_tree(child: &mut Child) {
-    // SAFETY: kill has no memory effects; the child leads its own group and is
-    // not yet waited for, so the id is still its own.
+    // SAFETY: the child leads its own group and is not yet waited for, so the id is still its own.
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
@@ -63,7 +59,6 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
-/// Stops or continues the child and its descendants.
 #[cfg(unix)]
 fn suspend_tree(child: &Child, suspend: bool) {
     let signal = if suspend {
@@ -89,7 +84,7 @@ fn suspend_tree(child: &Child, suspend: bool) {
     };
 
     fn snapshot(flags: u32) -> Option<HANDLE> {
-        // SAFETY: no preconditions; the handle is closed by the caller.
+        // SAFETY: no preconditions; the caller closes the handle.
         let handle = unsafe { CreateToolhelp32Snapshot(flags, 0) };
         (handle != INVALID_HANDLE_VALUE).then_some(handle)
     }
@@ -145,8 +140,6 @@ fn suspend_tree(child: &Child, suspend: bool) {
     }
 }
 
-/// True when the child succeeded. Its stdin stays open until it ends, so a
-/// child that watches stdin notices the app going away.
 pub fn run(
     cmd: Command,
     cancel: &AtomicBool,
@@ -155,7 +148,6 @@ pub fn run(
     run_pausable(cmd, cancel, &AtomicBool::new(false), on_line)
 }
 
-/// [`run`] that keeps the tree suspended while `pause` is set.
 pub fn run_pausable(
     mut cmd: Command,
     cancel: &AtomicBool,

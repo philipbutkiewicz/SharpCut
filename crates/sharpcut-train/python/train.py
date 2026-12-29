@@ -239,7 +239,6 @@ def run(config):
     )
 
     model = build(torch, config, classes).to(device).train()
-    # A handful of frames still gets a useful number of steps.
     iters = max(10, math.ceil(len(train) / batch))
     total = iters * epochs
     base = 0.01 / 64 * batch

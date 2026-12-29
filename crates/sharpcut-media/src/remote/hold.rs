@@ -1,5 +1,3 @@
-//! Keeping a source for the length of a job.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -18,7 +16,6 @@ pub struct Stamp {
     pub mtime_ms: i64,
 }
 
-/// Releases on drop.
 #[derive(Debug)]
 pub struct RemoteHold(PathBuf);
 
@@ -43,7 +40,6 @@ impl Drop for RemoteHold {
     }
 }
 
-/// Of an open source.
 pub fn stamp(path: &Path) -> Option<Stamp> {
     let source = super::source(path)?;
     Some(Stamp {
@@ -58,13 +54,11 @@ pub fn retain(path: &Path) -> RemoteHold {
     RemoteHold(path.to_path_buf())
 }
 
-/// Asks the server whether the file is still what `was` describes. Honours
-/// [`super::with_cancel`].
 pub fn revalidate(path: &Path, was: &Stamp) -> Result<(), RemoteError> {
     let Some(cancel) = super::cancel_of_thread() else {
         return ask(path, was);
     };
-    // The request cannot be interrupted, so it is left behind on a cancel.
+    // The request cannot be interrupted, so a cancel leaves it behind.
     let (send, receive) = mpsc::channel();
     let (path, was) = (path.to_path_buf(), was.clone());
     thread::spawn(move || send.send(ask(&path, &was)));
@@ -89,8 +83,7 @@ pub(super) fn ask(path: &Path, was: &Stamp) -> Result<(), RemoteError> {
     Ok(())
 }
 
-/// Downloads all of the file into the cache. Opens it first if need be; an
-/// opening made here closes with the last hold.
+/// An opening made here closes with the last hold.
 pub fn fetch_all(
     path: &Path,
     progress: &dyn Fn(u64, u64),
@@ -127,7 +120,7 @@ pub fn fetch_all(
     source.sync()
 }
 
-/// Opening cannot be interrupted, so it is left behind on a cancel.
+/// Opening cannot be interrupted, so a cancel leaves it behind.
 fn open_cancellable(path: &Path, cancel: CancelCheck) -> Result<Arc<Source>, RemoteError> {
     let (send, receive) = mpsc::channel();
     // Sending and giving up must not interleave, or the source stays open.

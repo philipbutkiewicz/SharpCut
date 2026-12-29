@@ -1,5 +1,3 @@
-//! Clip names on the timeline, with events in the order the real engine sends them.
-
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

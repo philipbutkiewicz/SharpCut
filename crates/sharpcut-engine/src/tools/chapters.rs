@@ -1,5 +1,3 @@
-//! Chapter text from the segment list.
-
 use sharpcut_media::Timestamp;
 
 use super::{ChapterFormat, ChapterRequest, ChapterResult, TimeBasis};
@@ -9,7 +7,6 @@ use crate::segments::{Segment, TIMELINE_BASE};
 const YOUTUBE_MIN_CHAPTERS: usize = 3;
 const YOUTUBE_MIN_SECONDS: i64 = 10;
 
-/// One segment on the chosen timeline, in microseconds.
 struct Row {
     name: String,
     start: i64,
@@ -98,7 +95,7 @@ fn youtube(mut rows: Vec<Row>, leading: Option<&str>, result: &mut ChapterResult
     if rows.len() < YOUTUBE_MIN_CHAPTERS {
         result.warnings.push(MessageKey::ChaptersTooFew);
     }
-    // A chapter lasts until the next one; only the last one uses its own end.
+    // A chapter lasts until the next one; only the last uses its own end.
     for (i, row) in rows.iter().enumerate() {
         let until = rows.get(i + 1).map(|next| next.start).or(row.end);
         if until.is_some_and(|u| seconds(u) - seconds(row.start) < YOUTUBE_MIN_SECONDS) {

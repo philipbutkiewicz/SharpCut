@@ -144,10 +144,8 @@ fn the_connecting_card_gives_way_to_the_opening_one() {
     bind::on_event(&win, &SessionEvent::RemoteOpening(true));
     mock_elapsed_time(Duration::from_millis(350));
     assert_eq!(cards(), [true, false]);
-    // The order the Session sends for an answered server.
     bind::on_event(&win, &SessionEvent::Opening(true));
     assert_eq!(cards(), [false, true]);
-    // A file opened while the server is still being asked: its card goes, the wait stays.
     bind::on_event(&win, &SessionEvent::Opening(false));
     assert_eq!(cards(), [true, false]);
     bind::on_event(&win, &SessionEvent::RemoteOpening(false));

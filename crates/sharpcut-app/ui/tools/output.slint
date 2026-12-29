@@ -26,17 +26,13 @@ export component Field inherits HorizontalLayout {
     @children
 }
 
-// Where the files go, how they are named and what happens to the sources.
-// Scrolls in short windows, where the list above keeps its minimum.
 export component OutputFields inherits ScrollArea {
-    // 0 next to source, 1 folder.
     in-out property <int> destination;
     in property <string> folder;
     in-out property <string> template;
     in property <string> template-default;
     in property <string> first-output;
     in property <string> last-output;
-    // 0 add a number, 1 overwrite.
     in-out property <int> on-exists;
     in-out property <bool> write-log;
     in-out property <int> after;

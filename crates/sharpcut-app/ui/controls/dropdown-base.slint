@@ -49,8 +49,6 @@ export component DropdownItem inherits Rectangle {
     }
 }
 
-// Closed state and popup shell. The owner supplies the items as children (DropdownItem)
-// and reacts to `picked`; `highlight` is the keyboard cursor inside the open list.
 export component DropdownBase inherits Rectangle {
     in property <string> current-text;
     in property <string> placeholder;
@@ -62,7 +60,6 @@ export component DropdownBase inherits Rectangle {
     in property <bool> show-focus;
     in-out property <int> highlight;
     callback picked(int);
-    // The popup was left by a choice or Escape, after focus came back here.
     callback closed();
     public function grab-focus() {
         fs.focus();

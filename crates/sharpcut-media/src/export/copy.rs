@@ -1,10 +1,4 @@
-//! Stream copy of one part into a muxer, rebased onto the output timeline and
-//! appended after earlier parts. `Timestamp`s are segment time (raw minus the
-//! source's origin).
-//!
-//! An H.264 part that follows another and starts on a non-IDR keyframe (open
-//! GOP) decodes out of order at the join: libavcodec carries the picture order
-//! count over. Copying cannot fix that.
+//! An open GOP H.264 part after another decodes out of order at the join; a copy cannot fix it.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -51,7 +45,6 @@ impl SourceReader {
         })
     }
 
-    /// Seeks backward to `target` (video ticks), or reopens at the start.
     fn rewind(&mut self, video: usize, target: Option<i64>) -> Result<bool, MediaError> {
         let Some(ts) = target else {
             self.ctx = open(&self.path)?;
@@ -70,8 +63,7 @@ impl SourceReader {
         Ok(r >= 0)
     }
 
-    /// Reads on until the file is known to reach `to` (raw, in microseconds) or ends. False when
-    /// it cannot be read that far.
+    /// `to` is raw time in microseconds. False when it cannot be read that far.
     fn look_ahead(&mut self, to: i64, cancel: CancelCheck) -> Result<bool, MediaError> {
         let mut errors = 0;
         let mut packet = ff::Packet::empty();
@@ -89,7 +81,6 @@ impl SourceReader {
         Ok(true)
     }
 
-    /// Next packet of a selected stream.
     fn read(&mut self, cancel: CancelCheck) -> Result<Option<ff::Packet>, MediaError> {
         let mut errors = 0u32;
         let mut packet = ff::Packet::empty();
@@ -113,7 +104,7 @@ impl SourceReader {
     }
 }
 
-/// Exact seconds as `n / d`, `d > 0`, so that joins never accumulate rounding.
+/// Seconds as `n / d`, `d > 0`: joins never accumulate rounding.
 #[derive(Clone, Copy)]
 struct Secs {
     n: i128,
@@ -155,7 +146,6 @@ impl Secs {
         self.n * o.d < o.n * self.d
     }
 
-    /// Nearest tick of `tb`, ties away from zero.
     fn ticks(self, tb: Rational) -> i64 {
         let n = self.n * tb.den as i128;
         let d = self.d * tb.num as i128;
@@ -174,7 +164,6 @@ struct AudioTail {
     end: Secs,
 }
 
-/// Where the next part goes on the output timeline.
 #[derive(Default)]
 pub struct StreamClock {
     position: Secs,
@@ -182,7 +171,6 @@ pub struct StreamClock {
 }
 
 impl StreamClock {
-    /// Output time at which the next part starts, in microseconds.
     pub fn position(&self) -> Timestamp {
         Timestamp::new(self.position.ticks(US), US)
     }
@@ -192,7 +180,6 @@ pub struct PartCopy<'a> {
     pub video_stream: usize,
     pub video: &'a VideoCut,
     pub audio: Vec<(usize, AudioCut)>,
-    /// Subtitle and data streams: packets overlapping `[start, end)`.
     pub passthrough: Vec<usize>,
     pub index: &'a PacketIndex,
     pub start: Timestamp,
@@ -203,13 +190,11 @@ pub struct PartCopy<'a> {
 pub struct PartStats {
     pub bytes: u64,
     pub video_packets: u32,
-    /// Per audio stream: first kept packet minus the part's start.
+    /// First kept packet minus the part's start.
     pub audio_offset_us: Vec<(usize, i64)>,
-    /// The source is damaged or cut off within the part.
     pub source_short: bool,
 }
 
-/// A run of consecutive packets of a video or audio stream, found by identity.
 struct Run<'a> {
     index: &'a StreamIndex,
     first: usize,
@@ -218,13 +203,11 @@ struct Run<'a> {
     started: bool,
 }
 
-/// Position of a packet between two indexed windows.
 const UNINDEXED: usize = usize::MAX;
 
 enum Found {
     Take(usize),
     Skip,
-    /// The reader is already past the run's first packet.
     Late,
 }
 
@@ -265,7 +248,6 @@ struct Writer<'a, 'm> {
     out: &'m mut Muxer,
     clock: &'m mut StreamClock,
     on_bytes: &'m mut dyn FnMut(u64),
-    /// Added to source time to get output time.
     shift: Secs,
     /// Raw source time of the part's first and past-the-last shown instant.
     window: (Secs, Secs),
@@ -301,8 +283,7 @@ impl Writer<'_, '_> {
         }
         let tb = v.time_base;
         let (mut pts, mut dts) = (p.pts(), p.dts());
-        // Matroska gives no dts for the first reordered frames of a file; after
-        // another part the muxer's own guess goes backwards and it fails.
+        // Matroska gives no dts for the first reordered frames; the muxer's guess fails on a join.
         if dts.is_none() && pos < v.packets.len() {
             dts = v.packets[pos..]
                 .iter()
@@ -311,8 +292,7 @@ impl Writer<'_, '_> {
                 .map(|d| pts.map_or(d, |t| d.min(t)));
         }
         let mut p = p;
-        // A frame needed only as a reference would land on the next part's first
-        // frame, so it is squeezed into the last milliseconds before the end.
+        // A reference-only frame is squeezed in before the end, not onto the next part's start.
         if let Some(rank) = self.tail.iter().position(|&i| i == pos) {
             let ms = (tb.den as u64).div_ceil(1000 * tb.num as u64).max(1) as i64;
             let back = (self.tail.len() - rank) as i64 * ms;
@@ -352,7 +332,6 @@ impl Writer<'_, '_> {
         self.write(p, tb, a.stream, pts, dts)
     }
 
-    /// Cues are clipped to the part, so they cannot spill into its neighbours.
     fn passthrough(&mut self, mut p: ff::Packet, s: &StreamIndex) -> Result<(), MediaError> {
         let tb = s.time_base;
         let (mut pts, mut dts) = (p.pts(), p.dts());
@@ -446,7 +425,6 @@ pub fn copy_part(
         .collect();
     tail.sort_unstable();
 
-    // Seek targets: keyframes ever further before the earliest wanted packet.
     let earliest = runs
         .iter()
         .map(|r| (r.index, r.next))
@@ -462,8 +440,7 @@ pub fn copy_part(
         .ticks(tb);
     let targets = seek_targets(earliest, tb);
 
-    // Read ahead until every run has started, so that a seek that landed too
-    // late can be retried before anything is written.
+    // Read ahead until every run has started: a late seek can then be retried before writing.
     let mut pending = VecDeque::new();
     let mut located = false;
     for target in targets {

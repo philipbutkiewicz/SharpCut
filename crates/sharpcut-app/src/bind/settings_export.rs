@@ -17,9 +17,8 @@ pub type Pick = Rc<dyn Fn(Picked)>;
 
 #[derive(Default)]
 struct Ctx {
-    /// None until the Session has reported its settings, so defaults never overwrite them.
+    /// `None` until the Session reports, so that defaults never overwrite the settings.
     latest: Option<Settings>,
-    /// The dialog's edits, stored by its apply path.
     draft: Option<ExportSettings>,
 }
 
@@ -80,7 +79,6 @@ fn show_choices(s: &AppState, export: &ExportSettings) {
     );
 }
 
-/// Issues and previews for what the two fields hold now.
 fn validate(win: &MainWindow) -> (Check, Check) {
     let s = state(win);
     let mut picked = ExportSettings::default();
@@ -153,7 +151,7 @@ fn changed(win: &MainWindow) {
     });
 }
 
-/// 0 reverts the cut template, 1 the merged one.
+/// `which`: 0 reverts the cut template, 1 the merged one.
 fn revert(win: &MainWindow, which: i32) {
     let s = state(win);
     let default = ExportSettings::default();
@@ -173,7 +171,6 @@ fn show_all(win: &MainWindow, export: &ExportSettings) {
     validate(win);
 }
 
-/// Called when the settings dialog opens: drops whatever was not applied.
 pub fn open(win: &MainWindow) {
     let stored = CTX.with_borrow_mut(|c| {
         c.draft = c.latest.as_ref().map(|l| l.export.clone());
@@ -184,7 +181,6 @@ pub fn open(win: &MainWindow) {
     }
 }
 
-/// The template issues are on screen while the settings dialog applies a language.
 pub fn retranslate(win: &MainWindow) {
     if CTX.with_borrow(|c| c.draft.is_some()) {
         validate(win);
@@ -195,7 +191,6 @@ pub fn close() {
     CTX.with_borrow_mut(|c| c.draft = None);
 }
 
-/// The export settings to store when the dialog's edits differ from the stored ones.
 pub fn edited() -> Option<ExportSettings> {
     CTX.with_borrow(|c| {
         let draft = c.draft.as_ref()?;
@@ -257,7 +252,6 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     let prev = CTX.with_borrow_mut(|c| c.latest.replace(settings.clone()));
     let prev = prev.map(|p| p.export);
     let export = &settings.export;
-    // Unapplied edits stay while the stored export settings have not moved.
     if prev.as_ref() == Some(export) {
         return;
     }
@@ -268,7 +262,6 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
     });
     let s = state(win);
     show_choices(&s, export);
-    // A template still being typed stays unless the stored one moved.
     if prev.as_ref().map(|p| &p.template_cut) != Some(&export.template_cut) {
         s.set_settings_export_template_cut(export.template_cut.as_str().into());
     }

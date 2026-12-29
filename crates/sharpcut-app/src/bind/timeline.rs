@@ -18,16 +18,13 @@ use crate::timeline_model::{
 use crate::{ClipMarkRow, MainWindow, SegmentDetail, SegmentRect, TimeLabel};
 
 const SCRUB_INTERVAL: Duration = Duration::from_millis(16);
-/// A playhead held this still during playback lets it run on from there.
+/// A playhead held this still during playback lets playback run on from there.
 const HOLD_SETTLE: Duration = Duration::from_millis(120);
 const ZOOM_KEY_FACTOR: f64 = 1.5;
-/// A wheel burst ends this long after its last step.
 const WHEEL_SETTLE: Duration = Duration::from_millis(200);
 
 thread_local! {
-    // UI thread only, like every Slint handle.
     static STATE: RefCell<TimelineState> = RefCell::new(TimelineState::default());
-    // For the view the playhead moves on its own.
     static APP: RefCell<Option<AppHandle>> = const { RefCell::new(None) };
     static CLIP_NAMES: RefCell<Vec<(ClipId, String)>> = const { RefCell::new(Vec::new()) };
     static WHEEL: RefCell<WheelState> = RefCell::new(WheelState::default());
@@ -36,11 +33,11 @@ thread_local! {
 
 struct WheelState {
     wheel: Wheel,
-    /// The last event came from a wheel with clicks rather than a trackpad.
+    /// True for a wheel with clicks, not a trackpad.
     detents: bool,
     step_us: i64,
     reverse: bool,
-    /// Where the running burst is heading; the clock lags behind it.
+    /// Where the wheel burst is heading, in microseconds; the clock lags behind.
     target: Option<i64>,
     settle: Rc<slint::Timer>,
 }
@@ -58,7 +55,7 @@ impl Default for WheelState {
     }
 }
 
-/// Only macOS reports line deltas for click wheels alone; its slow clicks are a fraction of a line.
+/// Only macOS keeps line deltas for click wheels; a slow click is a fraction of a line.
 pub(super) fn winit_wheel(event: &winit::event::WindowEvent) {
     if let winit::event::WindowEvent::MouseWheel { delta, .. } = event {
         let lines = matches!(delta, winit::event::MouseScrollDelta::LineDelta(..));
@@ -66,7 +63,6 @@ pub(super) fn winit_wheel(event: &winit::event::WindowEvent) {
     }
 }
 
-/// Ends a wheel burst without its final seek.
 fn drop_wheel() {
     WHEEL.with(|w| {
         let mut w = w.borrow_mut();
@@ -75,14 +71,11 @@ fn drop_wheel() {
     });
 }
 
-/// The playhead held by the pointer while playing.
 struct Held {
     target: Timestamp,
-    /// Playback already runs on from `target`.
     resumed: bool,
 }
 
-/// Dragging the playhead during playback: moving it seeks, holding it still plays on.
 #[derive(Clone)]
 struct LiveDrag {
     scrubber: Scrubber,
@@ -145,7 +138,7 @@ impl LiveDrag {
     }
 }
 
-/// Seeks while something is being dragged: at most one per interval, the latest wins.
+/// At most one seek per interval; the latest wins.
 #[derive(Clone)]
 struct Scrubber {
     app: AppHandle,
@@ -193,11 +186,10 @@ fn floats(v: &[f32]) -> ModelRc<f32> {
     ModelRc::new(VecModel::from(v.to_vec()))
 }
 
-/// What the timeline shows, for drawing the previews under it.
 pub(super) struct Shown {
     /// Clips as (timeline offset, duration) in microseconds.
     pub clips: Vec<(i64, i64)>,
-    /// Visible start and length in microseconds.
+    /// Visible start and length, in microseconds.
     pub start_us: f64,
     pub span_us: f64,
     pub width_px: f64,
@@ -290,7 +282,7 @@ fn set_segments(win: &MainWindow, view: TimelineView) {
             selected: v.selected,
         })
         .collect();
-    // In place where possible: a new model would rebuild the blocks and drop a drag.
+    // Updated in place: a new model would rebuild the blocks and drop a drag.
     let old = s.get_segment_rects();
     match old.as_any().downcast_ref::<VecModel<SegmentRect>>() {
         Some(model) if model.row_count() == rows.len() => {
@@ -317,7 +309,6 @@ fn set_segments(win: &MainWindow, view: TimelineView) {
     s.set_timeline_lanes(view.lanes);
 }
 
-/// Applies a user's zoom or scroll and hands the result to the project.
 fn change_window(
     win: &slint::Weak<MainWindow>,
     app: &AppHandle,
@@ -348,7 +339,6 @@ fn set_dragging(dragging: bool) {
     STATE.with(|st| st.borrow_mut().dragging = dragging);
 }
 
-/// A pause takes the playhead back from the pointer.
 pub(super) fn playback_stopped(win: &MainWindow) {
     let Some(live) = LIVE.with(|l| l.borrow().clone()) else {
         return;
@@ -363,8 +353,7 @@ fn fraction_time(fraction: f32) -> Timestamp {
     STATE.with(|st| st.borrow().time_at_fraction(fraction))
 }
 
-/// `timeline-resized` passes the Timeline component width in logical px, which is also
-/// the unit of the tick and label spacing limits.
+/// The width of `timeline-resized` and the tick and label spacing are in logical px.
 pub fn bind_timeline(win: &MainWindow, app: &AppHandle) {
     let s = state(win);
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -386,7 +375,7 @@ pub fn bind_timeline(win: &MainWindow, app: &AppHandle) {
     let (weak, sc, drag) = (win.as_weak(), scrubber.clone(), live.clone());
     s.on_scrub(move |fraction| {
         let Some(win) = weak.upgrade() else { return };
-        // Until the pointer moves again, the pause keeps the playhead.
+        // The pause keeps the playhead until the pointer moves again.
         if drag.snapped.get() == Some(fraction_time(fraction)) {
             return;
         }
@@ -608,7 +597,7 @@ fn rebuild_layout(spans: &[sharpcut_engine::player::ClipSpan]) -> Vec<ClipLayout
     })
 }
 
-/// The highest of the clips' rates, so every clip can be zoomed to its frames.
+/// The highest of the clips' rates, so that every clip can be zoomed to its frames.
 fn frame_rate(spans: &[sharpcut_engine::player::ClipSpan]) -> Option<f64> {
     spans
         .iter()
@@ -677,14 +666,13 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
         SessionEvent::Player(Event::OpenStarted) => {
             drop_wheel();
             state(win).set_segment_dragging(false);
-            // A previous file's ruler, ticks and segment blocks must not linger while the next one loads.
             STATE.with(|st| {
                 let mut st = st.borrow_mut();
                 let width_px = st.width_px;
                 // `View` arrives before the player starts opening.
                 let requested = st.requested;
                 let awaiting_media = st.awaiting_media;
-                // `ProjectState` also arrives before the player starts opening, as do the clip names.
+                // So do `ProjectState` and the clip names.
                 let clip_sizes = std::mem::take(&mut st.clip_sizes);
                 *st = TimelineState {
                     clip_sizes,
@@ -744,7 +732,7 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
             }
         }
         SessionEvent::SegmentsChanged(segments, selected) => {
-            // Added or removed blocks are rebuilt, and the pressed one would never be released.
+            // Added or removed blocks are rebuilt, and a pressed one would never be released.
             let rebuilt = STATE.with(|st| {
                 let st = st.borrow();
                 st.drag.as_ref().is_some_and(|d| !d.released)
@@ -807,7 +795,6 @@ mod live_drag_tests {
 
     type Seeks = Arc<Mutex<Vec<(i64, bool)>>>;
 
-    /// The drag, the seeks it sent as (microseconds, scrub), and the app's folder.
     fn drag() -> (LiveDrag, Seeks, tempfile::TempDir) {
         i_slint_backend_testing::init_no_event_loop();
         let dir = tempfile::tempdir().unwrap();
@@ -853,7 +840,6 @@ mod live_drag_tests {
         assert_eq!(*seeks.lock().unwrap(), [(5_000_000, true)]);
         mock_elapsed_time(HOLD_SETTLE + Duration::from_millis(10));
         assert_eq!(seeks.lock().unwrap().last(), Some(&(5_000_000, false)));
-        // The pointer jitters within the same spot.
         live.offer(at(5_000_000));
         mock_elapsed_time(HOLD_SETTLE + Duration::from_millis(10));
         live.release();

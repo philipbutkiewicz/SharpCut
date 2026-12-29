@@ -6,24 +6,19 @@ import { ScrollArea } from "controls/scroll-area.slint";
 
 export struct DisposalRow {
     name: string,
-    // A size, or an error.
     detail: string,
-    // 0 plain, 1 moved to the trash, 2 deleted for good, 3 failed, 10 and up: kept, 10 plus the reason.
+    // 0 plain, 1 trashed, 2 deleted, 3 failed, 10 and up: kept, 10 plus the reason.
     status: int,
 }
 
 export global DisposalState {
-    // The question.
     in property <bool> asking;
     in property <int> count;
     in property <string> size;
-    // Files whose drive has no trash.
     in property <int> permanent;
     in property <[DisposalRow]> files;
     in property <[DisposalRow]> kept;
-    // Questions not shown yet.
     in property <int> waiting;
-    // What happened.
     in property <bool> reporting;
     // 0 nothing qualified, 1 list saved, 2 list failed, 3 removed.
     in property <int> report-kind;
@@ -123,7 +118,6 @@ component FileRow inherits HorizontalLayout {
     }
 }
 
-// At most this tall: a batch can list hundreds.
 component FileList inherits Rectangle {
     in property <[DisposalRow]> rows;
     height: min(list.preferred-height, 168px);
@@ -140,13 +134,12 @@ component FileList inherits Rectangle {
     }
 }
 
-// Instantiated while hidden: a frame that vanishes with its question would take the focus down with it.
+// Stays instantiated: a frame that vanishes with its question takes the focus with it.
 export component DisposalDialogs inherits Rectangle {
     DialogFrame {
         open: DisposalState.asking;
         title: @tr("Delete source files?");
         card-width: 520px;
-        // Enter does not delete.
         enter-accepts: false;
         primary-text: @tr("Delete");
         primary-icon: Icons.trash;

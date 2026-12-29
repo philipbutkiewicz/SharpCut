@@ -276,7 +276,6 @@ fn set_output_mid_stream_keeps_pts_continuous() {
     assert_eq!(chunks.last().unwrap().format, b);
 }
 
-/// Codecs with an encoder delay, which the decoder drops: the time has to move with it.
 #[test]
 fn sound_keeps_its_time_in_every_codec() {
     let noise = support::Noise::new();

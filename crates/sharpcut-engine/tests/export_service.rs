@@ -200,7 +200,6 @@ impl Rig {
         std::mem::take(&mut self.events.lock().unwrap())
     }
 
-    /// Delivers messages until an event matches.
     fn until(&mut self, pred: impl Fn(&SessionEvent) -> bool) -> Vec<SessionEvent> {
         while !self.events.lock().unwrap().iter().any(&pred) {
             let msg = self.rx.recv_timeout(WAIT).expect("no message");
@@ -263,7 +262,6 @@ fn prepare_scans_once_then_plans_from_cache() {
     assert_eq!(scans(&first), 1);
     assert!(plans(&first)[0].can_start(), "{:?}", plans(&first)[0]);
     r.prepare(2);
-    // Answered at once, without any message.
     let second = r.take();
     assert_eq!(scans(&second), 0);
     assert_eq!(plans(&second)[0].request_id, 2);
@@ -306,7 +304,6 @@ fn start_with_blocked_plan_is_rejected_and_no_job_starts() {
 #[test]
 fn start_runs_job_and_emits_progress_then_done() {
     let mut r = rig();
-    // Not prepared: start scans first.
     r.start();
     let events = r.until(is_done);
     let progress = events.iter().position(is_progress).unwrap();
@@ -457,14 +454,12 @@ fn a_changed_segment_is_read_and_an_option_change_is_not() {
     r.request.cut_mode = CutMode::Exact;
     r.request.snap = SnapMode::After;
     r.prepare(2);
-    // Answered from the cache, without any message.
     assert_eq!(plans(&r.take()).len(), 1);
     r.context.segments[0].end = Some(secs(8));
     r.prepare(3);
     assert_eq!(scans(&r.until(is_plan)), 1);
 }
 
-/// The planner must not read a long file through.
 #[test]
 fn a_thirty_minute_file_is_planned_within_a_second() {
     let fx = generate(Kind::LongSparse, Cont::Mp4);

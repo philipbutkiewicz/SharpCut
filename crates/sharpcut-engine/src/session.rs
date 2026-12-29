@@ -72,18 +72,16 @@ pub struct ProjectInfo {
     pub clips: Vec<MediaRef>,
     pub needs_relink: bool,
     pub audio_track: Option<usize>,
-    /// The project's own working folder, absolute.
     pub working_folder: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
 pub enum UiCommand {
-    /// Frees the output device for the test tone.
     SuspendAudio,
     ResumeAudio,
     OpenMedia(Vec<PathBuf>),
     AddMedia(Vec<PathBuf>),
-    /// The videos of a folder, in order. `skipped` counts its other files; `add` appends to the open project.
+    /// `skipped` counts other files; `add` appends to the open project.
     OpenFolder {
         files: Vec<PathBuf>,
         skipped: usize,
@@ -95,27 +93,20 @@ pub enum UiCommand {
         clip: ClipId,
         path: PathBuf,
     },
-    /// The answer to `RelinkConfirm`.
     RelinkAnyway {
         clip: ClipId,
         path: PathBuf,
     },
-    /// Writes a saved project now, whatever auto-save says.
     Save,
-    /// Sent by the window at start: from then on recovery copies are written, and those of
-    /// apps no longer running are offered.
     CheckRecovery,
-    /// The answer to `Recovery`.
     Recover(RecoveryAnswer),
-    /// The app quits: the question about unsaved changes was answered with Discard.
     DiscardChanges,
-    /// Discard was answered for this command, which replaces the project. `edits` is the
-    /// session's own and is sent as `None`.
+    /// `edits` is the session's own and is sent as `None`.
     DiscardThen {
         cmd: Box<UiCommand>,
         edits: Option<u64>,
     },
-    /// `Save`, then the command; the command is dropped when saving fails.
+    /// The command is dropped when saving fails.
     SaveThen(Box<UiCommand>),
     Close,
     Play,
@@ -140,7 +131,6 @@ pub enum UiCommand {
     SetEnd,
     SetStartAt(Timestamp),
     SetEndAt(Timestamp),
-    /// Clip-local times; one undo step.
     SetBounds {
         id: SegmentId,
         start: Timestamp,
@@ -167,20 +157,16 @@ pub enum UiCommand {
     Undo,
     Redo,
     UpdateSettings(Settings),
-    /// Logical size, stored for the next start. In the file only this and the volume change:
-    /// another copy of the app may have written it since.
+    /// Logical size. Only this and volume change in the file: another copy may have written it.
     SetWindowSize(u32, u32),
-    /// HTTP, HTTPS or FTP, without a login in the address. Also the answer to `RemoteLogin`.
     OpenUrl {
         url: PathBuf,
         credentials: Option<Credentials>,
         add: bool,
-        /// Fetch the whole file as a job first; for http and https.
         download: bool,
     },
     CancelOpenUrl,
     ClearCache,
-    /// The project's own working folder; `None` clears it. A folder that cannot be used is rejected.
     SetWorkingFolder(Option<PathBuf>),
     ExportPrepare(ExportRequest),
     ExportStart(ExportRequest),
@@ -188,20 +174,16 @@ pub enum UiCommand {
     Tools(ToolCommand),
     Batch(BatchCommand),
     Disposal(DisposalCommand),
-    /// Saves the frame on screen, or at the playhead while it moves, as an image.
     CaptureFrame,
-    /// Stored with the project; on its own it never triggers a save of a new file.
+    /// On its own it never triggers a save of a new file.
     SetView(ViewState),
     Detect(DetectRequest),
-    /// What object detection found in a file; replaces its earlier objects.
     StoreMarkers {
         path: PathBuf,
         markers: Vec<Marker>,
     },
-    /// By `MarkerSpan::index`.
     RemoveMarker(usize),
     ClearMarkers,
-    /// Replaces the segments with the markers, or with everything else.
     CreateSegments {
         keep_markers: bool,
     },
@@ -216,11 +198,9 @@ pub enum SessionEvent {
         can_redo: bool,
     },
     Rejected(MessageKey),
-    /// A saved project has changes that auto-save, being off, does not write.
     Unsaved(bool),
-    /// A recovery copy to ask about; `None` takes the question away.
+    /// `None` takes the question away.
     Recovery(Option<RecoveryOffer>),
-    /// The picked file is too short for `dropped` segments; nothing has changed yet.
     RelinkConfirm {
         clip: ClipId,
         path: PathBuf,
@@ -240,22 +220,16 @@ pub enum SessionEvent {
     Tools(ToolEvent),
     Batch(BatchEvent),
     Disposal(DisposalEvent),
-    /// The picture of `CaptureFrame` is saved here.
     Captured(PathBuf),
-    /// The timeline view of a newly opened project.
     View(ViewState),
     MarkersChanged(Vec<MarkerSpan>),
-    /// Stored boxes; a clip with no frames has had them cleared.
     Detections(Vec<ClipDetections>),
-    /// A server is being asked; `CancelOpenUrl` gives up.
     RemoteOpening(bool),
-    /// An open command is reading its files, which waits while a disk spins up. `false` comes only when no player open follows.
+    /// `false` comes only when no player open follows.
     Opening(bool),
-    /// Files are still being scanned or wait to be appended to the project.
     Appending(bool),
-    /// The address has to be entered or confirmed; answered by `OpenUrl`.
+    /// Answered by `OpenUrl`.
     RemoteAddress(PathBuf),
-    /// `failed` when a login was given and refused.
     RemoteLogin {
         url: PathBuf,
         failed: bool,
@@ -279,7 +253,6 @@ enum Msg {
     Disposal(DisposalMsg),
     Captured(Result<PathBuf, MessageKey>),
     OnScreen(Sender<Option<OnScreen>>),
-    /// The frames an edit needs are there, or could not be had.
     Warmed {
         token: u64,
         found: bool,
@@ -289,27 +262,20 @@ enum Msg {
     Quit,
 }
 
-/// Lets tests slow the background scan and act between a finished scan and the playlist change.
 #[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct TestHooks {
     pub scan_delay: Duration,
     pub before_playlist: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// The next command, or open that a server answered, panics while set.
     pub command_panics: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// Stands in for the system trash.
     pub trasher: Option<Arc<dyn crate::disposal::Trasher>>,
-    /// The scan panics while set.
     pub scan_panics: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// Counts the cancellation checks of the scan loop.
     pub scan_reads: Option<Arc<AtomicU64>>,
-    /// After each playlist change the controller queues a `PlayerBadPlaylist` error for itself, as if the player had refused it.
+    /// The controller queues a `PlayerBadPlaylist` to itself after each playlist change.
     pub refuse_playlist: bool,
-    /// Writes the exports instead of the real executor.
     pub executor: Option<Arc<dyn ExportExecutor>>,
 }
 
-/// A file that passed the cheap probe (stream check, duration), before its frame scan.
 #[derive(Clone)]
 struct Checked {
     id: MediaIdentity,
@@ -323,7 +289,6 @@ pub struct Session {
 }
 
 impl Session {
-    /// `on_event` runs on the controller thread and must not block for long.
     pub fn new(deps: SessionDeps) -> Session {
         let (tx, rx) = mpsc::channel::<Msg>();
         let player_tx = tx.clone();
@@ -418,8 +383,7 @@ impl Session {
         let _ = self.tx.send(Msg::Cmd(cmd));
     }
 
-    /// For tests: `Player::frame_on_screen`, asked after every command sent before has been
-    /// passed on to the player.
+    /// Asked after all earlier commands reached the player.
     #[doc(hidden)]
     pub fn frame_on_screen(&self) -> Option<OnScreen> {
         let (tx, rx) = mpsc::channel();
@@ -457,31 +421,23 @@ struct Loaded {
     frames: Vec<Option<FrameIndex>>,
     editor: Option<Editor>,
     needs_relink: bool,
-    /// A new multi-clip project gets one whole-file segment per clip; a loaded one keeps its own segments.
     fresh: bool,
-    /// The editor from before a recovery reopen, to keep its undo history.
     kept: Option<Editor>,
-    /// Clips whose addition was undone, in redo order.
     removed: Vec<MediaRef>,
-    /// Changed by the user since it was opened. Until then autosave writes nothing.
+    /// Until then autosave writes nothing.
     touched: bool,
-    /// The sidecar was attempted once for this project; a failure is not retried or reported again.
+    /// A failure is not retried or reported again.
     sidecar_tried: bool,
     view_changed: bool,
-    /// Segments that do not fit the media. They are written back, so the right file brings them back.
+    /// Segments that do not fit the media are written back, so the right file restores them.
     skipped: Vec<(usize, SegmentData)>,
-    /// Changed since `explicit` was last written.
     edited: bool,
-    /// What `explicit` was converted from, listed in recents until the conversion is written.
+    /// What `explicit` was converted from, in recents until the conversion is written.
     source: Option<PathBuf>,
-    /// The content `explicit` holds, to tell when changes were undone.
     saved: Option<Project>,
-    /// `file_stamp` of `explicit` when it was last read or written.
     base: Option<String>,
     copy: Option<crate::recovery::Claim>,
-    /// Discard was answered: the copy goes with the project.
     discarded: bool,
-    /// Opened from a recovery copy and not yet built.
     restored: bool,
 }
 
@@ -492,64 +448,51 @@ struct Controller {
     export: ExportService,
     queue: Queue,
     tools: ToolsService,
-    /// As last given to the queue.
     open_sources: Vec<PathBuf>,
     store: ProjectStore,
     config_dir: PathBuf,
     settings: Settings,
     loaded: Option<Loaded>,
-    /// Pins the playhead while paused: a seek reaches the clock asynchronously, an edit right after it must still see the target.
+    /// A seek reaches the clock asynchronously; an edit right after must see the target.
     playhead: Option<Timestamp>,
     playing: bool,
     dirty_since: Option<Instant>,
     deadline: Option<Instant>,
     unsaved_sent: bool,
-    /// When a changed volume or mute is written to the settings file.
     settings_due: Option<Instant>,
     autosave_failed: bool,
-    /// The last write of the recovery copy failed, and that has been said.
     copy_failed: bool,
     opens_sent: u64,
-    /// What the last `Appending` event said.
     appending: bool,
     opens_seen: u64,
     player_open: bool,
-    /// The player is still reading a file that has no seek index.
     indexing: bool,
     tx: Sender<Msg>,
-    /// Bumped by every command that replaces or closes the project: a scan result carrying an older token is dropped.
+    /// A scan result with an older token is dropped.
     token: Arc<AtomicU64>,
     scanning: bool,
     queued_scans: VecDeque<Job>,
-    /// The running scan adds to the project, which is reported when dropped.
     scanning_add: bool,
     folder_skipped: usize,
     hooks: TestHooks,
-    /// Segments under the playhead when it was last followed.
     under: Vec<SegmentId>,
     last_clock: Option<Timestamp>,
-    /// A scrub shows the keyframe before the target, so its clock must not move the selection.
+    /// A scrub's clock shows the keyframe before, so it must not move the selection.
     scrubbing: bool,
     stepped: bool,
-    /// `SetPlaylist` commands sent whose answer (`PlaylistChanged` or an error) has not arrived.
+    /// Commands whose answer has not arrived.
     playlists_inflight: u32,
-    /// Position and play state to restore once a recovery reopen reports `Opened`.
     resume: Option<(Timestamp, bool)>,
-    /// Set between a resumed `Play` and the first clock that shows it.
     awaiting_play: bool,
-    /// Project files this session loaded or wrote.
     owned: std::collections::HashSet<PathBuf>,
     backup_once: Option<PathBuf>,
     remote: remote_open::Remotes,
-    /// The kinds each queued detection looks for.
     detecting: HashMap<JobId, Vec<MarkerKind>>,
-    /// The running Batch Export check.
     batch_check: Option<CancelToken>,
     disposal_next: u64,
     disposals: HashMap<u64, disposal::Pending>,
     recovery_dir: PathBuf,
     offers: Offers,
-    /// Counts the changes made.
     edits: u64,
 }
 
@@ -563,7 +506,6 @@ fn is_v1_name(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("llc"))
 }
 
-/// The cheap probe shared by open and add: the file must have a video stream.
 fn check_media(path: &Path) -> Result<Checked, MessageKey> {
     let info = match sharpcut_media::probe(path) {
         Ok(i) if i.video.is_some() => i,
@@ -574,7 +516,7 @@ fn check_media(path: &Path) -> Result<Checked, MessageKey> {
     Ok(Checked { id, info })
 }
 
-/// Read on demand for a file that seeks directly; otherwise every frame time, as the player's scan does. A file without frames or cut short is a failure: cuts could land on frames that do not exist.
+/// A file without frames or cut short fails: cuts could land on frames that do not exist.
 fn frame_index(
     path: &Path,
     info: &MediaInfo,
@@ -582,7 +524,7 @@ fn frame_index(
 ) -> Result<FrameIndex, MessageKey> {
     let video = info.video.as_ref().ok_or(MessageKey::PlayerNoVideo)?;
     let open = || Demuxer::open(path, Some(usize::MAX)).map_err(|_| MessageKey::PlayerOpenFailed);
-    // The video stream's own duration is preferred: the container duration can be an estimate or include a longer audio track.
+    // The container duration can be an estimate or include a longer audio track.
     let total = video.duration.or(info.duration);
     if open()?.has_seek_index() {
         let frames = FrameIndex::lazy(path, info.start, video.time_base);
@@ -621,7 +563,7 @@ fn frame_index(
     Ok(FrameIndex::new(pts, video.time_base))
 }
 
-/// A file cut short reads to a clean end of file, so only a big gap against the expected length gives it away. Short of 80% and by more than a second is judged cut off; smaller gaps are normal for streams that end early.
+/// A cut file reads to a clean end: short of 80% and over 1 s counts as cut off.
 fn check_length(last: Timestamp, total: Option<Timestamp>) -> Result<(), MessageKey> {
     if let Some(d) = total {
         let (last, total) = (last.to_seconds(), d.to_seconds());
@@ -632,7 +574,6 @@ fn check_length(last: Timestamp, total: Option<Timestamp>) -> Result<(), Message
     Ok(())
 }
 
-/// For the importer, which wants everything or nothing.
 fn probe_media(path: &Path) -> Option<MediaProbe> {
     let checked = check_media(path).ok()?;
     let duration = checked.info.duration?;
@@ -644,10 +585,8 @@ fn probe_media(path: &Path) -> Option<MediaProbe> {
     })
 }
 
-/// Highest `-N` looked at when matching an existing sidecar; gaps are tolerated.
 const SIDECAR_SCAN: usize = 99;
 
-/// `<stem>.sharpcut`, then `<stem>-2.sharpcut`, `-3` ... next to the media.
 fn sidecar_candidates(media: &Path) -> impl Iterator<Item = PathBuf> {
     let dir = media.parent().map(Path::to_path_buf).unwrap_or_default();
     let stem = media
@@ -663,7 +602,6 @@ fn sidecar_candidates(media: &Path) -> impl Iterator<Item = PathBuf> {
     })
 }
 
-/// The files a video's project is looked for in: its sidecars, then what converting its `-proj.llc` made.
 fn project_candidates(media: &Path) -> impl Iterator<Item = PathBuf> {
     let converted = media.file_stem().map(|stem| {
         let dir = media.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -704,7 +642,7 @@ fn fresh_project(ids: Vec<MediaIdentity>) -> Project {
     }
 }
 
-/// The playhead arrives rounded to microseconds, which can land on either side of the exact frame time of a cut. A cut that resolves to the frame already under the playhead is skipped, or repeated stepping would stall on it.
+/// A cut resolving to the frame under the playhead is skipped, or repeated steps would stall.
 fn neighbour_cut(editor: &Editor, playhead: Timestamp, forward: bool) -> Option<Timestamp> {
     let here = editor.resolve(playhead)?;
     let mut p = editor.to_timeline(here.0, here.1);
@@ -721,7 +659,6 @@ fn neighbour_cut(editor: &Editor, playhead: Timestamp, forward: bool) -> Option<
     }
 }
 
-/// The project as it would be written: the editor's segments, then the ones that do not fit.
 fn snapshot_of(l: &Loaded) -> Project {
     let Some(editor) = &l.editor else {
         return l.project.clone();
@@ -747,7 +684,6 @@ fn snapshot_of(l: &Loaded) -> Project {
     p
 }
 
-/// A clip that moved together with its project is found by name, size and time in the project's folder.
 pub(crate) fn beside(dir: &Path, clip: &MediaRef) -> Option<PathBuf> {
     if remote::is_remote(&clip.path) {
         return None;
@@ -801,7 +737,7 @@ impl Controller {
             if std::panic::catch_unwind(turn).is_err() {
                 self.reject(MessageKey::SessionInternalError);
                 self.emit(SessionEvent::Opening(false));
-                // The open that followed a server's answer did not get to end the wait.
+                // The open after a server's answer did not end the wait.
                 if answered {
                     self.end_wait();
                 }
@@ -950,7 +886,7 @@ impl Controller {
         Some(snapshot_of(l))
     }
 
-    /// `replacing` is for autosave: a file this session did not load or write itself is somebody's earlier work (another clip list with the same key, a project from last week) and is kept as `.bak` first. A file whose load dropped segments is copied once before the first write over it.
+    /// `replacing` (autosave): a file not of this session is backed up as `.bak` first.
     fn write_project(&mut self, path: &Path, replacing: bool) -> Result<(), ProjectError> {
         let project = self
             .snapshot()
@@ -1000,7 +936,7 @@ impl Controller {
         }
     }
 
-    /// A changed view or audio track is saved only into a changed project, in a file this session already loaded or wrote.
+    /// Only into a changed project, in a file this session loaded or wrote.
     fn view_unsaved(&self) -> bool {
         self.loaded
             .as_ref()
@@ -1015,7 +951,7 @@ impl Controller {
         if self.dirty_since.is_none() && !self.view_unsaved() {
             return;
         }
-        // Also before the editor is built: the project in memory is then the whole state.
+        // Before the editor is built the project in memory is the whole state.
         let discarded = self.loaded.as_ref().is_some_and(|l| l.discarded);
         if discarded || !self.may_autosave() {
             self.forget_unsaved();
@@ -1054,7 +990,6 @@ impl Controller {
         self.deadline = Some(now + AUTOSAVE_RETRY);
     }
 
-    /// Implicit projects are the app's own and are always written.
     fn may_autosave(&self) -> bool {
         self.settings.autosave_project || self.loaded.as_ref().is_none_or(|l| l.explicit.is_none())
     }
@@ -1098,7 +1033,7 @@ impl Controller {
         }
     }
 
-    /// The first segment of a project that lives only in the implicit store moves it next to the first clip. Without write access the project stays implicit and the user is told once.
+    /// Without write access the project stays implicit and the user is told once.
     fn maybe_create_sidecar(&mut self) {
         if !self.settings.autosave_project {
             return;
@@ -1142,7 +1077,7 @@ impl Controller {
     }
 
     fn cleared(&mut self) {
-        // The closed player's own events are dropped, so end its progress here.
+        // The closed player's events are dropped, so end its progress here.
         if std::mem::take(&mut self.indexing) {
             self.emit(SessionEvent::Player(Event::Indexing {
                 end: 0,
@@ -1157,7 +1092,7 @@ impl Controller {
         self.emit(SessionEvent::MarkersChanged(Vec::new()));
     }
 
-    /// Events carry no open id: every `Open` is answered by one `OpenStarted`, queued behind all events of the previous open, so anything seen before the counts match again belongs to an older open.
+    /// Events carry no open id: until the `OpenStarted` count matches, they are from an older open.
     fn player_event(&mut self, e: Event) {
         if matches!(e, Event::OpenStarted) {
             self.opens_seen += 1;
@@ -1230,7 +1165,7 @@ impl Controller {
             _ => None,
         };
         self.emit(SessionEvent::Player(e));
-        // Paused seeks are followed by their target; a clock queued from before one would undo that.
+        // A clock queued from before a paused seek would undo its target.
         if let Some((at, playing)) = clock
             && self.last_clock.replace(at) != Some(at)
             && !self.scrubbing
@@ -1567,7 +1502,7 @@ impl Controller {
         }
     }
 
-    /// Selects the cut the playhead has moved over. A current selection stays while the playhead is under it or under a cut overlapping it. Without `seeked`, only entering or leaving a cut counts, so a selection made in the list holds during playback.
+    /// Without `seeked` only entering or leaving a cut counts, so a list selection holds.
     fn follow_playhead(&mut self, at: Timestamp, seeked: bool) {
         if !self.settings.select_cut_under_playhead {
             return;
@@ -1702,7 +1637,7 @@ impl Controller {
         if self.editor().is_none() {
             return self.reject(MessageKey::EditNoVideo);
         }
-        // Pending edits belong to the implicit file of the current clip list, which an undone or redone clip addition changes.
+        // Pending edits belong to the implicit file of the current clip list.
         self.flush();
         let Some(e) = self.editor() else {
             return;
@@ -1720,15 +1655,14 @@ impl Controller {
         }
     }
 
-    /// The implicit file of a clip list an undo left behind is this session's own autosave; a file it did not write is somebody's work and stays.
+    /// A file this session did not write is somebody's work and stays.
     fn drop_stale_implicit(&mut self, old: &Path, new: &Path) {
-        // A project file path never changes with the clip list, so differing paths mean implicit ones.
+        // A project file path never changes with the clips, so differing paths are implicit ones.
         if old != new && self.owned.remove(old) {
             let _ = fs::remove_file(old);
         }
     }
 
-    /// The editor drops or restores clips on undo and redo; the project's clip list and the player's playlist follow.
     fn sync_clips(&mut self) {
         let Some(l) = self.loaded.as_mut() else {
             return;
@@ -1746,7 +1680,7 @@ impl Controller {
         if n < have {
             let tail = l.project.clips.split_off(n);
             l.removed.splice(0..0, tail);
-            // A pinned playhead inside a removed clip would make edits resolve against the last frame of another clip; the clock follows the player instead.
+            // A pinned playhead in a removed clip would resolve edits against another clip.
             if let (Some(p), Some(end)) = (self.playhead, end)
                 && p >= end
             {
@@ -1776,7 +1710,7 @@ impl Controller {
         self.player.send(Command::SetPlaylist { clips });
     }
 
-    /// The player refused a playlist the editor already has: the two disagree for good unless the player is reopened from the project's clip list. A clip whose file is gone sends the project to the relink-needed state instead.
+    /// Else the two disagree for good. A missing file sends the project to relink instead.
     fn recover_player(&mut self) {
         self.playlists_inflight = 0;
         let resume = (self.playhead(), self.playing);
@@ -1789,7 +1723,7 @@ impl Controller {
         self.reload(Some(resume));
     }
 
-    /// Without an open project this is an open. While the editor is not built yet (the player is still opening, or media is missing) the request is rejected. The cheap probe runs here; the frame scan runs on a worker, one job at a time in the order received, and its result is applied by `scanned`.
+    /// Rejected while the editor is not built. The frame scan runs on a worker, in order received.
     fn add_media(&mut self, paths: Vec<PathBuf>) {
         if self.loaded.is_none() {
             return self.open_media(paths);
@@ -1805,7 +1739,6 @@ impl Controller {
         self.start_scan();
     }
 
-    /// Files without video or that cannot be read are rejected one by one; the rest are returned in order.
     fn check_all(&self, paths: &[PathBuf]) -> Vec<Checked> {
         let mut out = Vec::new();
         for path in paths {
@@ -1873,7 +1806,7 @@ impl Controller {
                 let results = job
                     .into_iter()
                     .map(|source| {
-                        // A panic in the scan must still answer, or `scanning` would stay set and every later add would queue forever.
+                        // Answer even on a panic, or `scanning` stays set and adds queue forever.
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                             if panics.as_ref().is_some_and(|p| p.load(Ordering::SeqCst)) {
                                 panic!("scan panic injected by a test");
@@ -1903,7 +1836,7 @@ impl Controller {
         });
     }
 
-    /// Commands that replace or close the project call this: queued adds are dropped and a running scan stops and its result is ignored. Undo, redo and edits do not: the finished add is appended after them.
+    /// Undo, redo and edits do not: the finished add is appended after them.
     fn invalidate_scans(&mut self) {
         let dropped = (self.scanning && self.scanning_add)
             || self
@@ -1967,7 +1900,7 @@ impl Controller {
             return;
         };
         l.removed.clear();
-        // Those of undone clips, whose ids are about to be used again.
+        // Those of undone clips, whose ids are about to be reused.
         let clips = &l.project.clips;
         l.project
             .markers
@@ -2030,7 +1963,7 @@ impl Controller {
         self.notify(notices);
     }
 
-    /// Volume and mute belong to the transport: whatever `s` says about them is out of date.
+    /// Volume and mute belong to the transport: `s` is out of date there.
     fn update_settings(&mut self, mut s: Settings) {
         s.volume = self.settings.volume;
         s.muted = self.settings.muted;
@@ -2084,7 +2017,6 @@ impl Controller {
         })
     }
 
-    /// The open project's working folder, else the global default.
     pub(super) fn working_folder(&self) -> WorkingFolder {
         working_folder::resolve(
             self.loaded
@@ -2198,7 +2130,6 @@ impl Controller {
         }
     }
 
-    /// Project clips, undone ones too, and the URLs being opened for it.
     fn used_paths(&self) -> Vec<PathBuf> {
         let mut paths: Vec<PathBuf> = self
             .loaded
@@ -2245,7 +2176,6 @@ impl Controller {
         }));
     }
 
-    /// Files without video are skipped with a rejection each; when none remain the open project stays.
     fn open_media(&mut self, paths: Vec<PathBuf>) {
         let mut ids = Vec::new();
         for path in &paths {
@@ -2360,7 +2290,7 @@ impl Controller {
         }
     }
 
-    /// `convert_file` records no size or mtime, so a converted project would look changed at once; they are filled in.
+    /// `convert_file` records no size or mtime; unfilled, the project would look changed.
     fn convert(&mut self, path: &Path) -> Option<(Project, PathBuf)> {
         let (out, imported) = import::convert_file(path, probe_media).ok()?;
         self.emit(SessionEvent::ImportNotices(imported.notices.clone()));
@@ -2484,7 +2414,6 @@ impl Controller {
         self.emit(SessionEvent::Recents(self.store.recents()));
     }
 
-    /// Segments of `clip` that a file of this length cannot hold.
     fn misfits(&self, clip: ClipId, duration: Timestamp) -> usize {
         let Some(l) = &self.loaded else {
             return 0;
@@ -2552,7 +2481,6 @@ impl Controller {
         }
     }
 
-    /// Rebuilds player and editor from the project's current clip list, keeping the segments; `resume` restores position and play state after the reopen.
     fn reload(&mut self, resume: Option<(Timestamp, bool)>) {
         self.invalidate_scans();
         self.flush();
@@ -2604,7 +2532,7 @@ impl Controller {
     }
 }
 
-/// What a `Clock` says about playing, or `None` when it predates a resumed `Play`.
+/// `None` when it predates a resumed `Play`.
 fn resumed_playing(awaiting: &mut bool, reported: bool) -> Option<bool> {
     if *awaiting && !reported {
         return None;

@@ -1,5 +1,3 @@
-//! Model behind the settings Export tab.
-
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -41,7 +39,6 @@ fn pick<T: Copy>(all: &[T], i: i32, keep: T) -> T {
         .unwrap_or(keep)
 }
 
-/// The dropdown and checkbox values of the tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choices {
     pub mode: i32,
@@ -108,9 +105,8 @@ fn sample(from: i64, to: i64, number: usize, total: usize, label: &str) -> SegNa
     }
 }
 
-/// Validates against made-up segments; a merged export is a single file.
 pub fn check(template: &str, merged: bool, container: Option<Container>) -> Check {
-    // Labels would otherwise all be empty and make label templates look like duplicates.
+    // Empty labels would all be equal and make label templates look like duplicates.
     let label = if template.contains("SEG_LABEL") {
         "intro"
     } else {

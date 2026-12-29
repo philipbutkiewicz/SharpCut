@@ -1,5 +1,3 @@
-//! The private Python environment: what it takes, and how it gets there.
-
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -48,9 +46,7 @@ pub enum Platform {
     MacArm64,
     WindowsX64,
     LinuxX64,
-    /// The pinned PyTorch needs macOS 14.
     OldMac,
-    /// PyTorch has no current build for it, or it has never been tried.
     Unsupported,
 }
 
@@ -103,7 +99,6 @@ impl Platform {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Torch {
-    /// The PyPI wheel (Metal on macOS).
     Default,
     Cpu,
     Cuda,
@@ -135,7 +130,6 @@ pub fn has_nvidia() -> bool {
 
 #[derive(Clone, Debug)]
 pub struct Part {
-    /// A proper name, not translated.
     pub name: &'static str,
     pub download: u64,
     pub disk: u64,
@@ -144,7 +138,7 @@ pub struct Part {
 
 const MB: u64 = 1_000_000;
 
-/// Sizes are measured on macOS and Linux; Windows has estimates from the wheel sizes.
+/// Sizes are measured on macOS and Linux; Windows ones are estimates from the wheel sizes.
 pub fn plan(platform: Platform, torch: Torch, weights: bool) -> Vec<Part> {
     let part = |name, download, disk, licence| Part {
         name,
@@ -212,19 +206,15 @@ pub fn steps(weights: bool) -> Vec<Step> {
 #[derive(Debug)]
 pub enum SetupError {
     Cancelled,
-    /// Another copy of the app sets up or removes the environment.
     Busy,
-    /// Another copy of the app trains with it.
     Training,
     Unsupported,
-    /// Another failure of the transfer, with its text.
     Download(String),
     Offline,
     Timeout,
     Status(u16),
     DiskFull,
     Checksum,
-    /// The last line of a tool that failed.
     Tool(String),
     Io(io::Error),
 }
@@ -235,22 +225,19 @@ impl From<io::Error> for SetupError {
     }
 }
 
-/// Held while the environment is set up, removed or trained with. Empty where
-/// no lock could be had.
 #[derive(Debug)]
 pub struct SetupLock(Option<File>);
 
 impl Drop for SetupLock {
     fn drop(&mut self) {
-        // Not left to the close: a child being started still shares the file.
+        // Unlock explicitly: a child being started still shares the file.
         if let Some(file) = &self.0 {
             let _ = file.unlock();
         }
     }
 }
 
-/// Whether the lock was refused because another holds it. SMB mounts on Linux
-/// say `PermissionDenied`; elsewhere that is a refusal to lock at all.
+/// SMB mounts on Linux say `PermissionDenied` for a held lock; elsewhere it is a refusal.
 fn held(error: &TryLockError) -> bool {
     match error {
         TryLockError::WouldBlock => true,
@@ -274,10 +261,8 @@ impl Env {
         &self.root
     }
 
-    /// For setup and removal. The system releases it if the app dies. The file
-    /// is beside the folder and stays: one removed with the folder could be
-    /// locked twice. Only a lock held elsewhere refuses: on a full disk or a
-    /// share without locks, setup and uninstall must still work.
+    /// The file stays beside the folder: one removed with it could be locked twice.
+    /// Only a lock held elsewhere refuses, so a full disk does not block setup or uninstall.
     pub fn lock(&self) -> Result<SetupLock, SetupError> {
         let Ok(file) = self.lock_file() else {
             return Ok(SetupLock(None));
@@ -296,7 +281,6 @@ impl Env {
         }
     }
 
-    /// For a training run: any number at once, but not beside [`Env::lock`].
     pub fn lock_shared(&self) -> Result<SetupLock, SetupError> {
         let Ok(file) = self.lock_file() else {
             return Ok(SetupLock(None));
@@ -315,7 +299,7 @@ impl Env {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        // Read too: a shared lock needs it where the system emulates flock.
+        // Read too: a shared lock needs it where flock is emulated.
         File::options()
             .read(true)
             .write(true)
@@ -368,8 +352,6 @@ impl Env {
         self.done(Step::Weights)
     }
 
-    /// Deletes what `install` put into the environment folder, and the folder
-    /// once it is empty.
     pub fn remove(&self) -> io::Result<()> {
         // Markers first: a half removed folder must not look ready.
         for name in [
@@ -410,8 +392,6 @@ impl Env {
         cmd
     }
 
-    /// Runs the steps not yet done. `progress` gets the step, and the bytes so
-    /// far for downloads of our own.
     pub fn install(
         &self,
         platform: Platform,
@@ -499,8 +479,7 @@ fn gone(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// uv and tar do not watch stdin: a shell does it for them, so that they end with
-/// the app. The shell leads the process group that `kill 0` ends.
+/// uv and tar do not watch stdin: a shell does, and `kill 0` ends its group with the app.
 #[cfg(unix)]
 fn ending_with_app(cmd: Command) -> Command {
     const WATCH: &str = r#"
@@ -548,7 +527,6 @@ fn tool(cmd: Command, cancel: &AtomicBool, log: &mut dyn FnMut(&str)) -> Result<
     }
 }
 
-/// The system's tar: bsdtar on macOS and Windows, which also reads zip.
 fn extract(
     archive: &Path,
     to: &Path,
@@ -569,7 +547,6 @@ fn extract(
 mod tests {
     use super::*;
 
-    /// A Linux SMB mount answers a held lock this way; elsewhere it is a refusal.
     #[test]
     fn a_refused_permission_counts_as_held() {
         let error = |kind: io::ErrorKind| TryLockError::Error(kind.into());

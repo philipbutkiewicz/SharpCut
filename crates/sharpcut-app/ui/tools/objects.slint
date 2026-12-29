@@ -18,7 +18,6 @@ export struct ObjectsRow {
 }
 
 export struct ClassRow {
-    // Position in the model's classes.
     index: int,
     name: string,
     on: bool,
@@ -28,25 +27,20 @@ export global ObjectsState {
     in property <bool> shown;
     in property <[string]> models;
     in-out property <int> model-index;
-    // 0.5, 1, 2, 5 seconds.
     in-out property <int> every-index: 1;
-    // The model's own, then 25, 40, 60, 80 percent.
     in-out property <int> confidence-index;
     in-out property <bool> show-boxes: true;
-    // The advanced view's own numbers: percent, percent, seconds.
+    // Percent, percent, seconds.
     in-out property <string> confidence: "40";
     in-out property <string> overlap: "45";
     in-out property <string> every: "1";
     in property <bool> bad-confidence;
     in property <bool> bad-overlap;
     in property <bool> bad-every;
-    // 0 automatic, 1 CPU.
     in-out property <int> device;
-    // False where this build has nothing but the CPU.
     in property <bool> gpu: true;
     in property <string> model-info;
     in property <bool> can-start;
-    // Those matching the search.
     in-out property <[ClassRow]> classes;
     in property <int> class-total;
     in property <int> class-chosen;

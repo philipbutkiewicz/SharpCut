@@ -24,18 +24,20 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::core::Interface;
 
 use super::yuv::{Extent, YuvPass};
-use super::{Gpu, Importer};
+use super::{Gpu, Importer, NoHardwareFrames};
 
-/// Full access rights for the shared handles, as DXGI shared resources require for NT handles.
+/// GENERIC_ALL, which DXGI requires for NT handles of shared resources.
 const SHARED_GENERIC_ALL: u32 = 0x1000_0000;
-/// A slot is reused only after its conversion finished; four covers the frames in flight with margin.
+/// A slot is reused after its conversion; four covers the frames in flight with margin.
 const RING: usize = 4;
-/// Windows can hold the GPU queue for seconds while the window is dragged. Frames are then dropped,
-/// waiting once and only polling after that, so the video thread keeps up and audio does not run dry.
+/// A window drag can stall the Windows GPU queue for seconds: drop frames or audio runs dry.
 const SLOT_WAIT: Duration = Duration::from_millis(250);
 
-/// The D3D11 device created on wgpu's adapter, so the decoder and the DX12 device share a GPU.
-/// The first one wins and lives for the process: decoders hold raw references to it.
+const HARDWARE_FRAMES: wgpu::Features = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+    .union(wgpu::Features::TEXTURE_FORMAT_NV12)
+    .union(wgpu::Features::TEXTURE_FORMAT_P010);
+
+/// One D3D11 device per process, for the first adapter; decoders hold raw references to it.
 static SHARED: Mutex<Option<(u64, ID3D11Device)>> = Mutex::new(None);
 
 pub fn open_gpu() -> Result<Gpu, String> {
@@ -50,15 +52,8 @@ pub fn open_gpu_on(backends: wgpu::Backends) -> Result<Gpu, String> {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .map_err(|e| format!("no DX12 adapter: {e}"))?;
-    let need = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
-        | wgpu::Features::TEXTURE_FORMAT_NV12
-        | wgpu::Features::TEXTURE_FORMAT_P010;
-    let missing = need - adapter.features();
-    if !missing.is_empty() {
-        return Err(format!("adapter lacks {missing:?}"));
-    }
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: need,
+        required_features: HARDWARE_FRAMES & adapter.features(),
         required_limits: adapter.limits(),
         ..Default::default()
     }))
@@ -99,7 +94,7 @@ fn open_d3d11_on(gpu: &Gpu) -> Result<ID3D11Device, String> {
         let multithread: ID3D11Multithread = dev
             .cast()
             .map_err(|e| format!("ID3D11Multithread unavailable: {e}"))?;
-        // Decoder and importer both use the immediate context from different threads.
+        // Decoder and importer use the immediate context from different threads.
         let _ = multithread.SetMultithreadProtected(true);
         Ok(dev)
     }
@@ -113,8 +108,7 @@ fn adapter_key(gpu: &Gpu) -> Result<u64, String> {
     Ok(((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64)
 }
 
-/// One D3D11 device per process: decoders and importers must agree on it. A later
-/// call for the same adapter reuses it; a wgpu device on another adapter is an error.
+/// A wgpu device on another adapter is an error: decoders and importers must share one.
 fn shared_d3d11(gpu: &Gpu) -> Result<ID3D11Device, String> {
     let key = adapter_key(gpu)?;
     let mut slot = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -129,16 +123,34 @@ fn shared_d3d11(gpu: &Gpu) -> Result<ID3D11Device, String> {
     }
 }
 
-pub fn create_importer(gpu: &Gpu) -> Result<Box<dyn Importer>, String> {
+/// Where hardware frames cannot be drawn, video is decoded in software.
+pub fn create_importer(gpu: &Gpu) -> Box<dyn Importer> {
+    match create_d3d11_importer(gpu) {
+        Ok(importer) => Box::new(importer),
+        Err(error) => {
+            eprintln!("no hardware video: {error}");
+            sharpcut_media::hw::use_software_only();
+            Box::new(NoHardwareFrames)
+        }
+    }
+}
+
+fn create_d3d11_importer(gpu: &Gpu) -> Result<D3d11Importer, String> {
+    let missing = HARDWARE_FRAMES - gpu.device.features();
+    if !missing.is_empty() {
+        return Err(format!("adapter lacks {missing:?}"));
+    }
     let d3d11 = shared_d3d11(gpu)?;
+    let importer = D3d11Importer::new(gpu.device.clone(), gpu.queue.clone(), d3d11.clone())?;
     // SAFETY: SHARED keeps the device alive for the rest of the process.
     unsafe { sharpcut_media::hw::set_shared_d3d11_device(d3d11.as_raw()) }
         .map_err(|e| format!("register the shared D3D11 device: {e:?}"))?;
-    Ok(Box::new(D3d11Importer::new(
-        gpu.device.clone(),
-        gpu.queue.clone(),
-        d3d11,
-    )?))
+    Ok(importer)
+}
+
+#[cfg(test)]
+pub fn no_zero_copy() -> Option<String> {
+    open_gpu().and_then(|gpu| shared_d3d11(&gpu)).err()
 }
 
 struct Slot {
@@ -154,7 +166,6 @@ struct Ring {
     stuck: bool,
 }
 
-/// A ring slot is reused only after the conversion pass that read it has finished on the GPU.
 struct D3d11Importer {
     device: wgpu::Device,
     d3d11: ID3D11Device,
@@ -164,11 +175,11 @@ struct D3d11Importer {
     fence_value: Mutex<u64>,
     pass: YuvPass,
     ring: Mutex<Option<Ring>>,
-    /// The last import failed because the GPU did not finish in time; any other error clears it.
+    /// The last import failed because the GPU did not finish in time.
     busy: AtomicBool,
 }
 
-// SAFETY: open_d3d11_on enables multithread protection on the device, and this importer uses the context only under the ring mutex.
+// SAFETY: the device is multithread protected and the context is used only under the ring mutex.
 unsafe impl Send for D3d11Importer {}
 unsafe impl Sync for D3d11Importer {}
 
@@ -238,7 +249,7 @@ impl D3d11Importer {
             CPUAccessFlags: 0,
             MiscFlags: (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE).0 as u32,
         };
-        // SAFETY: desc is a fully initialised descriptor and the out pointer is a live local.
+        // SAFETY: desc is fully initialised and the out pointer is a live local.
         let d3d11 = unsafe {
             let mut t = None;
             self.d3d11
@@ -246,7 +257,7 @@ impl D3d11Importer {
                 .map_err(|e| format!("CreateTexture2D: {e}"))?;
             t.ok_or("no texture")?
         };
-        // SAFETY: the shared handle is closed after opening; the resource keeps the memory alive.
+        // SAFETY: the handle is closed after opening; the resource keeps the memory alive.
         let resource: ID3D12Resource = unsafe {
             let handle: HANDLE = d3d11
                 .cast::<IDXGIResource1>()
@@ -268,7 +279,7 @@ impl D3d11Importer {
             height: h,
             depth_or_array_layers: 1,
         };
-        // SAFETY: the resource is a single-mip 2D NV12 or P010 texture of this size on wgpu's device.
+        // SAFETY: a single-mip 2D NV12 or P010 texture of this size on wgpu's device.
         let tex = unsafe {
             let hal = wgpu::hal::dx12::Device::texture_from_raw(
                 resource,
@@ -352,7 +363,7 @@ impl Importer for D3d11Importer {
         let i = ring.next;
         ring.next = (i + 1) % RING;
         let slot = &mut ring.slots[i];
-        // Cleared only once the wait succeeds, so a timed out slot is not overwritten later.
+        // Cleared only once the wait succeeds, so that a timed out slot is not overwritten later.
         if let Some(prev) = slot.last_use.clone() {
             let wait = if ring.stuck {
                 Duration::ZERO
@@ -473,15 +484,18 @@ pub const ENC: super::testing::Encoders = super::testing::Encoders {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gpu::testing::gpu_lock;
+    use crate::gpu::testing::{gpu_lock, skip};
 
     #[test]
     fn importers_share_one_d3d11_device() {
+        if skip("importers_share_one_d3d11_device") {
+            return;
+        }
         let _g = gpu_lock();
         let gpu = open_gpu().unwrap();
         let a = shared_d3d11(&gpu).unwrap();
-        create_importer(&gpu).unwrap();
-        create_importer(&gpu).unwrap();
+        create_d3d11_importer(&gpu).unwrap();
+        create_d3d11_importer(&gpu).unwrap();
         let b = shared_d3d11(&gpu).unwrap();
         assert_eq!(a.as_raw(), b.as_raw());
     }

@@ -225,10 +225,8 @@ fn finished_text_counts_failures() {
             .unwrap()
             .error
     );
-    // Repeated events say nothing more.
     b.event(vec![view(1, JobState::Failed), view(2, JobState::Done)]);
     assert_eq!(b.toasts().len(), 1);
-    // The pill speaks for the list, the toast for the last run.
     b.event(vec![view(1, JobState::Failed), running(3, 0.1)]);
     b.event(vec![view(1, JobState::Failed), view(3, JobState::Done)]);
     assert_eq!(
@@ -260,7 +258,6 @@ fn cancelling_everything_is_silent() {
     ]);
     assert!(b.toasts().is_empty());
     assert_eq!(b.all("Jobs queue finished").len(), 1, "the pill stays");
-    // One that finished is still news.
     b.event(vec![running(3, 0.5), view(4, JobState::Queued)]);
     b.event(vec![view(3, JobState::Done), view(4, JobState::Cancelled)]);
     assert_eq!(b.toasts(), ["Jobs queue finished"]);

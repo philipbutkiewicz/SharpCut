@@ -87,7 +87,6 @@ fi
 
 cargo build --release -p sharpcut-app --manifest-path "$ROOT/Cargo.toml"
 
-# The tree both packages carry.
 TREE=$WORK/tree
 APP=$TREE/usr/lib/sharpcut
 LIB=$APP/lib
@@ -103,9 +102,8 @@ ln -s ../lib/sharpcut/sharpcut "$TREE/usr/bin/sharpcut"
 # The program looks for its licences in a `licenses` folder next to itself.
 ln -s ../../share/doc/sharpcut "$APP/licenses"
 
-# Every library the program needs that is not part of the base system, then theirs in turn. The
-# base system is what the packages take from the user's machine: glibc, the loader, the GPU and
-# window system libraries (they must match the user's drivers).
+# Bundles all but the base system: glibc, loader, GPU and window system libraries, which must
+# match the user's drivers.
 python3 -I "$ROOT/scripts/bundle-libs-linux.py" "$APP/sharpcut" "$LIB" "$DOC" "$FFPREFIX"
 patchelf --set-rpath '$ORIGIN/lib' "$APP/sharpcut"
 for f in "$LIB"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
@@ -156,22 +154,13 @@ if [ -n "$APPIMAGE" ]; then
 	cp "$ROOT/crates/sharpcut-app/assets/icon.png" "$APPDIR/$ID.png"
 	cp -r "$ROOT/packaging/linux/appimage-runtime/licenses" "$APPDIR/usr/share/doc/sharpcut/appimage-runtime"
 	cat "$ROOT/packaging/linux/appimage-runtime/SOURCES.txt" >>"$APPDIR/usr/share/doc/sharpcut/LIBRARY-SOURCES.txt"
-	# A stock 24.04 desktop has no libva. AppRun adds ours only there: a newer system driver needs its own.
-	python3 -I "$ROOT/scripts/bundle-libs-linux.py" --fallback "$APPDIR/usr/lib/sharpcut/sharpcut" \
-		"$APPDIR/usr/lib/sharpcut/va" "$APPDIR/usr/share/doc/sharpcut" libva.so.2 libva-drm.so.2
+	# A stock 24.04 desktop has no libva. FFmpeg opens ours only there: a newer system driver needs its own.
+	python3 -I "$ROOT/scripts/bundle-libs-linux.py" --fallback "$APPDIR/usr/lib/sharpcut/fallback" \
+		"$APPDIR/usr/share/doc/sharpcut" libva.so.2 libva-drm.so.2
 	cat >"$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE=$(dirname "$(readlink -f "$0")")
 APP=$HERE/usr/lib/sharpcut/sharpcut
-# The loader only lists what the program would load.
-needs=$(LD_TRACE_LOADED_OBJECTS=1 "$APP" 2>/dev/null)
-for lib in libva libva-drm; do
-	case $needs in
-	*"$lib.so.2 => not found"*)
-		export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$HERE/usr/lib/sharpcut/va/$lib"
-		;;
-	esac
-done
 # A terminal shows errors itself, and so does whoever runs the command line.
 if [ -t 0 ] || [ -t 1 ] || [ -t 2 ]; then exec "$APP" "$@"; fi
 for arg; do
@@ -258,7 +247,7 @@ if [ -n "$DEB" ]; then
 	[ -n "$SHLIBS" ] || { echo "dpkg-shlibdeps found no dependencies" >&2; exit 1; }
 	# curl is run, the rest is loaded at run time (dlopen): dpkg-shlibdeps sees none of them. mesa-vulkan-drivers draws
 	# without a GPU driver; the VA drivers are Recommends. No "va-driver-all | va-driver": on 26.04 Mesa satisfies va-driver and Intel gets no driver.
-	DLOPEN="curl, libdbus-1-3, libegl1, libgl1, libvulkan1, mesa-vulkan-drivers, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxext6, libxfixes3, libxi6, libxkbcommon-x11-0, libxkbcommon0, libxrender1"
+	DLOPEN="curl, libdbus-1-3, libegl1, libgl1, libva2, libva-drm2, libdrm2, libvulkan1, mesa-vulkan-drivers, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxext6, libxfixes3, libxi6, libxkbcommon-x11-0, libxkbcommon0, libxrender1"
 
 	cat >"$PKG/DEBIAN/control" <<CONTROL
 Package: sharpcut

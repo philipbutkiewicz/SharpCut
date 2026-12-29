@@ -54,7 +54,6 @@ impl Bound {
         std::mem::take(&mut self.sent.lock().unwrap())
     }
 
-    /// The preview requests sent since the last call.
     fn previews(&self) -> Vec<ToolRequest> {
         mock_elapsed_time(Duration::from_millis(500));
         self.take()
@@ -85,7 +84,6 @@ impl Bound {
         }
     }
 
-    /// One ready local input; returns the request it caused.
     fn with_input(&self) -> ToolRequest {
         self.state().invoke_open();
         self.add("/v/a.mp4");
@@ -99,7 +97,6 @@ impl Bound {
     }
 
     fn start_button(&self) -> Option<bool> {
-        // The cut toolbar has a "Start" too; the dialog's comes after it.
         ElementHandle::find_by_accessible_label(&self.win, "Start")
             .filter(|e| e.size().width > 0.0)
             .last()
@@ -266,7 +263,6 @@ fn start_disabled_while_an_issue_blocks() {
     assert_eq!(b.state().get_issues().row_count(), 1);
     b.answer(&r, ready());
 
-    // An input that is still being read.
     b.add("/v/b.mp4");
     assert_eq!(b.start_button(), Some(false));
     let r = b.preview();
@@ -305,7 +301,6 @@ fn drop_choice_resends_preview() {
     assert!(b.streams()[0].on);
     assert_eq!(b.start_button(), Some(false), "nothing left to write");
 
-    // Choices belong to the container they were made for.
     b.state().set_container(2);
     b.state().invoke_changed();
     assert_eq!(remux(&b.preview()), (Container::Mkv, vec![], vec![]));
@@ -390,7 +385,6 @@ fn start_enqueues_then_closes_and_opens_jobs() {
     b.state().invoke_start();
     assert!(b.take().is_empty());
 
-    // Refused: the dialog stays and says why.
     let mut refused = ready();
     refused.issues.push(ToolIssue {
         input: None,

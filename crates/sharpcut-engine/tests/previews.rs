@@ -13,7 +13,7 @@ use sharpcut_media::remote;
 use sharpcut_media::thumb::decode_jpeg;
 use sharpcut_testmedia::{Cont, Kind, generate};
 
-/// Workers are detached, so wait for them or they write into a deleted folder.
+/// Workers are detached: wait, or they write into a deleted folder.
 struct Service(PreviewService);
 
 impl Service {
@@ -80,7 +80,7 @@ fn ffmpeg(args: &[&str], out: &Path) {
     assert!(status.success());
 }
 
-/// Ten minutes with sound: long enough that work is still running when a test acts.
+/// Long enough that work is still running when a test acts.
 fn long(dir: &Path, name: &str) -> PathBuf {
     let path = dir.join(name);
     ffmpeg(
@@ -185,7 +185,7 @@ fn a_second_open_reads_the_cache() {
     assert_eq!(written("scwave"), peaks);
 }
 
-/// Both files are the same size and age, as when an update starts to honour the crop.
+/// Both files have the same size and age, as when an update starts to honour the crop.
 #[test]
 fn a_crop_has_its_own_cached_pictures() {
     use sharpcut_testmedia::{EVEN_CUT, assert_uncut, cropped_clip};

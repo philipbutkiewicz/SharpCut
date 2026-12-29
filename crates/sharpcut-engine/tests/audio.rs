@@ -289,7 +289,6 @@ mod sound_server {
         Some(line.trim_matches('"'))
     }
 
-    /// The PipeWire node of the stream this process plays.
     fn own_stream() -> Option<String> {
         let pid = std::process::id().to_string();
         run("pactl", &["list", "sink-inputs"])

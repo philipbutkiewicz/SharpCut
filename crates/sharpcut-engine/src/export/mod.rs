@@ -31,7 +31,6 @@ use types::{ExportPlan, ExportProgress, ExportReport};
 pub trait ExportExecutor: Send + Sync {
     fn run(&self, plan: &ExportPlan, ctx: &JobCtx<ExportProgress>) -> ExportReport;
 
-    /// `run` as a queued job, which may not write over `protected` files.
     fn run_protected(
         &self,
         plan: &ExportPlan,
@@ -49,7 +48,6 @@ pub struct ClipInput {
     pub index: Arc<PacketIndex>,
     pub params: StreamParams,
     pub streams: Vec<SourceStream>,
-    /// As found on disk now.
     pub size: u64,
     pub mtime_unix_ms: i64,
 }
@@ -60,16 +58,13 @@ pub struct PlanInputs<'a> {
     pub settings: &'a Settings,
     pub probe: &'a dyn VolumeProbe,
     pub now_ms: u64,
-    /// Every project clip, exported or not, with the size and mtime the project recorded.
     pub media: &'a [MediaRef],
     pub project_file: Option<&'a Path>,
-    /// Read only when the request re-encodes.
     pub encoders: &'a [EncoderInfo],
 }
 
 pub use planner::plan;
 
-/// The container of a source file; MKV when it is not recognized.
 pub fn source_container(path: &Path) -> Container {
     same_source::container_of_source(path, "").unwrap_or(Container::Mkv)
 }

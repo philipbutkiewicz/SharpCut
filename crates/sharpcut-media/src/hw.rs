@@ -12,17 +12,14 @@ pub enum HwFallback {
     DecodeError,
 }
 
-/// How to enter H.264 at a keyframe that is no IDR picture, as in open groups and broadcasts. A
-/// decoder that was in use and only flushed counts references differently from the GPU there, and
-/// what follows comes out damaged, without an error: it takes a new one. The leading pictures,
-/// which follow the keyframe but are shown before it, need the group before and are never shown.
+/// H.264 entry at a non-IDR keyframe. A flushed decoder counts references unlike the GPU
+/// and damages the output silently: take a new one. Leading pictures are never shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenGroups {
-    /// Not measured: as any other keyframe.
     Unknown,
     /// Without the leading pictures the references of later ones shift.
     KeepLeading,
-    /// The same, but an intra refresh comes out worse from a new decoder and keeps the old one.
+    /// As `KeepLeading`, but an intra refresh is worse from a new decoder: it keeps the old one.
     KeepLeadingOfWhole,
     /// Decoding the leading pictures fails for good.
     DropLeading,
@@ -35,32 +32,31 @@ pub trait HwBackend {
     fn get_format(&self) -> Option<GetFormat> {
         None
     }
-    /// Whether the decoder's surfaces come from a fixed pool of `EXTRA_HW_FRAMES` spare ones.
-    /// Where they do not, holding many frames costs memory only.
+    /// Surfaces come from a fixed pool of `EXTRA_HW_FRAMES` spares; else holding costs only RAM.
     fn pooled(&self) -> bool {
         true
     }
-    /// The decoder to open for hardware decoding.
+    /// The renderer cannot draw them, so they are always copied to memory.
+    fn copies(&self) -> bool {
+        false
+    }
     fn decoder(&self, id: ff::codec::Id) -> Option<ff::Codec> {
         ff::decoder::find(id)
     }
-    /// Checked before opening, so that a refused stream gets a normal software decoder.
+    /// Checked before opening, so a refused stream gets a normal software decoder.
     fn accepts(&self, _device: &Device, _ctx: &ff::codec::context::Context) -> bool {
         true
     }
-    /// Whether a stream refused while decoding is reported as `HwFailed`, so that the caller opens
-    /// a software decoder. Otherwise the same decoder goes on in software, on one thread.
+    /// Refused while decoding: true reports `HwFailed`, else the same decoder goes on in software.
     fn reports_refusal(&self) -> bool {
         false
     }
-    /// Whether the first picture after a seek waits for the packets that follow it.
     fn delays_pictures(&self) -> bool {
         false
     }
     fn open_groups(&self) -> OpenGroups {
         OpenGroups::Unknown
     }
-    /// Whether the renderer can draw this frame as it is.
     fn renders(&self, _frame: &ff::frame::Video) -> bool {
         true
     }
@@ -71,18 +67,21 @@ pub fn surfaces_pooled() -> bool {
 }
 
 pub fn backend() -> &'static dyn HwBackend {
+    #[cfg(target_os = "linux")]
+    if RENDERER.get().is_none() {
+        return &platform::Nvdec;
+    }
     &platform::Native
 }
 
-/// Decoder surfaces the caller may hold on top of what the codec needs. Without
-/// extras, a caller keeping hardware frames alive exhausts the pool and decode
-/// fails. Must cover the largest number of frames held at once.
+/// Must cover the most frames held at once, or the pool runs out and decode fails.
 pub const EXTRA_HW_FRAMES: i32 = 32;
 
 pub struct Device(*mut ffi::AVBufferRef);
 
 // SAFETY: AVBufferRef is reference counted with atomic counts and the device is only read.
 unsafe impl Send for Device {}
+unsafe impl Sync for Device {}
 
 impl Drop for Device {
     fn drop(&mut self) {
@@ -97,17 +96,58 @@ fn open_device(kind: ffi::AVHWDeviceType) -> Result<Device, MediaError> {
         return open_shared_d3d11(device);
     }
     #[cfg(target_os = "linux")]
+    if kind == ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA {
+        static CARD: std::sync::OnceLock<Option<Device>> = std::sync::OnceLock::new();
+        return shared(&CARD, open_card);
+    }
+    #[cfg(target_os = "linux")]
     let name = RENDERER.get().ok_or(MediaError::Decode)?.node.as_ptr();
     #[cfg(not(target_os = "linux"))]
     let name = std::ptr::null();
+    create_device(kind, name)
+}
+
+fn create_device(
+    kind: ffi::AVHWDeviceType,
+    name: *const std::ffi::c_char,
+) -> Result<Device, MediaError> {
     let mut ptr = std::ptr::null_mut();
-    // SAFETY: ptr is a valid out pointer; name is null or a static string, null options are allowed.
+    // SAFETY: valid out pointer; `name` is null or a string, null options are allowed.
     let r = unsafe { ffi::av_hwdevice_ctx_create(&mut ptr, kind, name, std::ptr::null_mut(), 0) };
     if r < 0 {
         Err(MediaError::Decode)
     } else {
         Ok(Device(ptr))
     }
+}
+
+/// A failure is remembered too.
+#[cfg(target_os = "linux")]
+fn shared(
+    slot: &std::sync::OnceLock<Option<Device>>,
+    open: impl FnOnce() -> Result<Device, MediaError>,
+) -> Result<Device, MediaError> {
+    let device = slot.get_or_init(|| open().ok());
+    let device = device.as_ref().ok_or(MediaError::Decode)?;
+    // SAFETY: the slot keeps its reference for good.
+    let new = unsafe { ffi::av_buffer_ref(device.0) };
+    if new.is_null() {
+        Err(MediaError::Decode)
+    } else {
+        Ok(Device(new))
+    }
+}
+
+/// Without FFmpeg's error lines: most machines have no NVIDIA driver.
+#[cfg(target_os = "linux")]
+fn open_card() -> Result<Device, MediaError> {
+    // SAFETY: the level is one atomic number.
+    let level = unsafe { ffi::av_log_get_level() };
+    unsafe { ffi::av_log_set_level(ffi::AV_LOG_QUIET) };
+    let kind = ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA;
+    let device = create_device(kind, std::ptr::null());
+    unsafe { ffi::av_log_set_level(level) };
+    device
 }
 
 #[cfg(target_os = "linux")]
@@ -119,11 +159,8 @@ struct Renderer {
 #[cfg(target_os = "linux")]
 static RENDERER: std::sync::OnceLock<Renderer> = std::sync::OnceLock::new();
 
-/// Makes every decoder attached afterwards use the GPU behind this DRM render node, the one that
-/// draws. Without a renderer, or when `takes` refuses the first frame of a stream, decoding is in
-/// software: copying the frames to the CPU is slower. Call before any decoder is built.
-///
-/// The first renderer wins. A later one on the same node is a no-op, on another node an error.
+/// The DRM node that draws; without a renderer an NVIDIA card. Call before any decoder is built.
+/// The first wins; the same node again is a no-op, another one an error.
 #[cfg(target_os = "linux")]
 pub fn set_renderer(
     node: std::ffi::CString,
@@ -142,8 +179,6 @@ pub fn set_renderer(
 
 static RENDER_FAILURES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// For a renderer that could not draw a frame although it took the first one of its kind. Every
-/// hardware decoder open now is then to be replaced, see `VideoDecoder::renderer_lost`.
 pub fn renderer_failed() {
     RENDER_FAILURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
@@ -152,8 +187,14 @@ pub(crate) fn render_failures() -> u64 {
     RENDER_FAILURES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The DRM render nodes of this machine, the renderer's first. FFmpeg given no node stops at the
-/// first one, even when its driver has no VAAPI: try each of these instead.
+static SOFTWARE_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For good, and for decoders built from now on: nothing can draw their hardware frames.
+pub fn use_software_only() {
+    SOFTWARE_ONLY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The renderer's first. FFmpeg given no node stops at the first one, even without VAAPI.
 #[cfg(target_os = "linux")]
 pub fn render_nodes() -> Vec<std::ffi::CString> {
     let found = std::fs::read_dir("/dev/dri").into_iter().flatten();
@@ -174,7 +215,6 @@ fn order_nodes(
         .into_iter()
         .map(|n| std::ffi::CString::new(format!("/dev/dri/renderD{n}")).unwrap())
         .collect();
-    // A stable sort, so the others keep their order.
     nodes.sort_by_key(|n| Some(n) != first.as_ref());
     nodes
 }
@@ -202,16 +242,10 @@ fn register_device(slot: &mut Option<usize>, device: usize) -> Result<(), Shared
 #[cfg(windows)]
 static SHARED_D3D11: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
 
-/// Makes every decoder attached afterwards use this `ID3D11Device`, so the
-/// renderer can read the decoded textures. Call before any decoder is built.
-///
-/// The first registration wins. Registering the same device again is a no-op
-/// and safe from any thread; a different device, or null, is an error and
-/// leaves the first one in place.
+/// First registration wins; the same device again is fine, another or null is an error.
 ///
 /// # Safety
-/// `device` must be a valid `ID3D11Device` that the caller keeps alive for the
-/// rest of the process. Each decoder takes its own reference with `AddRef`.
+/// `device` must be a valid `ID3D11Device` kept alive for the rest of the process.
 #[cfg(windows)]
 pub unsafe fn set_shared_d3d11_device(
     device: *mut std::ffi::c_void,
@@ -226,10 +260,7 @@ fn shared_d3d11() -> Option<*mut std::ffi::c_void> {
 
 #[cfg(windows)]
 fn open_shared_d3d11(device: *mut std::ffi::c_void) -> Result<Device, MediaError> {
-    // SAFETY: the registered device is a live COM object (caller contract of
-    // `set_shared_d3d11_device`). Slot 1 of the IUnknown vtable is AddRef;
-    // FFmpeg releases the reference when the device context is freed. FFmpeg
-    // installs its default lock callbacks during init.
+    // SAFETY: live COM object per the caller contract; slot 1 is AddRef, FFmpeg releases it.
     unsafe {
         let buf = ffi::av_hwdevice_ctx_alloc(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA);
         if buf.is_null() {
@@ -243,6 +274,7 @@ fn open_shared_d3d11(device: *mut std::ffi::c_void) -> Result<Device, MediaError
         let hw = (*((*buf).data as *mut ffi::AVHWDeviceContext)).hwctx
             as *mut ffi::AVD3D11VADeviceContext;
         (*hw).device = device as *mut _;
+        // FFmpeg installs its own lock callbacks in av_hwdevice_ctx_init.
         if ffi::av_hwdevice_ctx_init(buf) < 0 {
             return Err(MediaError::Decode);
         }
@@ -284,8 +316,7 @@ fn pixel_format_ok(params: &ff::codec::Parameters) -> bool {
         .any(|f| *f as i32 == format)
 }
 
-/// True when the stream can be decoded in hardware on this target. The
-/// authoritative answer only exists once the first frame arrives.
+/// The real answer only exists once the first frame arrives.
 pub fn supports(params: &ff::codec::Parameters) -> bool {
     let b = backend();
     let Some(kind) = b.device_type() else {
@@ -295,6 +326,9 @@ pub fn supports(params: &ff::codec::Parameters) -> bool {
 }
 
 pub fn attach(ctx: &mut ff::codec::context::Context) -> Result<(), MediaError> {
+    if SOFTWARE_ONLY.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(MediaError::Decode);
+    }
     let b = backend();
     let kind = b.device_type().ok_or(MediaError::Decode)?;
     let device = open_device(kind)?;
@@ -305,7 +339,9 @@ pub fn attach(ctx: &mut ff::codec::context::Context) -> Result<(), MediaError> {
     unsafe {
         let c = ctx.as_mut_ptr();
         (*c).hw_device_ctx = ffi::av_buffer_ref(device.0);
-        (*c).extra_hw_frames = EXTRA_HW_FRAMES;
+        if !b.copies() {
+            (*c).extra_hw_frames = EXTRA_HW_FRAMES;
+        }
         if let Some(cb) = b.get_format() {
             (*c).get_format = Some(cb);
         }
@@ -319,9 +355,8 @@ pub fn is_hw_frame(frame: &ff::frame::Video) -> bool {
 
 pub fn download(frame: &ff::frame::Video) -> Result<ff::frame::Video, MediaError> {
     let mut out = ff::frame::Video::empty();
-    // The transfer copies pixels only: without the properties the colour range is lost, and
-    // cropping on the left and top is still pending on a hardware frame.
-    // SAFETY: both pointers come from live frames; the transfer allocates out's buffers.
+    // The transfer copies pixels only: without props the colour range and pending crop are lost.
+    // SAFETY: both frames are live; the transfer allocates `out`'s buffers.
     let ok = unsafe {
         ffi::av_hwframe_transfer_data(out.as_mut_ptr(), frame.as_ptr(), 0) >= 0
             && ffi::av_frame_copy_props(out.as_mut_ptr(), frame.as_ptr()) >= 0
@@ -340,8 +375,7 @@ mod platform {
 
     pub struct Native;
 
-    /// Falls back to the first (software) format when VideoToolbox is not
-    /// offered, so the decoder can notice and drop to software.
+    /// Without VideoToolbox takes the first (software) format; the decoder notices and drops.
     unsafe extern "C" fn pick_format(
         _: *mut ffi::AVCodecContext,
         mut fmts: *const ffi::AVPixelFormat,
@@ -385,8 +419,8 @@ mod platform {
 
     pub struct Native;
 
-    // FFmpeg's default get_format picks D3D11 and builds the frame pool itself,
-    // and silently yields software frames when D3D11VA cannot decode the stream.
+    // FFmpeg's get_format builds the D3D11 pool and silently gives software frames where
+    // D3D11VA cannot decode the stream.
     impl HwBackend for Native {
         fn device_type(&self) -> Option<ffi::AVHWDeviceType> {
             Some(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA)
@@ -410,28 +444,41 @@ mod platform {
 
     const VA_ENTRYPOINT_VLD: c_int = 1;
 
-    #[link(name = "va")]
-    unsafe extern "C" {
-        fn vaMaxNumEntrypoints(display: *mut c_void) -> c_int;
-        fn vaQueryConfigEntrypoints(
-            display: *mut c_void,
-            profile: c_int,
-            entrypoints: *mut c_int,
-            count: *mut c_int,
-        ) -> c_int;
+    type MaxNumEntrypoints = unsafe extern "C" fn(*mut c_void) -> c_int;
+    type QueryConfigEntrypoints =
+        unsafe extern "C" fn(*mut c_void, c_int, *mut c_int, *mut c_int) -> c_int;
+
+    /// Not linked: the system may lack libva.
+    fn libva() -> Option<(MaxNumEntrypoints, QueryConfigEntrypoints)> {
+        // SAFETY: the names are valid, and the types are those of va.h.
+        unsafe {
+            let flags = libc::RTLD_LAZY | libc::RTLD_NOLOAD;
+            let library = libc::dlopen(c"libva.so.2".as_ptr(), flags);
+            if library.is_null() {
+                return None;
+            }
+            let max = libc::dlsym(library, c"vaMaxNumEntrypoints".as_ptr());
+            let query = libc::dlsym(library, c"vaQueryConfigEntrypoints".as_ptr());
+            libc::dlclose(library);
+            if max.is_null() || query.is_null() {
+                return None;
+            }
+            Some((
+                std::mem::transmute::<*mut c_void, MaxNumEntrypoints>(max),
+                std::mem::transmute::<*mut c_void, QueryConfigEntrypoints>(query),
+            ))
+        }
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) enum Match {
         /// A `VAProfile` (va.h).
         Profile(c_int),
-        /// The container does not say which profile it is: FFmpeg finds out while decoding.
         Unknown,
         Never,
     }
 
-    /// As FFmpeg matches them (`vaapi_profile_map`), without the HEVC extensions: those are
-    /// other chroma formats and depths, which `pixel_format_ok` leaves out.
+    /// As FFmpeg's `vaapi_profile_map`, minus HEVC extensions, which `pixel_format_ok` excludes.
     pub(super) fn va_profile(id: ffi::AVCodecID, profile: c_int) -> Match {
         use ffi::AVCodecID::*;
         Match::Profile(match (id, profile) {
@@ -469,6 +516,14 @@ mod platform {
         })
     }
 
+    /// The default AV1 decoder (libdav1d) has no hardware; FFmpeg's own has no software fallback.
+    fn find_decoder(id: ff::codec::Id) -> Option<ff::Codec> {
+        match id {
+            ff::codec::Id::AV1 => ff::decoder::find_by_name("av1"),
+            _ => ff::decoder::find(id),
+        }
+    }
+
     // FFmpeg's default get_format picks VAAPI and builds the frame pool itself.
     impl HwBackend for Native {
         fn device_type(&self) -> Option<ffi::AVHWDeviceType> {
@@ -481,17 +536,11 @@ mod platform {
         fn pooled(&self) -> bool {
             false
         }
-        /// The default AV1 decoder is libdav1d, which has no hardware support. FFmpeg's own has
-        /// nothing else: without VAAPI it fails instead of decoding in software.
         fn decoder(&self, id: ff::codec::Id) -> Option<ff::Codec> {
-            match id {
-                ff::codec::Id::AV1 => ff::decoder::find_by_name("av1"),
-                _ => ff::decoder::find(id),
-            }
+            find_decoder(id)
         }
         fn accepts(&self, device: &Device, ctx: &ff::codec::context::Context) -> bool {
-            // SAFETY: the device was opened as VAAPI, so its context holds a live display. The
-            // list has the room libva asks for.
+            // SAFETY: a VAAPI device holds a live display; the list has the room libva asks for.
             unsafe {
                 let c = ctx.as_ptr();
                 let profile = match va_profile((*c).codec_id, (*c).profile) {
@@ -502,9 +551,12 @@ mod platform {
                 let hw = (*((*device.0).data as *const ffi::AVHWDeviceContext)).hwctx
                     as *const ffi::AVVAAPIDeviceContext;
                 let display: *mut c_void = (*hw).display;
-                let mut list = vec![0; vaMaxNumEntrypoints(display).max(0) as usize];
+                let Some((max_entrypoints, query_entrypoints)) = libva() else {
+                    return false;
+                };
+                let mut list = vec![0; max_entrypoints(display).max(0) as usize];
                 let mut count = 0;
-                vaQueryConfigEntrypoints(display, profile, list.as_mut_ptr(), &mut count) == 0
+                query_entrypoints(display, profile, list.as_mut_ptr(), &mut count) == 0
                     && list
                         .iter()
                         .take(count as usize)
@@ -522,6 +574,45 @@ mod platform {
         }
         fn renders(&self, frame: &ff::frame::Video) -> bool {
             RENDERER.get().is_some_and(|r| (r.takes)(frame))
+        }
+    }
+
+    /// NVIDIA's driver has no VAAPI.
+    pub struct Nvdec;
+
+    impl HwBackend for Nvdec {
+        fn device_type(&self) -> Option<ffi::AVHWDeviceType> {
+            Some(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA)
+        }
+        fn frame_format(&self) -> ff::format::Pixel {
+            ff::format::Pixel::CUDA
+        }
+        fn copies(&self) -> bool {
+            true
+        }
+        fn pooled(&self) -> bool {
+            false
+        }
+        fn decoder(&self, id: ff::codec::Id) -> Option<ff::Codec> {
+            find_decoder(id)
+        }
+        fn accepts(&self, _: &Device, ctx: &ff::codec::context::Context) -> bool {
+            // FFmpeg rounds a CUDA frame's size up to even, and its chroma rows down.
+            // SAFETY: plain field reads of a valid context.
+            unsafe { (*ctx.as_ptr()).width % 2 == 0 && (*ctx.as_ptr()).height % 2 == 0 }
+        }
+        fn renders(&self, frame: &ff::frame::Video) -> bool {
+            // Odd after the container's crop: the last chroma row would not be copied.
+            frame.height().is_multiple_of(2)
+        }
+        fn reports_refusal(&self) -> bool {
+            true
+        }
+        fn delays_pictures(&self) -> bool {
+            true
+        }
+        fn open_groups(&self) -> OpenGroups {
+            OpenGroups::KeepLeading
         }
     }
 }
@@ -560,6 +651,69 @@ mod tests {
         assert_eq!(order(Some(c"/dev/dri/renderD129")), ["129", "128", "130"]);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn vaapi_is_preferred_once_a_renderer_is_registered() {
+        let now = || (backend().device_type(), backend().copies());
+        let cuda = ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA;
+        let vaapi = ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI;
+        assert_eq!(now(), (Some(cuda), true));
+        set_renderer(c"/dev/dri/none".into(), |_| true).unwrap();
+        assert_eq!(now(), (Some(vaapi), false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nvdec_takes_no_odd_size() {
+        let device = Device(std::ptr::null_mut());
+        let mut ctx = ff::codec::context::Context::new();
+        for (size, taken) in [((640, 480), true), ((853, 480), false), ((640, 479), false)] {
+            // SAFETY: the context is valid and ours.
+            unsafe { ((*ctx.as_mut_ptr()).width, (*ctx.as_mut_ptr()).height) = size };
+            assert_eq!(platform::Nvdec.accepts(&device, &ctx), taken, "{size:?}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nvdec_frames_cropped_to_an_odd_height_are_refused() {
+        let mut frame = ff::frame::Video::empty();
+        for (width, height, taken) in [(640, 480, true), (853, 480, true), (640, 479, false)] {
+            frame.set_width(width);
+            frame.set_height(height);
+            assert_eq!(platform::Nvdec.renders(&frame), taken, "{width}x{height}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_device_that_does_not_open_is_tried_once() {
+        let (slot, tries) = (std::sync::OnceLock::new(), std::cell::Cell::new(0));
+        for _ in 0..3 {
+            let device = shared(&slot, || {
+                tries.set(tries.get() + 1);
+                Err(MediaError::Decode)
+            });
+            assert!(device.is_err());
+        }
+        assert_eq!(tries.get(), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn decoders_share_one_device() {
+        let slot = std::sync::OnceLock::new();
+        // SAFETY: the buffer stands for a device, which is never looked into.
+        let open = || Ok(Device(unsafe { ffi::av_buffer_alloc(1) }));
+        let first = shared(&slot, open).unwrap();
+        let second = shared(&slot, || panic!("opened twice")).unwrap();
+        // SAFETY: both references are live.
+        unsafe {
+            assert_eq!((*first.0).data, (*second.0).data);
+            assert_eq!(ffi::av_buffer_get_ref_count(first.0), 3);
+        }
+    }
+
     #[test]
     fn shared_device_errors_name_their_cause() {
         let mut slot = None;
@@ -585,7 +739,6 @@ mod tests {
         // Baseline without the constraint, which FFmpeg does not try as constrained.
         assert_eq!(va_profile(AV_CODEC_ID_H264, 66), Match::Never);
         assert_eq!(va_profile(AV_CODEC_ID_CINEPAK, 0), Match::Never);
-        // The container did not say: only the stream can tell.
         let unknown = ffi::AV_PROFILE_UNKNOWN;
         assert_eq!(va_profile(AV_CODEC_ID_H264, unknown), Match::Unknown);
     }

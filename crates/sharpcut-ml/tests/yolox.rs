@@ -1,4 +1,4 @@
-//! Real weights and the network: run with `cargo test -p sharpcut-ml -- --ignored`.
+//! Run with `cargo test -p sharpcut-ml -- --ignored`.
 //! `SHARPCUT_DOG_RGB` is a 768x576 RGB24 dump of YOLOX's `assets/dog.jpg`.
 
 use sharpcut_ml::{
@@ -63,7 +63,6 @@ fn downloaded_yolox_finds_the_dog() {
     }
 }
 
-/// The others have no sample picture: they load and run on their real weights.
 #[test]
 #[ignore = "downloads weights"]
 fn downloaded_extras_load_and_run() {

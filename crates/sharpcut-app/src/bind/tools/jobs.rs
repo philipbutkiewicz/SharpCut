@@ -27,7 +27,6 @@ struct View {
     retried: HashSet<i32>,
     /// Seen queued or running since the queue last drained.
     batch: HashSet<i32>,
-    /// The queue as last reported, to rebuild the rows in another language.
     views: Vec<JobView>,
 }
 
@@ -178,7 +177,6 @@ pub fn on_event(win: &MainWindow, event: &ToolEvent) {
         }
     });
     let ended = || views.iter().filter(|j| drained.contains(&(j.id.0 as i32)));
-    // A run that was only cancelled is no news to the one who cancelled it.
     if ended().any(|j| j.state != JobState::Cancelled) {
         let failed = failed_in(ended());
         status::toast(
@@ -193,7 +191,7 @@ fn failed_in<'a>(views: impl Iterator<Item = &'a JobView>) -> i32 {
     views.filter(|j| j.state == JobState::Failed).count() as i32
 }
 
-// The model is changed in place so the list keeps its scroll position.
+// Changed in place so that the list keeps its scroll position.
 fn merge(rows: &VecModel<JobRow>, new: Vec<JobRow>) {
     for i in (0..rows.row_count()).rev() {
         let id = rows.row_data(i).map(|r| r.id);
@@ -279,7 +277,6 @@ fn transfer_text(t: Transfer) -> String {
     }
 }
 
-/// False keeps the app open.
 pub fn may_quit(win: &MainWindow) -> bool {
     let s = win.global::<JobsState>();
     if s.get_active() == 0 {

@@ -127,7 +127,6 @@ pub struct MarkerData {
     pub marker: Marker,
 }
 
-/// The boxes object detection saw in one clip.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DetectionData {
     #[serde(with = "clip_id_serde")]
@@ -138,7 +137,6 @@ pub struct DetectionData {
     pub frames: Vec<FrameBoxes>,
 }
 
-/// One line per clip: a box per line would make a long video's file huge.
 /// `time class score x y w h [class score x y w h]...;time ...`, fractions in 1/10000.
 mod frames_serde {
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
@@ -226,7 +224,6 @@ pub struct Project {
     pub markers: Vec<MarkerData>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub detections: Vec<DetectionData>,
-    /// Where this project's exports go when they go to the working folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_folder: Option<PathBuf>,
 }
@@ -236,10 +233,7 @@ pub enum ProjectError {
     Io(io::Error),
     Syntax(ron::error::SpannedError),
     Serialize(ron::Error),
-    UnsupportedVersion {
-        found: u32,
-    },
-    /// A clip names a protocol that is not allowed.
+    UnsupportedVersion { found: u32 },
     Reference,
 }
 
@@ -287,7 +281,7 @@ impl Project {
         for clip in &mut project.clips {
             match remote::classify(&clip.path).map_err(|_| ProjectError::Reference)? {
                 remote::Reference::Local => {}
-                // Any login or query written into it is dropped, so it is asked for.
+                // Login and query written into the file are dropped, so they are asked for.
                 remote::Reference::Remote => {
                     let text = clip.path.to_str().ok_or(ProjectError::Reference)?;
                     clip.path = remote::file_url(text).map_err(|_| ProjectError::Reference)?;
@@ -297,7 +291,7 @@ impl Project {
         Ok(project)
     }
 
-    /// Media in the project file's own folder is named relative to it.
+    /// Media in the project file's folder is named relative to it.
     fn to_file_text(&self, path: &Path) -> Result<String, ProjectError> {
         let dir = folder(path);
         let mut stored = self.clone();
@@ -379,7 +373,7 @@ impl Project {
             .map(|s| SegmentData {
                 clip: s.clip,
                 start: s.start,
-                // A whole file stays whole when it is relinked to one of another length.
+                // A whole file stays whole when relinked to one of another length.
                 end: match s.end {
                     None => EndSpec::Open,
                     Some(end)
@@ -433,7 +427,6 @@ fn folder(file: &Path) -> PathBuf {
     file.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// `dir` itself is `.`; a folder below it is named relative to it.
 fn inside_folder(path: &Path, dir: &Path) -> Option<PathBuf> {
     let rest = path
         .strip_prefix(dir)

@@ -1,5 +1,3 @@
-//! The Train Model window: labelling, the Python environment and training runs.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -39,7 +37,6 @@ struct Picture {
     height: u32,
 }
 
-/// The run folder of a finished model, and what the model manager said to it.
 type Trained = Result<(PathBuf, Result<String, MlError>), TrainError>;
 
 enum Msg {
@@ -69,7 +66,7 @@ struct Task {
 struct View {
     data: PathBuf,
     dataset: Option<Dataset>,
-    /// Of the open project: paths, then start and length in microseconds.
+    /// Of the open project: paths, then (start, length) in microseconds.
     clips: Vec<PathBuf>,
     spans: Vec<(i64, i64)>,
     position: i64,
@@ -130,7 +127,6 @@ impl View {
     }
 }
 
-/// Tests point this away from the user's data.
 #[doc(hidden)]
 pub fn set_data_dir(dir: PathBuf) {
     with(|v| v.data = dir);
@@ -190,7 +186,6 @@ pub fn bind(win: &MainWindow) {
     });
 }
 
-/// UI thread only.
 pub fn on_session(event: &SessionEvent) {
     with(|v| match event {
         SessionEvent::ProjectState(info) => {
@@ -209,7 +204,6 @@ pub fn on_session(event: &SessionEvent) {
     });
 }
 
-/// False keeps the app open: setup or training would be lost.
 pub fn may_quit(win: &MainWindow) -> bool {
     let busy = with(|v| {
         let busy = (v.setup.is_some() || v.run.is_some()) && !v.quit_confirmed;
@@ -396,7 +390,6 @@ fn clear_picture(win: &MainWindow) {
     s.set_previewing(false);
 }
 
-/// Classes, the frame count and the boxes of the frame on screen.
 fn show_dataset(win: &MainWindow) {
     let s = win.global::<TrainingState>();
     let frame = usize::try_from(s.get_frame_index()).ok();
@@ -469,7 +462,6 @@ fn show_blocked(win: &MainWindow) {
         .set_blocked(blocked.unwrap_or(1));
 }
 
-/// Runs a dataset change and shows its outcome.
 fn change(win: &MainWindow, f: impl FnOnce(&mut Dataset) -> Result<(), DatasetError>) -> bool {
     let result = with(|v| v.dataset.as_mut().map(f)).flatten();
     let code = match result {
@@ -730,7 +722,6 @@ fn clock(seconds: f64) -> String {
     )
 }
 
-/// The picture `seconds` into the file, upright with square pixels.
 fn grab(path: &Path, info: &MediaInfo, seconds: f64) -> Option<Picture> {
     let start = info.start.to_seconds();
     let micros = ((start + seconds) * 1e6).round() as i64;
@@ -872,8 +863,7 @@ fn show_setup(win: &MainWindow) {
     show_blocked(win);
 }
 
-/// The environment and its lock. None while this window uses it, or with a
-/// message while another one does.
+/// `None` while this window uses it, or with a message while another one does.
 fn lock_env(win: &MainWindow) -> Option<(Env, SetupLock)> {
     let env = with(|v| (v.setup.is_none() && v.run.is_none()).then(|| v.env())).flatten()?;
     match env.lock() {
@@ -1008,7 +998,6 @@ fn reinstall(win: &MainWindow) {
     }
 }
 
-/// A folder name from the model name, unique by the second.
 fn run_name(name: &str) -> String {
     let clean: String = name
         .chars()
@@ -1092,7 +1081,6 @@ fn start(win: &MainWindow) {
             let result = run::train(&env, &dataset, &dir, &config, &stop, &held, &mut |event| {
                 let _ = send.send(Msg::Train(event));
             });
-            // Python has ended.
             drop(lock);
             let result = result.map(|model| {
                 let added = ModelStore::new(models).import(&model);

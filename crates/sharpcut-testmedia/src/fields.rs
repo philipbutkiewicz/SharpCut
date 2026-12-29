@@ -1,7 +1,5 @@
-//! Interlaced H.264 whose fields are pictures of their own, as in broadcasts. No encoder at hand
-//! writes it, so the pictures of a progressive stream are relabelled: every two become the fields
-//! of one frame. Coefficients are then read in the other scan order, which roughens the picture
-//! but is valid, and the same for every decoder.
+//! Relabels progressive pictures as field pairs, which no encoder at hand writes.
+//! Coefficients are read in the other scan order: rough, but valid and decoder independent.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -46,7 +44,6 @@ impl Out {
         self.u(value + 1, n + 1);
     }
 
-    /// The rest of `from`, stop bit included.
     fn finish(mut self, mut from: Bits) -> Vec<u8> {
         let last = from.data.iter().rposition(|b| *b != 0).unwrap();
         let end = last * 8 + 8 - from.data[last].trailing_zeros() as usize;
@@ -61,7 +58,6 @@ impl Out {
     }
 }
 
-/// The NAL units of an Annex B stream, without emulation prevention.
 fn nals(stream: &[u8]) -> Vec<Vec<u8>> {
     let mut starts = Vec::new();
     for i in 0..stream.len().saturating_sub(3) {
@@ -102,8 +98,6 @@ fn write_nal(to: &mut Vec<u8>, nal: &[u8]) {
     }
 }
 
-/// Two seconds of 640x384 at 25 frames per second in MPEG-TS, one field per packet. Every frame
-/// can be decoded alone: its first field is an IDR picture, its second one is not.
 pub fn field_clip(dst: &Path) -> PathBuf {
     let raw = dst.with_extension("h264");
     let status = Command::new(ffmpeg_bin())

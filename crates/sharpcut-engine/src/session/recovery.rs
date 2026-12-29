@@ -1,31 +1,24 @@
-//! The recovery copy of the open project, and the offer of those left behind.
-
 use super::*;
 
 use std::panic::{self, AssertUnwindSafe};
 
 use crate::recovery::{self, Claim, Recovery, file_stamp};
 
-/// What `Recovery` asks about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecoveryOffer {
-    /// The project file's name without its extension.
     pub name: String,
     pub saved_unix_ms: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryAnswer {
-    /// Opens the copy as its project, with unsaved changes.
     Restore,
     Discard,
-    /// Leaves it for the next start.
     Keep,
 }
 
 #[derive(Default)]
 pub(super) struct Offers {
-    /// Set by `CheckRecovery`: only then are copies written and offered.
     on: bool,
     queue: VecDeque<(Claim, Recovery)>,
 }
@@ -36,7 +29,6 @@ impl Offers {
     }
 }
 
-/// What a project holds that counts as a change; view and audio track do not.
 pub(super) fn content(project: &Project) -> Project {
     let mut p = project.clone();
     p.view = ViewState::default();
@@ -72,7 +64,6 @@ impl Controller {
         };
         match answer {
             RecoveryAnswer::Restore => {
-                // The others wait for the next start.
                 self.offers.queue.clear();
                 self.emit(SessionEvent::Recovery(None));
                 self.restore(claim, copy);
@@ -109,7 +100,6 @@ impl Controller {
         self.invalidate_scans();
         let _ = self.store.touch_recent(&original);
         self.emit(SessionEvent::Recents(self.store.recents()));
-        // Only the file the changes are based on is the app's to replace; any other is backed up.
         if base.is_some() && file_stamp(&original) == base {
             self.owned.insert(original.clone());
         } else {
@@ -127,7 +117,6 @@ impl Controller {
         }
     }
 
-    /// With auto-save off: the copy takes the unsaved changes, or goes when there are none.
     pub(super) fn keep_copy(&mut self) {
         if !self.offers.on {
             return;
@@ -165,7 +154,6 @@ impl Controller {
         }
     }
 
-    /// `project` is what the project's own file now holds.
     pub(super) fn saved_as(&mut self, project: &Project) {
         if let Some(l) = self.loaded.as_mut() {
             l.saved = Some(content(project));
@@ -180,15 +168,12 @@ impl Controller {
         }
     }
 
-    /// Discard was answered for `cmd`: the copy goes if `cmd` drops the project, and stays with
-    /// all it holds if it does not. Edits made after the answer are not covered by it.
     pub(super) fn discard_then(&mut self, cmd: UiCommand, edits: Option<u64>) {
         if edits == Some(self.edits)
             && let Some(l) = self.loaded.as_mut()
         {
             l.discarded = true;
         }
-        // A panic must not leave the flag set: quitting would take the copy.
         let ran = panic::catch_unwind(AssertUnwindSafe(|| self.run_command(cmd)));
         if self
             .loaded
@@ -202,7 +187,6 @@ impl Controller {
         }
     }
 
-    /// Before the open project goes away.
     pub(super) fn drop_discarded(&mut self) {
         if self.loaded.as_ref().is_some_and(|l| l.discarded) {
             self.remove_copy();

@@ -1,5 +1,3 @@
-//! A note of each format changed, so that a run that dies can be undone by the next one.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

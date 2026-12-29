@@ -1,0 +1,499 @@
+Registers restored from where they were saved, nothing stored below the stack pointer, and each page of a large stack block touched (Windows).
+
+diff --git a/source/decore/arm64/alf_arm64.S b/source/decore/arm64/alf_arm64.S
+index 9998073..3a09b2d 100644
+--- a/source/decore/arm64/alf_arm64.S
++++ b/source/decore/arm64/alf_arm64.S
+@@ -46,10 +46,10 @@
+ function uavs3d_alf_one_lcu_arm64
+ 
+     //x19-x28 are callee-saved registers 
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+-    stp x23, x24, [sp, #-48]
+     sub sp, sp, #48
++    stp x19, x20, [sp, #32]
++    stp x21, x22, [sp, #16]
++    stp x23, x24, [sp]
+ 
+     ld1 {v2.4s, v3.4s}, [x6]        // load coef[0-7]
+     xtn v0.4h, v2.4s
+@@ -194,10 +194,10 @@ alf_arm64_loop_x:
+     cmp   w8, w5
+     blt   alf_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #32]
++    ldp x21, x22, [sp, #16]
++    ldp x23, x24, [sp]
+     add sp, sp, #48
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+-    ldp x23, x24, [sp, #-48]
+ 
+ ret
+ 
+@@ -206,9 +206,9 @@ ret
+  *  dst->x0, i_dst->x1, src->x2, i_src->x3, lcu_width->x4, lcu_height->x5, coef->x6
+  ***************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_chroma_arm64
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+     sub sp, sp, #32
++    stp x19, x20, [sp, #16]
++    stp x21, x22, [sp]
+ 
+     ld1 {v2.4s, v3.4s, v4.4s, v5.4s}, [x6], #64
+     ld1 {v6.4s}, [x6]
+@@ -358,9 +358,9 @@ alf_chroma_arm64_loop_x:
+     cmp w8, w5
+     blt alf_chroma_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #16]
++    ldp x21, x22, [sp]
+     add sp, sp, #32
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+ 
+ ret
+ 
+@@ -369,9 +369,9 @@ ret
+  *  dst->x0, i_dst->x1, src->x2, i_src->x3, lcu_width->x4, lcu_height->x5, coef->x6
+  *******************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_one_chroma_arm64
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+     sub sp, sp, #32
++    stp x19, x20, [sp, #16]
++    stp x21, x22, [sp]
+ 
+     mov w10, #0x00ff
+     dup v31.8h, w10                     // mask_uv
+@@ -512,9 +512,9 @@ alf_one_chroma_arm64_loop_x:
+     cmp w8, w5
+     blt alf_one_chroma_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #16]
++    ldp x21, x22, [sp]
+     add sp, sp, #32
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+ 
+ ret
+ 
+@@ -527,10 +527,10 @@ ret
+ function uavs3d_alf_one_lcu_arm64
+ 
+     //x19-x28 are callee-saved registers
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+-    stp x23, x24, [sp, #-48]
+     sub sp, sp, #48
++    stp x19, x20, [sp, #32]
++    stp x21, x22, [sp, #16]
++    stp x23, x24, [sp]
+ 
+     ld1 {v2.4s, v3.4s}, [x6]        // load coef[0-7]
+     xtn v0.4h, v2.4s
+@@ -665,10 +665,10 @@ alf_arm64_loop_x:
+     cmp   w8, w5
+     blt   alf_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #32]
++    ldp x21, x22, [sp, #16]
++    ldp x23, x24, [sp]
+     add sp, sp, #48
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+-    ldp x23, x24, [sp, #-48]
+ 
+     ret
+ 
+@@ -678,7 +678,7 @@ alf_arm64_loop_x:
+  ***************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_chroma_arm64
+     sub sp, sp, #48
+-    sub x9, sp, #16
++    add x9, sp, #32
+     stp x19, x20, [sp]
+     stp x21, x22, [sp, #16]
+     st1 {v8.2d}, [x9]
+@@ -867,9 +867,9 @@ alf_chroma_arm64_loop_x:
+  *  dst->x0, i_dst->x1, src->x2, i_src->x3, lcu_width->x4, lcu_height->x5, coef->x6
+  *******************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_one_chroma_arm64
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+     sub sp, sp, #32
++    stp x19, x20, [sp, #16]
++    stp x21, x22, [sp]
+ 
+     mov w10, #0x00ff
+     dup v27.8h, w10                     // mask_uv
+@@ -1022,9 +1022,9 @@ alf_one_chroma_arm64_loop_x:
+     cmp w8, w5
+     blt alf_one_chroma_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #16]
++    ldp x21, x22, [sp]
+     add sp, sp, #32
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+ 
+     ret
+ 
+@@ -1039,10 +1039,10 @@ alf_one_chroma_arm64_loop_x:
+ function uavs3d_alf_one_lcu_arm64
+ 
+     //x19-x28 are callee-saved registers
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+-    stp x23, x24, [sp, #-48]
+     sub sp, sp, #48
++    stp x19, x20, [sp, #32]
++    stp x21, x22, [sp, #16]
++    stp x23, x24, [sp]
+ 
+     ld1 {v2.4s, v3.4s}, [x6], #32   // load coef[0-7]
+ 
+@@ -1191,10 +1191,10 @@ alf_arm64_loop_x:
+     cmp   w8, w5
+     blt   alf_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #32]
++    ldp x21, x22, [sp, #16]
++    ldp x23, x24, [sp]
+     add sp, sp, #48
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+-    ldp x23, x24, [sp, #-48]
+ 
+     ret
+ 
+@@ -1204,7 +1204,7 @@ alf_arm64_loop_x:
+  ***************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_chroma_arm64
+     sub sp, sp, #64
+-    sub x9, sp, #32
++    add x9, sp, #32
+     stp x19, x20, [sp]
+     stp x21, x22, [sp, #16]
+     st1 {v8.2d, v9.2d}, [x9]
+@@ -1418,9 +1418,9 @@ alf_chroma_arm64_loop_x:
+  *  dst->x0, i_dst->x1, src->x2, i_src->x3, lcu_width->x4, lcu_height->x5, coef->x6, bit_depth->x7
+  *******************************************************************************************************************************************************/
+ function uavs3d_alf_one_lcu_one_chroma_arm64
+-    stp x19, x20, [sp, #-16]
+-    stp x21, x22, [sp, #-32]
+     sub sp, sp, #32
++    stp x19, x20, [sp, #16]
++    stp x21, x22, [sp]
+ 
+     mov w10, #0x0000ffff
+     dup v28.4s, w10                     // mask_uv
+@@ -1594,9 +1594,9 @@ alf_one_chroma_arm64_loop_x:
+     cmp w8, w5
+     blt alf_one_chroma_arm64_loop_y
+ 
++    ldp x19, x20, [sp, #16]
++    ldp x21, x22, [sp]
+     add sp, sp, #32
+-    ldp x19, x20, [sp, #-16]
+-    ldp x21, x22, [sp, #-32]
+ 
+     ret
+ 
+diff --git a/source/decore/arm64/def_arm64.S b/source/decore/arm64/def_arm64.S
+index 82e267d..984d365 100644
+--- a/source/decore/arm64/def_arm64.S
++++ b/source/decore/arm64/def_arm64.S
+@@ -46,7 +46,21 @@
+     .text
+     .align 4
+     .global \name
++#ifdef __ELF__
+     .type   \name, %function
++#endif
+     \name:
+ .endm
+ #endif
++
++// Windows grows the stack one page at a time: touch each one.
++.macro stack_to_x17
++98:
++    sub sp, sp, #4096
++    cmp sp, x17
++    b.ls 99f
++    str xzr, [sp]
++    b 98b
++99:
++    mov sp, x17
++.endm
+diff --git a/source/decore/arm64/inter_pred_arm64.S b/source/decore/arm64/inter_pred_arm64.S
+index 375f041..dbb0cb2 100644
+--- a/source/decore/arm64/inter_pred_arm64.S
++++ b/source/decore/arm64/inter_pred_arm64.S
+@@ -1840,7 +1840,7 @@ function uavs3d_if_hor_ver_chroma_w16_arm64
+     ldr x15, =2176
+     sub x17, sp, x15                        // (64 + 4)*16*sizeof(short)
+     sub x0, x0, x1                          // src += -1 * i_src;
+-    mov sp, x17
++    stack_to_x17
+ 
+ //--------------------------------
+ // HOR
+@@ -2018,7 +2018,7 @@ function uavs3d_if_hor_ver_chroma_w32_arm64
+     sub x0, x0, x1                          // src -= i_src;
+     lsl x16, x4, #1
+ 
+-    mov sp, x17
++    stack_to_x17
+ 
+     //--------------------------------
+     // HOR
+@@ -2208,7 +2208,7 @@ function uavs3d_if_hor_ver_chroma_w32x_arm64
+     sub x0, x0, x1                          // src -= i_src;
+     lsl x16, x4, #1
+ 
+-    mov sp, x17
++    stack_to_x17
+     //--------------------------------
+     // HOR
+     //--------------------------------
+@@ -2583,7 +2583,7 @@ function uavs3d_if_hor_ver_luma_w8_arm64
+     sub x17, sp, x15
+ 
+     sub x0, x0, x1, lsl #1                  // src -= 3 * i_src;
+-    mov sp,  x17
++    stack_to_x17
+     sub x0, x0, x1
+ 
+     ld1 {v18.d}[0], [x6]
+@@ -2786,7 +2786,7 @@ function uavs3d_if_hor_ver_luma_w16_arm64
+     sub x17, sp, x15
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+-    mov sp, x17
++    stack_to_x17
+     sub x0, x0, x1
+ 
+     ld1 {v18.d}[0], [x6]
+@@ -3019,7 +3019,7 @@ function uavs3d_if_hor_ver_luma_w32_arm64
+     sub x17, sp, x15
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+-    mov sp,  x17
++    stack_to_x17
+     sub x0, x0, x1
+ 
+     ld1 {v18.d}[0], [x6]
+@@ -3221,7 +3221,7 @@ function uavs3d_if_hor_ver_luma_w32x_arm64
+     sub x17, sp, x15
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+-    mov sp, x17
++    stack_to_x17
+     sub x0, x0, x1
+ 
+     ld1 {v18.d}[0], [x6]
+@@ -3733,7 +3733,7 @@ if_hor_luma_w8_loop_y:
+ //src->x0, i_src->x1, dst->x2, i_dst->x3, width->x4, height->x5, coeff->x6, max_val->x7
+ function uavs3d_if_hor_luma_w16_arm64
+     sub sp, sp, #80
+-    sub x8, sp, #16
++    add x8, sp, #64
+     st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp]
+     st1 {v11.2d}, [x8]
+     
+@@ -3822,7 +3822,7 @@ if_hor_luma_w16_loop_y:
+     st1 {v28.8h, v29.8h}, [x2], x3
+     bgt if_hor_luma_w16_loop_y
+ 
+-    st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp], #64
++    ld1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp], #64
+     ld1 {v11.2d}, [sp], #16
+ 
+     ret
+@@ -3831,7 +3831,7 @@ if_hor_luma_w16_loop_y:
+ //src->x0, i_src->x1, dst->x2, i_dst->x3, width->x4, height->x5, coeff->x6, max_val->x7
+ function uavs3d_if_hor_luma_w16x_arm64
+     sub sp, sp, #80
+-    sub x8, sp, #16
++    add x8, sp, #64
+     st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp]
+     st1 {v11.2d}, [x8]
+ 
+@@ -4498,7 +4498,7 @@ if_ver_luma_w16_loop_y:
+ //src->x0, i_src->x1, dst->x2, i_dst->x3, width->x4, height->x5, coeff->x6, max_val->x7
+ function uavs3d_if_ver_luma_w16x_arm64
+     sub sp, sp, #80
+-    sub x8, sp, #16
++    add x8, sp, #64
+     st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp]
+     st1 {v8.2d}, [x8]
+ 
+@@ -4960,7 +4960,7 @@ function uavs3d_if_hor_ver_luma_w4_arm64
+     sub x0, x0, x1, lsl #1              // src += -3 * i_src;
+     sub x17, sp, x15
+     sub x0, x0, x1
+-    mov sp,  x17
++    stack_to_x17
+ 
+     ld1 {v18.d}[0], [x6]
+     abs  v7.8b, v18.8b
+@@ -5274,7 +5274,7 @@ function uavs3d_if_hor_ver_luma_w8_arm64
+     mov x15, #72                            // (64 + 8) * 8 * sizeof(short)
+     lsl x15, x15, #4
+     sub x17, sp, x15
+-    mov sp,  x17
++    stack_to_x17
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+     sub x0, x0, x1
+@@ -5696,7 +5696,7 @@ function uavs3d_if_hor_ver_luma_w16_arm64
+     ldr w8, [sp]                            // max_val
+ 
+     sub sp, sp, #80
+-    sub x9, sp, #16
++    add x9, sp, #64
+     st1 {v10.2d, v11.2d, v12.2d, v13.2d}, [sp]
+     st1 {v14.2d}, [x9]
+ 
+@@ -5707,7 +5707,7 @@ function uavs3d_if_hor_ver_luma_w16_arm64
+     mov x15, #136                           // (128 + 8) * 16 * sizeof(short)
+     lsl x15, x15, #5
+     sub x17, sp, x15
+-    mov sp,  x17
++    stack_to_x17
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+     sub x0, x0, x1
+@@ -6081,7 +6081,7 @@ function uavs3d_if_hor_ver_luma_w32_arm64
+     ldr w8, [sp]
+ 
+     sub sp, sp, #48
+-    sub x9, sp, #16
++    add x9, sp, #32
+     st1 {v8.2d, v9.2d}, [sp]
+     st1 {v10.2d}, [x9]
+ 
+@@ -6092,7 +6092,7 @@ function uavs3d_if_hor_ver_luma_w32_arm64
+     mov x15, #136                           // (128 + 8) * 128 * sizeof(short)
+     lsl x15, x15, #8
+     sub x17, sp, x15
+-    mov sp,  x17
++    stack_to_x17
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+     sub x0, x0, x1
+@@ -6550,7 +6550,7 @@ function uavs3d_if_hor_ver_luma_w32x_arm64
+     ldr w8, [sp]
+ 
+     sub sp, sp, #48
+-    sub x9, sp, #16
++    add x9, sp, #32
+     st1 {v8.2d, v9.2d}, [sp]
+     st1 {v10.2d}, [x9]
+ 
+@@ -6561,7 +6561,7 @@ function uavs3d_if_hor_ver_luma_w32x_arm64
+     mov x15, #136                           // (128 + 8) * 128 * sizeof(short)
+     lsl x15, x15, #8
+     sub x17, sp, x15
+-    mov sp,  x17
++    stack_to_x17
+ 
+     sub x0, x0, x1, lsl #1                  // src += -3 * i_src;
+     sub x0, x0, x1
+@@ -7074,7 +7074,7 @@ function uavs3d_if_hor_ver_chroma_w8_arm64
+     mov x15, #36                            // #68
+     lsl x15, x15, #4
+     sub x17, sp, x15                        // (32 + 4)*8*sizeof(short)
+-    mov sp, x17
++    stack_to_x17
+     sub x0, x0, x1                          // src += -1 * i_src;
+ 
+ //--------------------------------
+@@ -7462,7 +7462,7 @@ function uavs3d_if_hor_ver_chroma_w16_arm64
+     mov x15, #68                            // #68
+     lsl x15, x15, #5
+     sub x17, sp, x15                        // (64 + 4)*16*sizeof(short)
+-    mov sp, x17
++    stack_to_x17
+ 
+     sub x0, x0, x1                          // src += -1 * i_src;
+ //--------------------------------
+@@ -7699,7 +7699,7 @@ function uavs3d_if_hor_ver_chroma_w32_arm64
+     lsl x3, x3, #1
+ 
+     sub sp, sp, #80
+-    sub x9, sp, #16
++    add x9, sp, #64
+     st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp]
+     st1 {v11.2d}, [x9]
+ 
+@@ -7708,7 +7708,7 @@ function uavs3d_if_hor_ver_chroma_w32_arm64
+     mov x15, #68
+     lsl x15, x15, #6
+     sub x17, sp, x15                        // (64 + 4)*32*sizeof(short)
+-    mov sp, x17
++    stack_to_x17
+ 
+     sub x0, x0, x1                          // src += -1 * i_src;
+     lsl x16, x4, #1
+@@ -8109,7 +8109,7 @@ function uavs3d_if_hor_ver_chroma_w32x_arm64
+     lsl x3, x3, #1
+ 
+     sub sp, sp, #80
+-    sub x9, sp, #16
++    add x9, sp, #64
+     st1 {v12.2d, v13.2d, v14.2d, v15.2d}, [sp]
+     st1 {v11.2d}, [x9]
+ 
+@@ -8118,7 +8118,7 @@ function uavs3d_if_hor_ver_chroma_w32x_arm64
+     mov x15, #68
+     lsl x15, x15, #8
+     sub x17, sp, x15                        // (64 + 4)*128*sizeof(short)
+-    mov sp, x17
++    stack_to_x17
+ 
+     sub x0, x0, x1                          // src += -1 * i_src;
+     lsl x16, x4, #1
+diff --git a/source/decore/arm64/intra_pred_chroma_arm64.S b/source/decore/arm64/intra_pred_chroma_arm64.S
+index b12d02a..0399ab9 100644
+--- a/source/decore/arm64/intra_pred_chroma_arm64.S
++++ b/source/decore/arm64/intra_pred_chroma_arm64.S
+@@ -112,12 +112,12 @@ intra_pred_hor_uv_w16:
+ 	b intra_pred_hor_uv_end
+ 
+ intra_pred_hor_uv_w32:
+-    ld1 {v14.4h}, [x0]
++    ld1 {v16.4h}, [x0]
+ 
+-    dup v0.8h, v14.h[3]
+-    dup v4.8h, v14.h[2]
+-    dup v18.8h, v14.h[1]
+-    dup v22.8h, v14.h[0]
++    dup v0.8h, v16.h[3]
++    dup v4.8h, v16.h[2]
++    dup v18.8h, v16.h[1]
++    dup v22.8h, v16.h[0]
+ 
+     sub x0, x0, #8
+ 
+diff --git a/source/decore/arm64/pixel_arm64.S b/source/decore/arm64/pixel_arm64.S
+index 81fa81c..ee11a8f 100644
+--- a/source/decore/arm64/pixel_arm64.S
++++ b/source/decore/arm64/pixel_arm64.S
+@@ -547,10 +547,10 @@ avg_pel_w128_y:
+ //src_y->x0, src_uv->x1, dst->x2, width->x3, height->x4, stride->x5, stridec->x6, dst_stride->x7, uv_shift->x20
+ function uavs3d_conv_fmt_8bit_arm64
+ 
+-    stp x20, x21, [sp, #-16]
+-    stp x22, x23, [sp, #-32]
+-    ldr w20, [sp]
+     sub sp, sp, #32
++    stp x20, x21, [sp, #16]
++    stp x22, x23, [sp]
++    ldr w20, [sp, #32]
+ 
+     and x11, x3, #63            // width % 64
+     and x13, x3, #15            // width % 16

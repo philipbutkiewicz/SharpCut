@@ -1,27 +1,23 @@
-//! FreeDesktop trash specification: whether a file's volume has a trash the `trash` crate can use.
-//! The crate does the moving; this decides between trashing and permanent removal.
+//! Whether the volume has a trash the `trash` crate can use (FreeDesktop spec), else delete.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-/// What the volume's top directory offers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct TopDir {
-    /// `$topdir/.Trash` is a directory, not a symbolic link, with the sticky bit, and holds `$uid`.
+    /// `$topdir/.Trash`: a real directory with the sticky bit, holding `$uid`.
     pub shared_trash: bool,
-    /// `$topdir/.Trash-$uid` exists as a directory.
+    /// `$topdir/.Trash-$uid`
     pub own_trash: bool,
     pub writable: bool,
 }
 
-/// A shared trash is used if it has a folder for the user (the crate makes none), else the user's
-/// own, which may be created in a writable top directory.
+/// A shared trash needs a user folder (the crate makes none); the own one may be created.
 pub(super) fn usable(top: TopDir) -> bool {
     top.shared_trash || top.own_trash || top.writable
 }
 
-/// The mount point holding `path`: the longest one that is a parent of it. `mountinfo` is
-/// `/proc/self/mountinfo`, `path` is absolute and resolved.
+/// The longest mount point that is a parent. `mountinfo` is the file's text, `path` resolved.
 pub(super) fn mount_point(mountinfo: &str, path: &Path) -> Option<PathBuf> {
     mountinfo
         .lines()
@@ -55,7 +51,6 @@ fn unescape(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// An error means it cannot be told.
 pub(super) fn available(path: &Path) -> io::Result<bool> {
     available_by(path, Path::new("/proc/self/mountinfo"), &home_trash()?)
 }
@@ -76,7 +71,7 @@ fn available_by(path: &Path, mountinfo: &Path, home_trash: &Path) -> io::Result<
     let path = std::fs::canonicalize(path)?;
     let mountinfo = std::fs::read_to_string(mountinfo)?;
     let root = mount_point(&mountinfo, &path).ok_or(ErrorKind::NotFound)?;
-    // By mount point like the crate, not by device: the subvolumes of a btrfs disk differ in that.
+    // By mount point like the crate, not device: btrfs subvolumes differ in that.
     let home_trash = resolved(home_trash)?;
     if mount_point(&mountinfo, &home_trash).as_ref() == Some(&root) {
         return Ok(true);
@@ -95,7 +90,6 @@ fn available_by(path: &Path, mountinfo: &Path, home_trash: &Path) -> io::Result<
     }))
 }
 
-/// The path without links, or its nearest parent that exists.
 fn resolved(path: &Path) -> io::Result<PathBuf> {
     for dir in path.ancestors() {
         if let Some(dir) = found(std::fs::canonicalize(dir))? {
@@ -191,7 +185,6 @@ mod tests {
         assert!(available(&file).unwrap());
     }
 
-    /// Its own trash cannot be made there, so only the home trash can take the file.
     #[test]
     fn a_home_trash_on_the_files_volume_is_found() {
         use std::os::unix::fs::{PermissionsExt, symlink};

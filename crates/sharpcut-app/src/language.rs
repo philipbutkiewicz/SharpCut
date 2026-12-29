@@ -14,7 +14,7 @@ pub enum Language {
 }
 
 impl Language {
-    /// English first (the fallback and index 0), the rest by ISO code: this is the picker order.
+    /// English first (the fallback and index 0), then by ISO code: the picker order.
     pub const ALL: [Language; 9] = [
         Language::En,
         Language::De,
@@ -41,7 +41,6 @@ impl Language {
         }
     }
 
-    /// Shown in its own language in every UI language.
     pub fn native_name(self) -> &'static str {
         match self {
             Language::En => "English",
@@ -56,8 +55,7 @@ impl Language {
         }
     }
 
-    /// Empty keeps the platform default. Simplified Chinese needs an explicit family: the default
-    /// fallback for Han picks a Japanese font that lacks many simplified-only characters.
+    /// The default Han font is Japanese and lacks Simplified glyphs. Empty is the default.
     pub fn ui_font_family(self) -> &'static str {
         match self {
             Language::ZhHans if cfg!(target_os = "windows") => "Microsoft YaHei UI",
@@ -70,8 +68,7 @@ impl Language {
         Language::ALL.iter().position(|l| *l == self).unwrap_or(0)
     }
 
-    /// `None` for tags that are not supported (including `C`, `POSIX` and empty).
-    /// Chinese is Simplified only: Traditional tags (`zh-TW`, `zh-HK`, `zh-Hant`) are unsupported.
+    /// Chinese is Simplified only: `zh-TW`, `zh-HK` and `zh-Hant` give `None`, as do `C` and `POSIX`.
     pub fn parse(tag: &str) -> Option<Language> {
         let lower = tag.trim().to_ascii_lowercase();
         let mut parts = lower.split(['-', '_', '.', '@']);
@@ -101,12 +98,10 @@ impl Language {
     }
 }
 
-/// What the machine offers, in the order of precedence after the user's own setting.
 #[derive(Clone, Debug, Default)]
 pub struct Environment {
     pub sharpcut_lang: Option<String>,
     pub os_locales: Vec<String>,
-    /// `LC_ALL`, `LC_MESSAGES`, `LANG` in that order.
     pub posix: [Option<String>; 3],
 }
 
@@ -121,7 +116,6 @@ impl Environment {
     }
 }
 
-/// A source whose value is unsupported is skipped, so the next one still gets its say.
 pub fn resolve(setting: Option<&str>, env: &Environment) -> Language {
     setting
         .and_then(Language::parse)
@@ -145,7 +139,6 @@ pub fn effective(settings: &Settings) -> Language {
     resolve(settings.language.as_deref(), &Environment::read())
 }
 
-/// Switches the strings compiled into the UI and the engine messages at once.
 /// Needs a Slint component to exist: the bundle registers itself on construction.
 pub fn apply(language: Language) {
     crate::message_text::set_language(language);

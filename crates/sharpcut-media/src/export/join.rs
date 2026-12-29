@@ -1,9 +1,5 @@
-//! Whole files joined without re-encoding, tracks mapped per input.
-//!
-//! Every part starts where the video before it ends. Audio is kept contiguous
-//! across a join: the packet that mostly overlaps what is already written is
-//! left out, and a part is moved as a whole by at most half a packet, so the
-//! error never adds up.
+//! A packet mostly overlapping written audio is left out and a part moves at most half a packet,
+//! so the error never adds up.
 
 mod silence;
 
@@ -29,13 +25,12 @@ const US: Rational = Rational::new(1, 1_000_000);
 /// Video packets after which the first shown frame is certainly known.
 const HEAD: u32 = 32;
 
-/// One output audio or subtitle track.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoinTrack {
     pub kind: StreamType,
-    /// Stream index per input; None is silence for audio, nothing for subtitles.
+    /// Stream index per input; `None` is silence for audio, nothing for subtitles.
     pub sources: Vec<Option<usize>>,
-    /// The input whose language and tags the track takes; None is the first in it.
+    /// `None` is the first input in the track.
     pub tags_from: Option<usize>,
 }
 
@@ -45,7 +40,7 @@ pub struct JoinJob {
     pub output: PathBuf,
     pub container: Container,
     pub tracks: Vec<JoinTrack>,
-    /// Chapter title per input; empty for none.
+    /// One per input; empty for none.
     pub chapters: Vec<String>,
 }
 
@@ -78,20 +73,15 @@ fn next(ctx: &mut Input, cancel: CancelCheck) -> Result<Option<ff::Packet>, Medi
     }
 }
 
-/// The video timing of one input, in its own microseconds.
 struct Span {
-    /// First shown instant.
     origin: i64,
-    /// End of the last shown frame.
     end: i64,
-    /// How far decoding starts ahead of showing.
     delay: i64,
 }
 
 struct Video {
     stream: usize,
     tb: Rational,
-    /// Frame duration in ticks, for packets without one.
     frame: i64,
 }
 
@@ -104,7 +94,6 @@ impl Video {
         }
     }
 
-    /// Where the packet's picture stops being shown.
     fn shown_until(&self, p: &ff::Packet) -> Option<i64> {
         p.pts().or(p.dts()).map(|t| t + self.duration(p))
     }
@@ -116,7 +105,6 @@ fn hidden(p: &ff::Packet) -> bool {
     unsafe { (*p.as_ptr()).flags & ff::ffi::AV_PKT_FLAG_DISCARD != 0 }
 }
 
-/// Reads only the head and the tail of the file.
 fn scan(path: &Path, input: usize, v: &Video, cancel: CancelCheck) -> Result<Span, MediaError> {
     let mut ctx = open(path)?;
     let (mut origin, mut end, mut dts, mut seen) = (None::<i64>, 0, None::<i64>, 0);
@@ -156,7 +144,7 @@ fn scan(path: &Path, input: usize, v: &Video, cancel: CancelCheck) -> Result<Spa
                 && let Some(t) = v.shown_until(&p)
             {
                 end = end.max(t);
-                // A seek that did not land on a keyframe may have skipped the last frame.
+                // A seek not landing on a keyframe may have skipped the last frame.
                 tail |= p.is_key();
             }
         }
@@ -178,14 +166,12 @@ fn scan(path: &Path, input: usize, v: &Video, cancel: CancelCheck) -> Result<Spa
     })
 }
 
-/// Where the part being copied lies on the output, in microseconds.
 #[derive(Clone, Copy)]
 struct Part {
     input: usize,
     last: bool,
     start: i64,
     end: i64,
-    /// Output time minus source time.
     shift: i64,
     /// Taken off dts, so that every part decodes equally far ahead.
     early: i64,
@@ -193,17 +179,14 @@ struct Part {
 
 struct Track<'a> {
     job: &'a JoinTrack,
-    /// Output stream key.
     key: usize,
     tb: Rational,
-    /// Audio only: 1 / sample rate.
     samples: Rational,
     frame: i64,
     framing: Framing,
     silence: Option<Silence>,
-    /// End of the audio written so far, in samples.
+    /// In samples.
     cursor: Option<i64>,
-    /// What moves the current part's audio onto the cursor.
     offset: Option<i64>,
 }
 
@@ -219,8 +202,7 @@ impl Track<'_> {
             return Ok(());
         };
         let t = from_us(to_us(time, tb) + part.shift, self.samples);
-        // A file's last packet may claim less than it decodes to, and millisecond
-        // containers round; the codec's frame size is what counts.
+        // A packet may claim less than it decodes to, and ms containers round: frame size counts.
         let d = match from_us(to_us(p.duration(), tb), self.samples) {
             n if self.frame > 0 && n < self.frame * 3 / 2 => self.frame,
             n if n > 0 => n,
@@ -263,7 +245,6 @@ impl Track<'_> {
         out.write(self.key, p, self.samples)
     }
 
-    /// Silence up to `until`, never past the part's video.
     fn fill(&mut self, until: i64, part: Part, out: &mut Muxer) -> Result<(), MediaError> {
         if self.job.kind != StreamType::Audio || self.job.sources[part.input].is_some() {
             return Ok(());
@@ -313,8 +294,7 @@ impl Track<'_> {
     }
 }
 
-/// Matroska leaves the first reordered frames without a dts, so packets wait
-/// for the next known one.
+/// Matroska leaves the first reordered frames without a dts: packets wait for the next known one.
 #[derive(Default)]
 struct VideoOut {
     held: Vec<ff::Packet>,
@@ -379,7 +359,6 @@ fn spec(key: usize, s: &SourceStream) -> OutputStreamSpec {
     }
 }
 
-/// `first` with the language and tags of the input the track names.
 fn tagged<'s>(
     job: &JoinTrack,
     first: &'s SourceStream,
@@ -408,7 +387,6 @@ fn video_of(streams: &[SourceStream]) -> Result<Video, MediaError> {
     })
 }
 
-/// The output track and, as its stream parameters, its first source.
 fn track<'a, 's>(
     job: &'a JoinTrack,
     key: usize,

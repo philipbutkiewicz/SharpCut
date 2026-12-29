@@ -1,5 +1,3 @@
-//! Hardware formats: which one to open, and the samples written in it.
-
 use super::BitDepth;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,13 +40,12 @@ pub(crate) struct HwFormat {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Selected {
-    /// Same rate, depth and channels, in the order to try the layouts.
     pub candidates: Vec<HwFormat>,
     pub rate_fell_back: bool,
     pub depth_fell_back: bool,
 }
 
-/// `current` is what the device is set to now; it stands in for anything not asked for.
+/// `current` stands in for anything not asked for.
 pub(crate) fn select(
     formats: &[HwFormat],
     want_rate: Option<u32>,
@@ -62,7 +59,6 @@ pub(crate) fn select(
         let d = f.layout.depth();
         (
             f.rate.abs_diff(rate),
-            // Nearest to the one wanted, or else the deepest.
             depth.map_or(-d.bits(), |w| (d.bits() - w.bits()).abs()),
             depth.is_some_and(|w| w != d),
             depth.is_none() && d == BitDepth::F32,
@@ -105,7 +101,7 @@ pub(crate) fn encode(samples: &[f32], layout: SampleLayout, out: &mut [u8]) {
     }
 }
 
-/// TPDF dither to 16 bits, applied in f32 so that the later conversion is exact.
+/// Dithered in f32 so that the later conversion is exact.
 pub(crate) struct Dither {
     state: u32,
 }

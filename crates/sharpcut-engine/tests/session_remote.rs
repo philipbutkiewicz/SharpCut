@@ -29,7 +29,6 @@ use sharpcut_testmedia::process_dir;
 use support::{RecordingSink, ms};
 use tempfile::TempDir;
 
-/// Held by tests that reopen a project or forget what the run knows.
 static SECRETS: Mutex<()> = Mutex::new(());
 
 fn secrets() -> std::sync::MutexGuard<'static, ()> {
@@ -153,7 +152,6 @@ impl Rig {
         self.log.wait(m, segments);
     }
 
-    /// Cuts 1 s to 2 s and saves the project.
     fn cut_and_save(&self) -> PathBuf {
         for (at, cmd) in [(1000, UiCommand::InsertCut), (2000, UiCommand::SetEnd)] {
             let m = self.log.mark();
@@ -349,7 +347,6 @@ fn export_to(out: &Path) -> ExportRequest {
         same_as_source: false,
         chapters: false,
         template: "${FILENAME}-${SEG_NUM}${EXT}".into(),
-        // There is no folder next to a URL.
         location: OutputLocation::NextToSource,
         working_folder: Some(out.to_path_buf()),
         on_exists: OnExists::AutoNumber,
@@ -500,7 +497,6 @@ fn a_login_is_not_sent_to_another_address() {
     );
 }
 
-/// The server takes the job's check for changes and then says nothing.
 #[test]
 fn cancel_of_an_export_stalled_on_the_change_check_is_prompt() {
     let server = Server::http();
@@ -585,7 +581,6 @@ fn download_first_fetches_the_file_then_opens_it_and_keeps_the_address() {
     r.log.wait(m, |e| segments(e).filter(|_| true));
     assert!(server.sent.load(Ordering::SeqCst) >= data.len() as u64);
 
-    // Nothing more is asked of the server, whatever it does.
     server.stall.store(true, Ordering::SeqCst);
     let file = r.cut_and_save();
     let p = Project::read(&file).unwrap();
@@ -780,7 +775,6 @@ fn a_queued_download_survives_files_added_to_the_open_project() {
     });
 }
 
-/// Position in the log of the first event after `mark` that matches.
 fn at(log: &Log, mark: usize, pick: impl Fn(&SessionEvent) -> bool) -> usize {
     log.all()
         .iter()
@@ -838,7 +832,6 @@ fn a_panic_in_an_answered_open_still_ends_the_wait() {
     r.log.wait(m, waiting(false));
 }
 
-/// Whoever waits for the server to be done must already know that a login is wanted.
 #[test]
 fn a_login_is_asked_for_before_the_wait_ends() {
     let _secrets = secrets();
@@ -855,7 +848,6 @@ fn a_login_is_asked_for_before_the_wait_ends() {
     assert!(asked < done, "{events:?}");
 }
 
-/// A download is a job: nothing is waited for, and the window has to hear that.
 #[test]
 fn a_download_first_open_ends_the_wait_it_never_starts() {
     let server = Server::http();

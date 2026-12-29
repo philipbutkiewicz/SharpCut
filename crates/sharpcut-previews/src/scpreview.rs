@@ -91,7 +91,7 @@ impl ScPreview {
         let mut frames = Vec::new();
         for field in fields {
             let len = parse_decimal(field)?;
-            // Checked against the file before allocating: a hostile length must not reserve memory
+            // Checked before allocating: a hostile length must not reserve memory.
             if len > remaining {
                 return Err(PreviewError::Truncated);
             }
@@ -155,8 +155,7 @@ impl ScPreview {
     }
 }
 
-/// `frame_len_digits` must be the maximum digit count of any frame length: an underestimate
-/// makes a later `write` fail with `HeaderTooLarge`.
+/// Underestimating `frame_len_digits` makes `write` fail later with `HeaderTooLarge`.
 pub fn choose_frames_per_minute(
     requested: u32,
     duration_secs: f64,

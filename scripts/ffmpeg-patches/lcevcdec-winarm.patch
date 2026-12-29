@@ -1,0 +1,57 @@
+diff --git a/src/api_utility/src/picture_layout.cpp b/src/api_utility/src/picture_layout.cpp
+index 7c52a92..85fcec6 100644
+--- a/src/api_utility/src/picture_layout.cpp
++++ b/src/api_utility/src/picture_layout.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <algorithm>
+ #include <cassert>
++#include <cstdlib>
+ #include <string_view>
+ 
+ namespace lcevc_dec::utility {
+diff --git a/src/common/include/LCEVC/common/detail/clock_win32.h b/src/common/include/LCEVC/common/detail/clock_win32.h
+index 9fce0b9..a1ac286 100644
+--- a/src/common/include/LCEVC/common/detail/clock_win32.h
++++ b/src/common/include/LCEVC/common/detail/clock_win32.h
+@@ -18,7 +18,9 @@
+ #ifndef VN_LCEVC_COMMON_DETAIL_CLOCK_WIN32_H
+ #define VN_LCEVC_COMMON_DETAIL_CLOCK_WIN32_H
+ 
++#if defined(__x86_64__) || defined(__i386__)
+ #include <immintrin.h>
++#endif
+ #include <time.h>
+ 
+ #ifdef __MINGW32__
+diff --git a/src/common/include/LCEVC/common/detail/threads_win32.h b/src/common/include/LCEVC/common/detail/threads_win32.h
+index 12fa934..7a37abb 100644
+--- a/src/common/include/LCEVC/common/detail/threads_win32.h
++++ b/src/common/include/LCEVC/common/detail/threads_win32.h
+@@ -20,6 +20,7 @@
+  */
+ #ifndef VN_LCEVC_COMMON_DETAIL_THREADS_WIN32_H
+ #define VN_LCEVC_COMMON_DETAIL_THREADS_WIN32_H
++#include <errno.h>
+ #include <LCEVC/common/platform.h>
+ 
+ enum ThreadResult
+diff --git a/src/common/include/LCEVC/common/neon.h b/src/common/include/LCEVC/common/neon.h
+index 3698b31..47e4d46 100644
+--- a/src/common/include/LCEVC/common/neon.h
++++ b/src/common/include/LCEVC/common/neon.h
+@@ -21,11 +21,11 @@
+ #include <LCEVC/common/platform.h>
+ #include <memory.h>
+ 
+-#ifdef _WIN32
++#ifdef _MSC_VER
+ #include <arm64_neon.h>
+-#else /* !_WIN32 */
++#else /* !_MSC_VER */
+ #include <arm_neon.h>
+-#endif /* _WIN32 */
++#endif /* _MSC_VER */
+ 
+ /*------------------------------------------------------------------------------*/
+ 

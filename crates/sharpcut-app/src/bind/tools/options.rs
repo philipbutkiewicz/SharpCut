@@ -1,5 +1,3 @@
-//! The transcode options panel.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -52,7 +50,6 @@ const BITRATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
 const CHANNELS: [u16; 3] = [1, 2, 6];
 const SAMPLE_RATES: [u32; 2] = [44100, 48000];
 const SCALERS: [Scaler; 3] = [Scaler::Bilinear, Scaler::Bicubic, Scaler::Lanczos];
-/// The encoders' numbers, in the order listed.
 const PRORES: [u8; 6] = [0, 1, 2, 3, 4, 5];
 const DNXHR: [u8; 5] = [1, 2, 3, 4, 5];
 const SPEEDS: [Speed; 3] = [Speed::Fast, Speed::Medium, Speed::Slow];
@@ -78,7 +75,6 @@ const FIELD_ORDERS: [Option<FieldOrder>; 3] =
 const DETELECINES: [Option<Detelecine>; 3] =
     [None, Some(Detelecine::Pullup), Some(Detelecine::FieldMatch)];
 
-/// What the panel holds, including the values its hidden controls keep.
 #[derive(Clone)]
 struct Form {
     container: Container,
@@ -153,7 +149,7 @@ fn even(v: f64) -> u32 {
     ((v / 2.0).round() as u32 * 2).max(2)
 }
 
-/// The picture as it is shown: square pixels, upright.
+/// The picture as shown: square pixels, upright.
 fn source_size() -> Option<(u32, u32)> {
     let v = source_video()?;
     let (num, den) = v.display.sar;
@@ -178,7 +174,6 @@ fn source_video() -> Option<VideoParams> {
         .or_else(|| inputs::infos().into_iter().find_map(|i| i.params.video))
 }
 
-/// The picture to size for when the input list is not in use, as in Export.
 pub fn set_source(video: Option<VideoParams>) {
     if SOURCE.with_borrow(|s| *s == video) {
         return;
@@ -196,7 +191,6 @@ impl Form {
         }
     }
 
-    /// The source as turned and cropped, or 16:9 while there is none.
     fn shape(&self) -> (u32, u32) {
         match source_size() {
             Some(size) => self.filters.shape(size),
@@ -221,7 +215,6 @@ impl Form {
         })
     }
 
-    /// The details of the deinterlacing that is on, or would be.
     fn deinterlacer(&self) -> Deinterlace {
         self.filters.deinterlace.unwrap_or_else(|| Deinterlace {
             bob: self.fields_room(),
@@ -229,7 +222,7 @@ impl Form {
         })
     }
 
-    /// The filters that run: interlacing only for encoders that code fields.
+    /// Interlacing only runs for encoders that code fields.
     fn active_filters(&self) -> Filters {
         let mut filters = self.filters.clone();
         if !self.has_interlace() {
@@ -238,7 +231,6 @@ impl Form {
         filters
     }
 
-    /// How many settings of the Filters section are on.
     fn filters_count(&self) -> i32 {
         let f = self.active_filters();
         [
@@ -381,14 +373,12 @@ impl Form {
     }
 }
 
-/// What the preset list shows as chosen.
 #[derive(Clone, PartialEq, Eq)]
 enum Pick {
     Own(String),
     BuiltIn(usize),
 }
 
-/// The choices, to put back after a dialog that borrows the panel.
 pub struct Saved {
     form: Form,
     selected: Option<Pick>,
@@ -430,7 +420,6 @@ struct View {
     codec_changed: bool,
     audio_changed: bool,
     builtins: Vec<BuiltIn>,
-    // The options listeners last heard of.
     told: String,
     listeners: Vec<Listener>,
 }
@@ -464,7 +453,7 @@ pub fn get() -> TranscodeOptions {
     form.options()
 }
 
-/// Sets every control, narrowed to what the container holds.
+/// Narrowed to what the container holds.
 pub fn set(options: &TranscodeOptions) {
     let (fitted, _) = fit_to(options.container, options);
     let mut form = VIEW.with_borrow(|v| v.form.clone());
@@ -478,7 +467,6 @@ pub fn set(options: &TranscodeOptions) {
     refresh("");
 }
 
-/// Called after the options changed.
 pub fn on_change(f: impl Fn() + 'static) {
     VIEW.with_borrow_mut(|v| v.listeners.push(Rc::new(f)));
 }
@@ -531,14 +519,13 @@ fn set_crop(side: &mut u32, text: &str) {
     }
 }
 
-/// Where `value` is among the choices after "Off".
+/// Index in a list that starts with "Off".
 fn level<T: PartialEq>(list: &[T], value: Option<T>) -> i32 {
     value
         .and_then(|v| list.iter().position(|x| *x == v))
         .map_or(0, |i| i as i32 + 1)
 }
 
-/// The control named `field` was edited: read it into the form.
 fn edit(field: &str) {
     let Some(win) = window() else { return };
     let s = win.global::<OptionsState>();
@@ -549,7 +536,7 @@ fn edit(field: &str) {
                 Some((name, options)) => (name.clone(), options.clone()),
                 None => {
                     let built = v.builtins.get(index - v.presets.len())?;
-                    // Saving under a built-in's name is not replacing it.
+                    // Saving under a built-in's name does not replace it.
                     (String::new(), built.options.clone())
                 }
             };
@@ -811,7 +798,7 @@ fn update(
     }
 }
 
-/// `list` as labels, with `value` appended when it is not in it, and its index.
+/// Appends `value` if `list` lacks it; returns the labels and its index.
 fn numbers<T: Copy + PartialEq + std::fmt::Display>(
     list: &[T],
     value: T,
@@ -841,7 +828,6 @@ fn audio_name(codec: AudioCodec) -> &'static str {
     }
 }
 
-/// The user's presets, then the built-in ones, and the list's height.
 fn preset_rows(s: &OptionsState, v: &View) -> (Vec<GroupedRow>, f32) {
     let own = v.presets.iter().map(|p| (0, SharedString::from(&p.0)));
     let built = v.builtins.iter().map(|b| {

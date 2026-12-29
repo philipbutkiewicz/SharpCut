@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use sharpcut_engine::settings::Settings;
 use sharpcut_engine::update::{CheckFailed, RELEASES_API, Release, check, claim_daily};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::state;
 use super::status::toast;
@@ -21,27 +21,7 @@ macro_rules! bundled {
     };
 }
 
-// Linked into the FFmpeg libraries by scripts/build-ffmpeg-macos.sh.
-#[cfg(not(windows))]
-const FFMPEG_LIBRARIES: &[(&str, &str)] = &[
-    ("x264", bundled!("x264.txt")),
-    ("x265", bundled!("x265.txt")),
-    ("SVT-AV1", bundled!("svt-av1.txt")),
-    ("libvpx", bundled!("libvpx.txt")),
-    ("dav1d", bundled!("dav1d.txt")),
-    ("zimg", bundled!("zimg.txt")),
-    ("LAME", bundled!("lame.txt")),
-    ("Opus", bundled!("opus.txt")),
-    ("libvorbis", bundled!("libvorbis.txt")),
-    ("libogg", bundled!("libogg.txt")),
-];
-#[cfg(windows)]
-const FFMPEG_LIBRARIES: &[(&str, &str)] = &[(
-    "FFmpeg libraries",
-    include_str!("../../../../packaging/windows/FFMPEG-STATIC-LICENSES.txt"),
-)];
-
-// Beside the program for detection on the GPU, see packaging/linux/dawn.
+// Beside the program, for detection on the GPU; see packaging/linux/dawn.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const GPU_DETECTION: &[(&str, &str)] = &[
     (
@@ -70,16 +50,19 @@ thread_local! {
     static SOURCE: RefCell<String> = RefCell::new(RELEASES_API.to_string());
     static OPENER: RefCell<Opener> = RefCell::new(Box::new(open));
     static DOWNLOAD_PAGE: RefCell<String> = RefCell::default();
-    static COMPONENTS: RefCell<Vec<(&'static str, String)>> = RefCell::default();
+    static LICENCES: RefCell<Option<PathBuf>> = RefCell::new(own_licences_dir());
 }
 
-/// Tests point this at a local server.
 pub fn set_source(url: &str) {
     SOURCE.set(url.to_string());
 }
 
 pub fn set_opener(opener: impl Fn(&str) + 'static) {
     OPENER.set(Box::new(opener));
+}
+
+pub fn set_licences_dir(folder: &Path) {
+    LICENCES.set(Some(folder.to_path_buf()));
 }
 
 pub fn open_command(target: &str) -> Command {
@@ -100,60 +83,163 @@ fn open(target: &str) {
     }
 }
 
-/// The licences folder of a packaged app, if `exe` is in one.
 pub fn licences_dir(exe: &Path) -> Option<PathBuf> {
     let folder = exe.parent()?;
     let mac = folder.parent().map(|p| p.join("Resources/licenses"));
     [Some(folder.join("licenses")), mac]
         .into_iter()
         .flatten()
-        .find(|d| d.join("LICENSE.txt").is_file())
+        .find(|d| d.join("LIBRARY-SOURCES.txt").is_file())
 }
 
 fn own_licences_dir() -> Option<PathBuf> {
     licences_dir(&std::env::current_exe().ok()?)
 }
 
-/// Name and licence text of everything shipped. `folder` is the package's licences folder,
-/// which holds what only the build knows.
-pub fn components(folder: Option<&Path>) -> Vec<(&'static str, String)> {
-    let packaged = |file: &str| std::fs::read_to_string(folder?.join(file)).ok();
-    let with = |mut text: String, file: &str| {
-        if let Some(more) = packaged(file) {
-            text = format!("{text}\n\n{more}");
-        }
-        text
+pub fn components(folder: Option<&Path>) -> Vec<String> {
+    let mut packaged: Vec<String> = folder
+        .and_then(|f| std::fs::read_dir(f).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "ffmpeg")
+        .collect();
+    packaged.sort_by_key(|name| name.to_lowercase());
+    let (dawn, libraries): (Vec<_>, Vec<_>) = packaged.into_iter().partition(|n| n == "dawn");
+    let mut names = vec!["SharpCut".to_string(), "FFmpeg".into()];
+    names.extend(libraries);
+    names.push("ONNX Runtime".into());
+    names.extend(dawn);
+    if folder.is_none() {
+        names.extend(GPU_DETECTION.iter().map(|(name, _)| name.to_string()));
+    }
+    names.push("Slint".into());
+    if folder.is_some_and(|f| f.join("RUST-CRATES.txt").is_file()) {
+        names.push("Rust crates".into());
+    }
+    names.push("Lucide icons".into());
+    names
+}
+
+pub fn licence(folder: Option<&Path>, name: &str) -> String {
+    let packaged = |entry: &str| {
+        folder
+            .map(|f| folder_text(&f.join(entry)))
+            .filter(|text| !text.is_empty())
     };
-    let mut parts = vec![
-        ("SharpCut", with(format!("{NOTICE}\n\n{GPL}"), "SOURCE.txt")),
-        (
-            "FFmpeg",
-            with(bundled!("ffmpeg.txt").into(), "LIBRARY-SOURCES.txt"),
-        ),
-    ];
-    parts.extend(FFMPEG_LIBRARIES.iter().map(|(n, t)| (*n, t.to_string())));
-    parts.push(("ONNX Runtime", bundled!("onnxruntime.txt").into()));
-    parts.extend(GPU_DETECTION.iter().map(|(n, t)| (*n, t.to_string())));
-    parts.push((
-        "Slint",
-        format!("Slint is used under GPL-3.0-only.\n\n{GPL}"),
-    ));
-    if let Some(crates) = packaged("RUST-CRATES.txt") {
-        parts.push(("Rust crates", crates));
+    let file = |file: &str| folder.and_then(|f| read(&f.join(file)));
+    let parts = match name {
+        "SharpCut" => vec![Some(format!("{NOTICE}\n\n{GPL}")), file("SOURCE.txt")],
+        "FFmpeg" => vec![
+            packaged("ffmpeg").or_else(|| Some(bundled!("ffmpeg.txt").into())),
+            file("LIBRARY-SOURCES.txt"),
+        ],
+        "ONNX Runtime" => vec![Some(bundled!("onnxruntime.txt").into())],
+        "Slint" => vec![Some(format!("Slint is used under GPL-3.0-only.\n\n{GPL}"))],
+        "Rust crates" => vec![file("RUST-CRATES.txt")],
+        "Lucide icons" => vec![Some(bundled!("lucide.txt").into())],
+        _ => {
+            let built_in = GPU_DETECTION.iter().find(|(n, _)| *n == name);
+            vec![packaged(name).or_else(|| built_in.map(|(_, text)| text.to_string()))]
+        }
+    };
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join("\n\n").replace('\r', "")
+}
+
+fn folder_text(folder: &Path) -> String {
+    let mut files = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(next) = folders.pop() {
+        for entry in std::fs::read_dir(next).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push(path);
+            }
+        }
     }
-    parts.push(("Lucide icons", bundled!("lucide.txt").into()));
-    for (_, text) in &mut parts {
-        *text = text.replace('\r', "");
+    files.sort_by_key(|file| (file.components().count(), file.clone()));
+    let mut texts: Vec<(String, Vec<String>)> = Vec::new();
+    for file in files {
+        let Some(text) = read(&file) else { continue };
+        let name = file.strip_prefix(folder).unwrap_or(&file);
+        let name = name.to_string_lossy().replace('\\', "/");
+        match texts.iter_mut().find(|(t, _)| *t == text) {
+            Some((_, names)) => names.push(name),
+            None => texts.push((text, vec![name])),
+        }
     }
-    parts
+    if let [(text, _)] = &texts[..] {
+        return text.clone();
+    }
+    let titled = texts
+        .iter()
+        .map(|(text, names)| format!("{}:\n\n{text}", names.join(", ")));
+    titled.collect::<Vec<_>>().join("\n\n")
+}
+
+fn read(file: &Path) -> Option<String> {
+    let bytes = std::fs::read(file).ok()?;
+    let text = String::from_utf8(bytes).unwrap_or_else(|e| from_windows_1252(e.as_bytes()));
+    Some(match file.extension().and_then(|e| e.to_str()) {
+        Some("html") => without_markup(&text),
+        // Some libraries state their licence only at the top of a header.
+        Some("h") => {
+            let notice = text.lines().take_while(|line| !line.starts_with('#'));
+            notice.collect::<Vec<_>>().join("\n")
+        }
+        _ => text,
+    })
+}
+
+/// The quotes and dashes of Windows-1252; the rest as Latin-1.
+fn from_windows_1252(bytes: &[u8]) -> String {
+    let character = |byte: &u8| match byte {
+        0x91 => '\u{2018}',
+        0x92 => '\u{2019}',
+        0x93 => '\u{201c}',
+        0x94 => '\u{201d}',
+        0x96 => '\u{2013}',
+        0x97 => '\u{2014}',
+        _ => char::from(*byte),
+    };
+    bytes.iter().map(character).collect()
+}
+
+fn without_markup(html: &str) -> String {
+    let mut text = String::new();
+    for part in html.split('<') {
+        text.push_str(part.split_once('>').map_or(part, |(_, rest)| rest));
+    }
+    for (entity, character) in [
+        ("&#34;", "\""),
+        ("&#39;", "'"),
+        ("&#60;", "<"),
+        ("&#62;", ">"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&amp;", "&"),
+    ] {
+        text = text.replace(entity, character);
+    }
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    lines.join("\n")
 }
 
 fn select_license(win: &MainWindow, index: i32) {
-    let text =
-        COMPONENTS.with_borrow(|c| c.get(usize::try_from(index).ok()?).map(|(_, t)| t.clone()));
-    if let Some(text) = text {
+    let names = state(win).get_license_names();
+    let name = usize::try_from(index).ok().and_then(|i| names.row_data(i));
+    if let Some(name) = name {
         state(win).set_license_index(index);
-        set_page(win, &text);
+        set_page(
+            win,
+            &LICENCES.with_borrow(|folder| licence(folder.as_deref(), &name)),
+        );
     }
 }
 
@@ -167,7 +253,6 @@ fn set_page(win: &MainWindow, text: &str) {
     state(win).set_text_page(ModelRc::new(VecModel::from(paragraphs)));
 }
 
-/// Only a check asked for by hand reports that there is nothing to show.
 pub fn show_result(win: &MainWindow, manual: bool, result: Result<Option<Release>, CheckFailed>) {
     let s = state(win);
     match result {
@@ -201,7 +286,7 @@ fn start_check(win: &MainWindow, manual: bool) {
     });
 }
 
-/// The check at start: unless turned off, and at most daily.
+/// At most daily, unless turned off.
 pub fn on_start(win: &MainWindow, settings: &Settings, config: &Path) {
     if settings.check_for_updates && claim_daily(&config.join("update-check"), SystemTime::now()) {
         start_check(win, false);
@@ -210,7 +295,7 @@ pub fn on_start(win: &MainWindow, settings: &Settings, config: &Path) {
 
 pub fn bind_update(win: &MainWindow) {
     let s = state(win);
-    s.set_has_licenses_folder(own_licences_dir().is_some());
+    s.set_has_licenses_folder(LICENCES.with_borrow(Option::is_some));
     let weak = win.as_weak();
     s.on_check_for_updates(move || {
         if let Some(win) = weak.upgrade() {
@@ -226,9 +311,8 @@ pub fn bind_update(win: &MainWindow) {
     let weak = win.as_weak();
     s.on_show_licenses(move || {
         if let Some(win) = weak.upgrade() {
-            let parts = components(own_licences_dir().as_deref());
-            let names: Vec<SharedString> = parts.iter().map(|(n, _)| (*n).into()).collect();
-            COMPONENTS.set(parts);
+            let names = LICENCES.with_borrow(|folder| components(folder.as_deref()));
+            let names: Vec<SharedString> = names.iter().map(Into::into).collect();
             state(&win).set_license_names(ModelRc::new(VecModel::from(names)));
             select_license(&win, 0);
             state(&win).set_info_dialog(4);
@@ -242,7 +326,7 @@ pub fn bind_update(win: &MainWindow) {
     });
     s.on_open_project_page(|| OPENER.with_borrow(|open| open(PROJECT_PAGE)));
     s.on_open_licenses_folder(|| {
-        if let Some(dir) = own_licences_dir() {
+        if let Some(dir) = LICENCES.with_borrow(Option::clone) {
             OPENER.with_borrow(|open| open(&dir.to_string_lossy()));
         }
     });

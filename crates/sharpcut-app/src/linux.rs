@@ -1,5 +1,3 @@
-//! Desktop services over D-Bus: the colour scheme from the settings portal and the file manager.
-
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -23,7 +21,6 @@ pub fn os_dark() -> Option<bool> {
     }
 }
 
-/// Keeps `os_dark` current and calls `changed` after each value, on a thread of its own.
 pub fn watch_scheme(changed: impl Fn() + Send + 'static) {
     thread::spawn(move || {
         let publish = |dark: bool| {
@@ -50,7 +47,7 @@ fn read_and_subscribe() -> zbus::Result<(bool, SignalIterator<'static>)> {
         "/org/freedesktop/portal/desktop",
         "org.freedesktop.portal.Settings",
     )?;
-    // Before the read, so no change falls in between.
+    // Before the read, so that no change falls in between.
     let changes =
         portal.receive_signal_with_args("SettingChanged", &[(0, SCHEME.0), (1, SCHEME.1)])?;
     // Portals before 1.15 only have `Read`.
@@ -65,8 +62,7 @@ fn is_dark(value: &OwnedValue) -> bool {
     value.downcast_ref::<u32>() == Ok(1)
 }
 
-/// Tells the AppImage's AppRun that the start worked. It reads our stderr until then and passes its
-/// own as descriptor 3.
+/// The AppImage's AppRun reads stderr until then and passes its own as descriptor 3.
 pub fn window_is_up() {
     let Some(mark) = std::env::var_os("SHARPCUT_WINDOW_MARK") else {
         return;
@@ -82,7 +78,6 @@ pub fn window_is_up() {
     }
 }
 
-/// Selects the file in the file manager; without one on the bus, opens its folder.
 pub fn show_in_folder(path: &Path) {
     let path = path.to_path_buf();
     thread::spawn(move || {

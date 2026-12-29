@@ -14,15 +14,13 @@ const SHOW_AFTER: Duration = Duration::from_millis(300);
 thread_local! {
     static TIMER: Timer = Timer::default();
     static OPENED: Cell<bool> = const { Cell::new(false) };
-    /// The read in progress is for clips appended to an already open project.
     static APPENDED: Cell<bool> = const { Cell::new(false) };
     /// A folder's clips are not undo steps, so their reads offer no cancel.
     static FOLDER: Cell<bool> = const { Cell::new(false) };
     static WAIT: Cell<Wait> = const { Cell::new(Wait::Asked) };
 }
 
-/// How far the open behind the waiting window is. Until its `OpenStarted` the player's events
-/// are still about the file before.
+/// Until `OpenStarted`, player events are still about the previous file.
 #[derive(Clone, Copy, PartialEq)]
 enum Wait {
     Asked,

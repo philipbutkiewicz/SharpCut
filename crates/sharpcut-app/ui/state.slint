@@ -55,7 +55,6 @@ export struct ToastRow {
     id: int,
     text: string,
     error: bool,
-    /// A file the toast offers to show.
     reveal: string,
 }
 
@@ -117,14 +116,12 @@ export struct SegmentListRow {
     color: color,
 }
 
-// Empty strings are unknown.
 export struct SegmentDetail {
     duration-text: string,
     size-text: string,
 }
 
-// Rust (src/bind) writes the `in` properties from Session events and answers the
-// callbacks with Session commands. A callback nobody has bound yet is a no-op.
+// Rust writes the `in` properties and answers the callbacks; an unbound one is a no-op.
 export global AppState {
     in property <image> video-frame;
     in property <int> video-rotation;
@@ -132,7 +129,7 @@ export global AppState {
     in property <string> position-text: "00:00:00.000";
     in property <string> duration-text: "00:00:00.000";
     in property <float> position-fraction;
-    // The playhead held by the pointer during playback; negative when there is none.
+    // Negative when there is none.
     in property <float> held-fraction: -1;
     in property <float> speed: 1.0;
     in property <float> volume: 1.0;
@@ -190,7 +187,6 @@ export global AppState {
     in property <int> timeline-lanes: 1;
     in property <[TimeLabel]> timeline-time-labels;
 
-    // Previews: filmstrip and waveform lanes, and the picture at the pointer.
     in property <bool> thumbnails-on;
     in property <bool> waveform-on;
     in property <bool> segments-collapsed;
@@ -204,7 +200,7 @@ export global AppState {
     callback toggle-waveform();
     callback toggle-boxes();
     in property <[FilmTile]> film-tiles;
-    /// Width of one tile as a fraction of the timeline.
+    /// A fraction of the timeline.
     in property <float> film-tile-width;
     in property <image> waveform-image;
     callback timeline-hover(float, bool);
@@ -219,7 +215,7 @@ export global AppState {
     callback select-at(float);
     callback request-rename(int);
     callback timeline-resized(length);
-    // Zoomed: positions on the timeline are fractions of the visible window.
+    // Zoomed: timeline positions are fractions of the visible window.
     in property <float> timeline-view-start;
     in property <float> timeline-view-span: 1;
     callback timeline-zoom-at(float, float);
@@ -229,9 +225,9 @@ export global AppState {
     callback timeline-pan(float);
     callback timeline-pan-to(float);
     callback timeline-drag(bool);
-    // A scroll over the picture or the timeline; the flag asks for small steps.
+    // The flag asks for small steps.
     callback wheel-seek(length, bool);
-    // Segment drags: index, DragZone as 0 start, 1 end, 2 body, pointer as a timeline fraction.
+    // Index, DragZone (0 start, 1 end, 2 body), pointer as a timeline fraction.
     callback segment-drag-start(int, int, float);
     callback segment-drag-move(float);
     callback segment-drag-end();
@@ -244,14 +240,12 @@ export global AppState {
     in property <[SegmentDetail]> segment-details;
     in property <string> segments-total-duration;
     in property <string> segments-total-size;
-    // 0 none, 1 rename, 2 set start, 3 set end, 4 go to
+    // 0 none, 1 rename, 2 set start, 3 set end, 4 go to.
     in-out property <int> segment-dialog;
     in property <string> segment-dialog-text;
-    // Position of the segment being renamed, for the placeholder shown when it is unnamed.
     in property <int> segment-dialog-number;
-    // 0 none, 1 keyboard shortcuts, 2 about, 3 update, 4 licenses
+    // 0 none, 1 keyboard shortcuts, 2 about, 3 update, 4 licenses.
     in-out property <int> info-dialog;
-    // Paragraphs of what dialogs 3 and 4 show.
     in property <[string]> text-page;
     in property <string> update-version;
     out property <string> update-available-text: @tr("SharpCut {} is available", root.update-version);
@@ -265,10 +259,9 @@ export global AppState {
     in property <int> license-index;
     callback select-license(int);
     callback open-project-page();
-    // Set by the toast stack; dialogs keep clear of it.
     in-out property <length> toast-bottom;
     in-out property <length> toast-left;
-    // Bumped when a question that sat over a dialog closes: the dialog takes the keys back.
+    // Bumped when a question over a dialog closes: the dialog takes the keys back.
     in-out property <int> dialog-focus;
     out property <length> toast-width: 320px;
     callback open-licenses-folder();
@@ -323,12 +316,10 @@ export global AppState {
     in property <string> export-preview-first;
     in property <string> export-preview-last;
     in-out property <int> export-location;
-    // A URL has no folder next to it.
     in property <bool> export-remote;
     in-out property <int> export-on-exists;
     in-out property <bool> export-write-log;
     in-out property <int> export-after;
-    // A question or result about source files is up.
     in property <bool> disposal-open;
     in property <bool> export-can-start;
     in property <float> export-progress;
@@ -339,12 +330,10 @@ export global AppState {
     callback export-close();
     callback export-revert-template();
     callback export-pick-folder();
-    // export dialog
     in property <bool> export-chapters-supported: true;
     in property <string> export-template-default;
     in property <string> export-working-folder;
     in property <[string]> export-warnings;
-    // progress and result dialog
     in property <bool> export-done;
     in property <bool> export-cancelling;
     in property <bool> export-paused;
@@ -354,17 +343,16 @@ export global AppState {
     callback export-retry();
     in property <bool> export-can-reveal;
     callback export-reveal();
-    // settings tab
     in-out property <int> settings-export-mode;
     in-out property <int> settings-export-cut-mode;
     in-out property <int> settings-export-snap;
-    /// 0 source, then MP4, MOV, MKV, WebM, MPEG-TS
+    /// 0 source, then MP4, MOV, MKV, WebM, MPEG-TS.
     in-out property <int> settings-export-container;
     in-out property <bool> settings-export-chapters-merge;
     in-out property <bool> settings-export-chapters-separate;
     in-out property <int> settings-export-location;
     in-out property <int> settings-export-on-exists;
-    /// 0 PNG, 1 JPEG
+    /// 0 PNG, 1 JPEG.
     in-out property <int> settings-export-capture-format;
     in-out property <bool> settings-export-write-log;
     in property <string> settings-export-working-folder;
@@ -382,7 +370,7 @@ export global AppState {
     in property <string> settings-export-template-merged-preview-last;
     in property <bool> settings-export-invalid;
     callback settings-export-changed();
-    /// 0 cut, 1 merged
+    /// 0 cut, 1 merged.
     callback settings-export-revert-template(int);
     callback settings-export-pick-folder();
     callback relink();
@@ -406,8 +394,7 @@ export global AppState {
     callback banner-relink(int);
     callback banner-continue(int);
 
-    // A file without a seek index is being read; the card shows only if it takes a while.
-    // It does not block input.
+    // Does not block input; the card shows only if the read takes a while.
     in-out property <bool> opening;
     in-out property <bool> opening-shown;
     /// Waiting on the disk, before there is any progress to show.
@@ -433,7 +420,6 @@ export global AppState {
     in property <int> relink-question;
     callback relink-answer(bool);
     out property <bool> modal-open: url-dialog-open || prompt-visible || notices-visible || save-question || recovery-question || relink-question > 0 || discard-question || settings-open || export-open || export-progress-open || segment-dialog != 0 || info-dialog != 0 || tool-dialog-open || training-open || disposal-open || opening-waiting;
-    // Set when the open dialog holds something typed or picked that closing would lose.
     in-out property <bool> dialog-edited;
     in-out property <bool> discard-question;
     callback settings-edited() -> bool;
@@ -499,7 +485,6 @@ export global AppState {
     callback settings-apply();
     callback settings-ok();
     callback settings-cancel();
-    // Counts X and Esc on edited settings.
     in-out property <int> settings-close-asked;
     callback settings-test();
     callback settings-reload();
@@ -541,13 +526,13 @@ export global AppState {
     callback settings-scaling-selected(int);
     callback settings-filter-selected(int);
     callback settings-renderer-selected(int);
-    /// 0 fit, 1 fill, 2 original size, 3 stretch
+    /// 0 fit, 1 fill, 2 original size, 3 stretch.
     in property <int> video-fit;
     in property <bool> video-smooth: true;
 
-    // True while a text field has keyboard focus; the global Space shortcut stays out of the way.
+    // Keeps the global Space shortcut out of the way.
     in-out property <bool> text-editing;
-    // Hover tooltip, drawn by the main window: a popup would take the keyboard focus and swallow Space.
+    // Drawn by the main window: a popup would take the keyboard focus and swallow Space.
     in-out property <bool> tip-visible;
     // The tip belongs to a dialog: shown while one is open, never after.
     in-out property <bool> tip-modal;

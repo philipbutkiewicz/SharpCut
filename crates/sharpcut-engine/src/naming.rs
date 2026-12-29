@@ -54,7 +54,7 @@ pub enum TemplateIssueKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateIssue {
     pub kind: TemplateIssueKind,
-    /// Byte offsets into the template, not char offsets.
+    /// Byte offsets, not char offsets.
     pub span: Range<usize>,
 }
 
@@ -129,7 +129,7 @@ fn parse_var(name: &str, alias: bool) -> Option<Var> {
     })
 }
 
-/// Segment variables are empty when there is no segment (merge templates).
+/// Segment variables are empty for merge templates.
 fn eval(var: Var, ctx: &NameContext) -> String {
     let seg = ctx.seg.as_ref();
     let width = seg.map_or(2, |s| pad_width(s.total));
@@ -236,7 +236,7 @@ pub fn render(template: &str, ctx: &NameContext) -> Result<String, TemplateIssue
     Ok(out)
 }
 
-/// Does not apply the reserved-name prefix, which belongs to whole names only.
+/// No reserved-name prefix: that belongs to whole names only.
 fn sanitise_chars(name: &str, fs: &FsProfile) -> String {
     if name.is_empty() {
         return String::new();
@@ -274,15 +274,13 @@ fn is_reserved_windows_name(name: &str) -> bool {
             && matches!(up.as_bytes()[3], b'1'..=b'9'))
 }
 
-/// Dotfiles and tails longer than 10 characters count as no extension, so a
-/// long name with a stray dot is cut like any other name.
+/// Dotfiles and tails over 10 characters count as no extension.
 fn ext_start(name: &str) -> Option<usize> {
     let i = name.rfind('.')?;
     (i > 0 && name[i..].chars().count() <= MAX_EXT_CHARS).then_some(i)
 }
 
-/// The extension is kept whole even when it leaves no room, but one stem
-/// character always survives.
+/// The extension is kept whole, but one stem character always survives.
 pub fn truncate_keep_ext(name: &str, fs: &FsProfile) -> String {
     if fs.fits_name(name) {
         return name.to_string();
@@ -382,7 +380,6 @@ fn build_names(
     Ok(NamesResult { names, problems })
 }
 
-/// Also serves as the live preview: take the first and last entries of `names`.
 pub fn generate_cut_names(
     template: &str,
     source_path: &Path,
@@ -395,7 +392,7 @@ pub fn generate_cut_names(
     build_names(template, source_path, ext, segs, epoch_ms, counters, fs)
 }
 
-/// Meant to run on every keystroke: one scan plus one render per segment.
+/// Meant to run on every keystroke.
 pub fn validate_template(
     template: &str,
     segs: &[SegNameInfo],

@@ -15,7 +15,8 @@ import { TipArea } from "../controls/tip-area.slint";
 export struct BatchRow {
     name: string,
     output: string,
-    // 0 ready, 1 unreadable, 2 missing video, 3 changed video, 4 no segment, 5 unfinished, 6 exported, 7 `problem`.
+    // 0 ready, 1 unreadable, 2 missing video, 3 changed video, 4 no segment, 5 unfinished,
+    // 6 exported, 7 `problem`.
     status: int,
     problem: string,
 }
@@ -25,17 +26,12 @@ export global BatchState {
     in property <[BatchRow]> rows;
     in property <int> ready;
     in property <bool> busy;
-    // The last folder added held no project.
     in property <bool> none-found;
-    // Part of an added folder could not be read.
     in property <bool> unread;
     in-out property <bool> subfolders;
-    // 0 next to source, 1 folder.
     in-out property <int> location;
     in property <string> folder;
-    // Same as source, MP4, MOV, MKV, WebM, MPEG-TS.
     in-out property <int> container;
-    // 0 keyframe, 1 exact.
     in-out property <int> cut-mode;
     in-out property <bool> consent;
     in-out property <bool> again;
@@ -45,7 +41,6 @@ export global BatchState {
     in property <[TemplateIssueRow]> template-issues;
     in property <bool> name-changes;
     in property <bool> can-start;
-    // Empty unless copies will lose a crop or rotation.
     in property <string> copy-warning;
 
     out property <string> add-title: @tr("Add projects");
@@ -96,7 +91,6 @@ component Cell inherits Note {
     min-width: 0px;
 }
 
-// A cell that shows its whole text when hovered while it is cut off.
 component TipCell inherits Rectangle {
     in property <string> text;
     in property <color> tint: Theme.text-secondary;
@@ -242,7 +236,6 @@ component ProjectList inherits Rectangle {
             background: Theme.border;
         }
 
-        // The widths of a row, with the scroll bar's gutter and the remove button.
         if BatchState.rows.length > 0: HorizontalLayout {
             padding-left: 8px;
             padding-right: 12px;
@@ -343,7 +336,6 @@ export component BatchDialog inherits Rectangle {
                 options := VerticalLayout {
                     alignment: start;
                     spacing: 8px;
-                    // Room for focus rings inside the clip.
                     padding: 2px;
 
                     Field {

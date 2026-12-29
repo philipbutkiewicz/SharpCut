@@ -3,9 +3,7 @@ use std::time::SystemTime;
 
 use slint_build::{CompilerConfiguration, DefaultTranslationContext};
 
-// Slint looks for `<dir>/<lang>/LC_MESSAGES/<crate>.po`; the catalogs live flat in i18n/.
-// slint-build watches the copies and their folders: with the time of this run on them, they
-// would build the app again at the next one. So they keep the time of the catalog.
+// Copies keep the catalog's time: slint-build watches them and would rebuild every time.
 fn bundle_dir() -> PathBuf {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("i18n");
     let src = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../i18n");
@@ -18,7 +16,6 @@ fn bundle_dir() -> PathBuf {
         let copy = dir.join("sharpcut-app.po");
         std::fs::write(&copy, std::fs::read(&po).unwrap()).unwrap();
         let time = std::fs::metadata(&po).unwrap().modified().unwrap();
-        // Where a time cannot be set the build only takes longer.
         if let Ok(copy) = std::fs::File::options().write(true).open(&copy) {
             let _ = copy.set_modified(time);
         }
@@ -40,7 +37,6 @@ fn keep_time(dir: &Path, time: SystemTime) {
     }
 }
 
-// Icon and version of the .exe, compiled with the Windows SDK's rc.exe.
 fn windows_resource() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

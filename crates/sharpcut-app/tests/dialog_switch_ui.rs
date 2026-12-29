@@ -1,5 +1,3 @@
-//! Menus while a dialog is up, the Markers sidebar, and how tall dialogs get.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -87,7 +85,6 @@ fn click(win: &MainWindow, label: &str) {
     settle();
 }
 
-/// The dialogs that are up, by the flags their states keep.
 fn up(win: &MainWindow) -> Vec<DialogId> {
     let s = win.global::<AppState>();
     let info = s.get_info_dialog();
@@ -154,7 +151,6 @@ fn choosing_a_dialog_replaces_the_one_that_is_up() {
             assert_eq!(up(&b.win), [to], "{from:?} -> {to:?}");
             assert!(!b.win.global::<AppState>().get_discard_question());
             press(&b.win, Key::Escape);
-            // Models opened from Detect Objects goes back to it.
             assert_eq!(up(&b.win), [], "Esc after {from:?} -> {to:?}");
         }
     }
@@ -202,7 +198,6 @@ fn edits_are_only_discarded_when_asked_for() {
     choose(&b.win, DialogId::Merge);
     assert!(s.get_discard_question());
     assert_eq!(up(&b.win), [DialogId::Settings]);
-    // The menu waits for the answer.
     choose(&b.win, DialogId::About);
     assert_eq!(up(&b.win), [DialogId::Settings]);
 
@@ -232,7 +227,6 @@ fn a_list_of_inputs_counts_as_edits() {
     click(&b.win, "Cancel");
     assert_eq!(b.win.global::<InputsState>().get_rows().iter().count(), 1);
 
-    // Closed by hand, the next one starts clean.
     press(&b.win, Key::Escape);
     choose(&b.win, DialogId::Merge);
     choose(&b.win, DialogId::Settings);
@@ -318,7 +312,6 @@ fn markers_sit_beside_the_segments_at_the_smallest_window() {
     s.invoke_toggle_markers();
     settle();
     assert!(rect(&b.win, "MarkersPanel").is_none());
-    // With room to spare the panels are full width.
     assert_eq!(rect(&b.win, "SegmentsPanel").unwrap().2, 280.0);
 }
 
@@ -406,7 +399,6 @@ fn the_advanced_batch_detection_fits_the_smallest_window() {
         let top = e.absolute_position().y;
         (top, top + e.size().height)
     };
-    // The column headings sit between the two.
     assert!(edges("Add URL…").1 + 20.0 <= edges("Blank Threshold").0);
 }
 
@@ -443,7 +435,7 @@ fn nothing_overlaps_at_the_smallest_window() {
     }
 }
 
-/// The label tab does not scroll the dialog: a finger draws boxes there.
+/// A finger draws boxes there, so the tab must not scroll.
 #[test]
 fn the_label_tab_fits_the_smallest_window() {
     let b = bound(960, 460);
@@ -460,7 +452,6 @@ fn the_label_tab_fits_the_smallest_window() {
     }
 }
 
-/// The smallest window on a screen that has room for it.
 #[test]
 fn everything_is_usable_at_the_full_minimum() {
     let b = bound(960, 900);
@@ -477,12 +468,11 @@ fn everything_is_usable_at_the_full_minimum() {
     assert!(b.win.get_low());
     // Header 36, list padding 8, two rows of 68 with 2 between, total 50.
     assert!(at("SegmentsPanel").3 >= 232.0, "{:?}", at("SegmentsPanel"));
-    // The ruler 44, the lane 62 with block times, the strips 60 and 24 below.
+    // Ruler 44, lane 62 with block times, strips 60 and 24.
     assert!(at("Timeline").3 >= 190.0, "{:?}", at("Timeline"));
     assert!(bottom("Timeline") <= full + 0.5);
 }
 
-// The finder skips what is scrolled out of sight.
 #[test]
 fn the_label_tab_error_is_visible_when_it_appears() {
     let b = bound(960, 460);

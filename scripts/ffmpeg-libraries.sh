@@ -1324,7 +1324,11 @@ build_rust_symbols() {
 	mkdir -p "$SRC/rust-symbols"
 	cd "$SRC/rust-symbols"
 	if [ "$OS" = macos ]; then # it has no objcopy
-		cc -r -nostdlib -Wl,-force_load,"$STAGE/lib/librav1e.a" -Wl,-exported_symbol,'_rav1e_*' -o rav1e.o
+		# Xcode 26 refuses to export hidden symbols, so no wildcard.
+		# nm fails on the bitcode of Rust's own library.
+		{ xcrun nm -gUm "$STAGE/lib/librav1e.a" 2>/dev/null || true; } | awk '/ external _rav1e_/ && !/private external/ {print $NF}' | sort -u >exports.txt
+		[ -s exports.txt ] || { echo "no public rav1e symbols" >&2; exit 1; }
+		cc -r -nostdlib -Wl,-force_load,"$STAGE/lib/librav1e.a" -Wl,-exported_symbols_list,exports.txt -o rav1e.o
 		xcrun libtool -static -o librav1e.a rav1e.o
 		mv librav1e.a "$STAGE/lib/librav1e.a"
 		return

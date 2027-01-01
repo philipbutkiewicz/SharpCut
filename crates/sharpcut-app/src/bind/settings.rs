@@ -266,7 +266,17 @@ fn refresh(win: &MainWindow) {
         s.set_settings_wheel_options(strings(m.wheel_step_labels()));
         s.set_settings_wheel_index(m.wheel_step_index() as i32);
         s.set_settings_wheel_reverse(m.wheel_reverse);
-        s.set_settings_cache_options(strings(m.cache_labels()));
+        s.set_settings_cache_options(strings(
+            m.cache_choices()
+                .into_iter()
+                .map(|(p, size, held)| s.invoke_cache_label(p as i32, size.into(), held).into())
+                .collect(),
+        ));
+        let folder = m.cache_folder.as_ref().map(|f| f.display().to_string());
+        s.set_settings_cache_folder(folder.unwrap_or_default().into());
+        s.set_settings_cache_folder_missing(
+            m.cache_folder == c.latest.cache_folder && cache::folder_missing(),
+        );
         s.set_settings_cache_used(m.cache_used().into());
         s.set_settings_cache_index(m.cache_index() as i32);
         s.set_settings_history_options(strings(DialogModel::history_labels()));
@@ -333,6 +343,13 @@ fn edit(win: &MainWindow, f: impl FnOnce(&mut DialogModel)) {
         }
     });
     refresh(win);
+}
+
+pub fn set_cache_folder(win: &MainWindow, folder: Option<PathBuf>) {
+    edit(win, |m| {
+        m.disk = cache::measure_for(folder.as_deref());
+        m.cache_folder = folder;
+    });
 }
 
 fn toggle(win: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Settings)) {
@@ -651,7 +668,24 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
         }
     });
     let w = win.as_weak();
+    s.on_settings_cache_pick_folder(move || {
+        let w = w.clone();
+        let _ = slint::spawn_local(async move {
+            let picked = rfd::AsyncFileDialog::new().pick_folder().await;
+            if let (Some(win), Some(picked)) = (w.upgrade(), picked) {
+                set_cache_folder(&win, Some(picked.path().to_path_buf()));
+            }
+        });
+    });
+    let w = win.as_weak();
+    s.on_settings_cache_default_folder(move || {
+        if let Some(win) = w.upgrade() {
+            set_cache_folder(&win, None);
+        }
+    });
+    let w = win.as_weak();
     s.on_settings_clear_cache(move || {
+        cache::cleared();
         super::previews::clear_cache();
         with(|c| {
             if let Some(app) = &c.app {
@@ -661,7 +695,9 @@ pub fn bind_settings(win: &MainWindow, app: &AppHandle) {
         let w = w.clone();
         Timer::single_shot(Duration::from_millis(500), move || {
             if let Some(win) = w.upgrade() {
-                edit(&win, |m| m.disk = cache::measure());
+                edit(&win, |m| {
+                    m.disk = cache::measure_for(m.cache_folder.as_deref())
+                });
             }
         });
     });
@@ -1058,6 +1094,26 @@ mod tests {
         s.invoke_settings_cancel();
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
         app.shutdown();
+    }
+
+    /// Nothing is applied here: that would move the user's own cache.
+    #[test]
+    fn the_cache_folder_is_an_edit_like_any_other() {
+        let f = fixture();
+        f.win.global::<AppState>().invoke_show_settings();
+        open_with(&f.win, Vec::new());
+        let s = f.win.global::<AppState>();
+        assert!(!edited() && s.get_settings_cache_folder().is_empty());
+        set_cache_folder(&f.win, Some(f._dir.path().to_path_buf()));
+        assert_eq!(
+            s.get_settings_cache_folder(),
+            f._dir.path().display().to_string()
+        );
+        assert!(edited() && !s.get_settings_cache_folder_missing());
+        s.invoke_settings_cache_default_folder();
+        assert!(!edited() && s.get_settings_cache_folder().is_empty());
+        s.invoke_settings_cancel();
+        f.app.shutdown();
     }
 
     struct Fixture {

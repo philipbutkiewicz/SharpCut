@@ -1,4 +1,4 @@
-use sharpcut_engine::cache::{CacheDisk, limit_bytes, split};
+use sharpcut_engine::cache::{CacheDisk, limit, limit_bytes};
 
 const GB: u64 = 1 << 30;
 
@@ -27,6 +27,8 @@ fn unknown_disk_size_falls_back_to_five_gigabytes() {
 }
 
 #[test]
-fn a_tenth_is_for_previews() {
-    assert_eq!(split(100), (90, 10));
+fn says_when_free_space_holds_it_down() {
+    let d = disk(Some(1000 * GB), Some(100 * GB), 0);
+    assert_eq!(limit(10, &d), (100 * GB, false));
+    assert_eq!(limit(20, &d), (100 * GB, true));
 }

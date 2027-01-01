@@ -38,6 +38,7 @@ fn sample() -> Settings {
         wheel_step_ms: 250,
         wheel_reverse: true,
         cache_limit_percent: 20,
+        cache_folder: Some("/d/cache".into()),
         history_mb: 2048,
         hardware_encode: false,
         chapters_start_name: "Intro".into(),

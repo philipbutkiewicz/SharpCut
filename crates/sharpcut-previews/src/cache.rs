@@ -1,4 +1,5 @@
 use std::fs::{self, File, FileTimes};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -58,13 +59,36 @@ impl PreviewCache {
     }
 
     pub fn evict(&self, limit: u64, keep: &[String]) {
-        let mut files = self.files();
+        self.evict_with(limit, keep, Vec::new(), &|_| false);
+    }
+
+    /// `others` (last used, key, bytes) count towards the same limit; `remove` says whether one went.
+    pub fn evict_with(
+        &self,
+        limit: u64,
+        keep: &[String],
+        others: Vec<(SystemTime, String, u64)>,
+        remove: &dyn Fn(&str) -> bool,
+    ) {
+        let mine = self.files().into_iter().map(|(t, p, n)| (t, Ok(p), n));
+        let others = others.into_iter().map(|(t, k, n)| (t, Err(k), n));
+        let mut files: Vec<(SystemTime, Result<PathBuf, String>, u64)> =
+            mine.chain(others).collect();
         files.sort();
         let mut total: u64 = files.iter().map(|f| f.2).sum();
-        for (_, path, len) in files {
+        for (_, file, len) in files {
             if total <= limit {
                 break;
             }
+            let path = match file {
+                Ok(path) => path,
+                Err(key) => {
+                    if remove(&key) {
+                        total -= len;
+                    }
+                    continue;
+                }
+            };
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if keep
                 .iter()
@@ -76,6 +100,42 @@ impl PreviewCache {
                 total -= len;
             }
         }
+    }
+
+    /// `limit` is for copies to another disk. Longest unused last; stops at the first file that cannot be copied.
+    pub fn move_to(&self, to: &PreviewCache, limit: u64) -> io::Result<()> {
+        let mut files = self.files();
+        files.sort();
+        fs::create_dir_all(&to.root)?;
+        let mut moved = 0;
+        for (used, path, len) in files.into_iter().rev() {
+            let Some(name) = path.file_name() else {
+                continue;
+            };
+            let target = to.root.join(name);
+            let leftover = path.extension().is_some_and(|e| e == "part");
+            if leftover || target.exists() || fs::rename(&path, &target).is_ok() {
+                let _ = fs::remove_file(&path);
+                continue;
+            }
+            moved += len;
+            if moved <= limit {
+                let part = to
+                    .root
+                    .join(format!("{}.moving.part", name.to_string_lossy()));
+                let copied = fs::copy(&path, &part).and_then(|_| {
+                    let file = File::options().write(true).open(&part)?;
+                    file.set_times(FileTimes::new().set_modified(used))?;
+                    fs::rename(&part, &target)
+                });
+                if let Err(e) = copied {
+                    let _ = fs::remove_file(&part);
+                    return Err(e);
+                }
+            }
+            let _ = fs::remove_file(&path);
+        }
+        Ok(())
     }
 
     pub fn clear(&self) {

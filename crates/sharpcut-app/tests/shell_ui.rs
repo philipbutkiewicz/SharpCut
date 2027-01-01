@@ -165,7 +165,7 @@ fn settings_are_only_as_tall_as_their_tab() {
     let general = height(0);
     let audio = height(2);
     let shortcuts = height(3);
-    assert!(general.1 < 600.0, "{general:?}");
+    assert!(general.1 < 720.0, "{general:?}");
     assert!(audio.1 < general.1, "{audio:?} {general:?}");
     assert!(shortcuts.1 > 900.0, "{shortcuts:?}");
     assert_eq!(general.0, audio.0);

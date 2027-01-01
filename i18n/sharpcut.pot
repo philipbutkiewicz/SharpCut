@@ -463,6 +463,10 @@ msgstr ""
 msgid "Cache cleared"
 msgstr ""
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache folder"
+msgstr ""
+
 #: crates/sharpcut-app/ui/precache.slint
 msgid "Cache limit reached: the oldest previews were removed"
 msgstr ""
@@ -810,6 +814,10 @@ msgstr ""
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Deblock"
+msgstr ""
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Default"
 msgstr ""
 
 #: crates/sharpcut-app/ui/tools/objects.slint
@@ -1864,6 +1872,10 @@ msgstr ""
 
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "Not a file"
+msgstr ""
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Not available, using the default folder"
 msgstr ""
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
@@ -3593,6 +3605,10 @@ msgid "Use HH:MM:SS.mmm or seconds"
 msgstr ""
 
 #: crates/sharpcut-app/ui/settings.slint
+msgid "Use default"
+msgstr ""
+
+#: crates/sharpcut-app/ui/settings.slint
 msgid "Use hardware decoding"
 msgstr ""
 
@@ -4085,6 +4101,14 @@ msgstr ""
 
 #: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
 msgid "{wanted} cannot hold these streams, using {used}"
+msgstr ""
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({})"
+msgstr ""
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({}, all free space)"
 msgstr ""
 
 #: crates/sharpcut-app/ui/tools/options.slint

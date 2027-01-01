@@ -467,6 +467,10 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "缓存已清除"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache folder"
+msgstr "缓存文件夹"
+
 #: crates/sharpcut-app/ui/precache.slint
 msgid "Cache limit reached: the oldest previews were removed"
 msgstr "已达缓存上限：最旧的预览已删除"
@@ -817,6 +821,10 @@ msgstr "数据集"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Deblock"
 msgstr "去块"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Default"
+msgstr "默认"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1872,6 +1880,10 @@ msgstr "无"
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "Not a file"
 msgstr "不是文件"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Not available, using the default folder"
+msgstr "不可用,正在使用默认文件夹"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
 msgid "Not enough free space: {needed} needed, {free} free"
@@ -3635,6 +3647,10 @@ msgid "Use HH:MM:SS.mmm or seconds"
 msgstr "使用 HH:MM:SS.mmm 或秒数"
 
 #: crates/sharpcut-app/ui/settings.slint
+msgid "Use default"
+msgstr "使用默认值"
+
+#: crates/sharpcut-app/ui/settings.slint
 msgid "Use hardware decoding"
 msgstr "使用硬件解码"
 
@@ -4130,6 +4146,14 @@ msgstr "{container} 无法存储 {stream}（{codec}）"
 #: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
 msgid "{wanted} cannot hold these streams, using {used}"
 msgstr "{wanted} 无法容纳这些流，改用 {used}"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({})"
+msgstr "磁盘的 {} % ({})"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({}, all free space)"
+msgstr "磁盘的 {} % ({},全部可用空间)"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{} (Hardware)"

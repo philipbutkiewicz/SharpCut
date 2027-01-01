@@ -172,6 +172,56 @@ export component SettingsDialog inherits Rectangle {
                     }
 
                     Row {
+                        label: @tr("Cache folder");
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                accessible-role: AccessibleRole.text;
+                                accessible-label: self.text;
+                                text: AppState.settings-cache-folder != "" ? AppState.settings-cache-folder : @tr("Default");
+                                color: AppState.settings-cache-folder != "" ? Theme.text-primary : Theme.text-secondary;
+                                font-size: Theme.fs-sm;
+                                min-width: 0px;
+                                overflow: elide;
+                            }
+
+                            if AppState.settings-cache-folder-missing: Text {
+                                accessible-role: AccessibleRole.text;
+                                accessible-label: self.text;
+                                text: @tr("Not available, using the default folder");
+                                color: Theme.text-secondary;
+                                font-size: Theme.fs-sm;
+                                min-width: 0px;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Row {
+                        label: "";
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+
+                        if AppState.settings-cache-folder != "": Button {
+                            text: @tr("Use default");
+                            clicked => {
+                                AppState.settings-cache-default-folder();
+                            }
+                        }
+
+                        Button {
+                            text: @tr("Choose folder…");
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            clicked => {
+                                AppState.settings-cache-pick-folder();
+                            }
+                        }
+                    }
+
+                    Row {
                         label: "";
                         Text {
                             text: @tr("{} in use", AppState.settings-cache-used);

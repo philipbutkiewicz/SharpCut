@@ -103,7 +103,8 @@ Settings keys:
 | `segments_collapsed` | bool; segments panel | false |
 | `jobs_collapsed` | bool; jobs panel | true |
 | `timeline_collapsed` | bool | false |
-| `cache_limit_percent` | share of the cache disk (at most free space; 5 GB if the size is unknown), a tenth for previews, the rest for URLs; longest unused removed first; Settings > General offers 1, 2, 5, 10, 20, 30 | 5 |
+| `cache_folder` | the cache is in `SharpCut` inside this folder; default folder while it cannot be used, looked at again at the next start or change | `None` |
+| `cache_limit_percent` | share of the cache disk (at most free space; 5 GB if the size is unknown), one limit for previews and URLs; longest unused removed first; Settings > General offers 1, 2, 5, 10, 20, 30 | 5 |
 | `keymap` | action id to keys; overrides only, empty unassigns (ids: [SHORTCUTS.md](SHORTCUTS.md)) | none |
 | `color_scheme` | `red`, `blue_green`; unknown or missing is `red` | `red` |
 | `language` | `en`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `pl`, `zh-Hans`; unset follows the system | unset |

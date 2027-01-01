@@ -206,7 +206,11 @@ pub(super) fn size() -> u64 {
 }
 
 pub(super) fn clear() {
-    let Ok(entries) = fs::read_dir(dir()) else {
+    clear_in(&dir());
+}
+
+pub(super) fn clear_in(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     #[cfg(test)]

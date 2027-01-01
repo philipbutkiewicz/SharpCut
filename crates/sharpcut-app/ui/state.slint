@@ -524,6 +524,9 @@ export global AppState {
     in-out property <bool> settings-wheel-reverse;
     callback settings-wheel-reverse-toggled(bool);
     in property <[string]> settings-cache-options;
+    public pure function cache-label(percent: int, size: string, all-free: bool) -> string {
+        return all-free ? @tr("{} % of disk ({}, all free space)", percent, size) : @tr("{} % of disk ({})", percent, size);
+    }
     in property <string> settings-cache-used;
     in-out property <int> settings-cache-index;
     callback settings-cache-selected(int);
@@ -531,6 +534,11 @@ export global AppState {
     in-out property <int> settings-history-index;
     callback settings-history-selected(int);
     callback settings-clear-cache();
+    /// Empty is the default.
+    in property <string> settings-cache-folder;
+    in property <bool> settings-cache-folder-missing;
+    callback settings-cache-pick-folder();
+    callback settings-cache-default-folder();
     callback settings-scaling-selected(int);
     callback settings-filter-selected(int);
     callback settings-renderer-selected(int);

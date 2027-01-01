@@ -274,6 +274,9 @@ struct Registry {
     files: HashMap<String, CacheFile>,
     dir: Option<PathBuf>,
     limit: Option<u64>,
+    evictor: Option<fn(u64)>,
+    /// Former cache folders, which may hold files that were open when it changed.
+    left: Vec<PathBuf>,
 }
 
 #[derive(Default)]
@@ -381,8 +384,55 @@ fn unless_open(key: &str, remove: &dyn Fn()) -> bool {
 }
 
 fn evict() {
+    clear_left();
     let (dir, limit) = cache_settings();
-    dir.evict(limit, &unless_open);
+    match registry(|r| r.evictor) {
+        Some(evict) => evict(limit),
+        None => dir.evict(limit, &unless_open),
+    }
+}
+
+/// `evict` keeps this cache and others to one limit, with `cached` and `remove_cached`.
+pub fn set_evictor(evict: fn(u64)) {
+    registry(|r| r.evictor = Some(evict));
+}
+
+/// (last used, key, bytes)
+pub fn cached() -> Vec<(std::time::SystemTime, String, u64)> {
+    CacheDir::new(cache_dir()).entries(&unless_open)
+}
+
+/// False when the file is open.
+pub fn remove_cached(key: &str) -> bool {
+    let dir = CacheDir::new(cache_dir());
+    unless_open(key, &|| dir.remove(key))
+}
+
+/// Leaves the old folder as it is. `None` is the default.
+pub fn set_cache_dir(dir: Option<PathBuf>) {
+    registry(|r| r.dir = dir);
+}
+
+/// What is not open goes from the old folder; open files go when something else is opened or closed.
+/// `None` is the default.
+pub fn move_cache(dir: Option<PathBuf>) {
+    let old = cache_dir();
+    registry(|r| r.dir = dir);
+    let new = cache_dir();
+    registry(|r| {
+        r.left.retain(|d| *d != new);
+        if old != new {
+            r.left.push(old);
+        }
+    });
+    clear_left();
+}
+
+fn clear_left() {
+    for dir in registry(|r| r.left.clone()) {
+        CacheDir::new(dir.clone()).clear(&unless_open);
+        download::clear_in(&dir.join("downloads"));
+    }
 }
 
 pub fn cache_dir() -> PathBuf {

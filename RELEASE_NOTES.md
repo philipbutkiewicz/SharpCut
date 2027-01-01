@@ -7,9 +7,12 @@ SharpCut can now split long videos into parts without re-encoding: many files at
 - Tools > Split Videos: cuts the videos of a list or folder into parts of a chosen length (60 minutes by default) at keyframes, named `name_part0`, `name_part1` and so on. Existing files are not overwritten
 - Segments > Split Every: replaces the segments of the video under the playhead with segments of a chosen length, to adjust and export
 - SharpCut says when a project was made with a newer version, also when you open its video, and leaves that project as it is
+- Settings > General > Cache folder: keeps the cache on another drive. Previews move there; while the drive is not connected, SharpCut uses the default folder
 
 ## Better
 
+- Previews can use all of the cache size limit; before, 90 % of it was kept for videos opened by URL. Settings says that the limit is a share of the disk, and when free space holds it down
+- Estimated sizes in quality mode fit the chosen encoder and the source; HEVC and AV1 were shown several times too large
 - Thumbnails and waveforms jump around the file far less, which is faster on hard disks, above all for MP4 and MOV; Pre-cache Media Previews reads from start to end
 
 ## Fixed

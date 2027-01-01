@@ -957,8 +957,15 @@ pub fn open_dialog(win: &MainWindow, name: &str) {
             s.set_settings_wheel_options(list(m.wheel_step_labels()));
             s.set_settings_wheel_index(m.wheel_step_index() as i32);
             s.set_settings_wheel_reverse(m.wheel_reverse);
-            s.set_settings_cache_options(list(m.cache_labels()));
+            s.set_settings_cache_options(list(
+                m.cache_choices()
+                    .into_iter()
+                    .map(|(p, size, held)| s.invoke_cache_label(p as i32, size.into(), held).into())
+                    .collect(),
+            ));
             s.set_settings_cache_index(m.cache_index() as i32);
+            s.set_settings_cache_folder("/Volumes/Crucial X8/Video cache".into());
+            s.set_settings_cache_folder_missing(true);
             s.set_settings_cache_used(m.cache_used().into());
             let vt = sharpcut_app::settings_model::VideoTexts {
                 fit: s.get_settings_fit_text().into(),

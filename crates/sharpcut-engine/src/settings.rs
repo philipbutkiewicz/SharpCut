@@ -102,6 +102,8 @@ pub struct Settings {
     pub wheel_reverse: bool,
     /// Of the cache disk, for both caches together.
     pub cache_limit_percent: u32,
+    /// `None` is the default; the cache is in `SharpCut` inside.
+    pub cache_folder: Option<PathBuf>,
     pub hardware_encode: bool,
     /// In MB; applies to the next opened project.
     pub history_mb: u32,
@@ -143,6 +145,7 @@ impl Default for Settings {
             jobs_collapsed: true,
             advanced: AdvancedViews::default(),
             cache_limit_percent: 5,
+            cache_folder: None,
             hardware_encode: true,
             history_mb: 512,
             chapters_start_name: String::new(),

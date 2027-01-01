@@ -469,6 +469,10 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "캐시를 비웠습니다"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache folder"
+msgstr "캐시 폴더"
+
 #: crates/sharpcut-app/ui/precache.slint
 msgid "Cache limit reached: the oldest previews were removed"
 msgstr "캐시 한도에 도달하여 가장 오래된 미리보기를 삭제했습니다"
@@ -821,6 +825,10 @@ msgstr "데이터세트"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Deblock"
 msgstr "디블록"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Default"
+msgstr "기본값"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1878,6 +1886,10 @@ msgstr "없음"
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "Not a file"
 msgstr "파일이 아님"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Not available, using the default folder"
+msgstr "사용할 수 없어 기본 폴더를 사용 중"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
 msgid "Not enough free space: {needed} needed, {free} free"
@@ -3648,6 +3660,10 @@ msgid "Use HH:MM:SS.mmm or seconds"
 msgstr "HH:MM:SS.mmm 또는 초 단위로 입력하세요"
 
 #: crates/sharpcut-app/ui/settings.slint
+msgid "Use default"
+msgstr "기본값 사용"
+
+#: crates/sharpcut-app/ui/settings.slint
 msgid "Use hardware decoding"
 msgstr "하드웨어 디코딩 사용"
 
@@ -4154,6 +4170,14 @@ msgstr "{stream} ({codec})은(는) {container}에 저장할 수 없습니다"
 #: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
 msgid "{wanted} cannot hold these streams, using {used}"
 msgstr "{wanted}에 이 스트림을 담을 수 없어 {used}을(를) 사용합니다"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({})"
+msgstr "디스크의 {} % ({})"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({}, all free space)"
+msgstr "디스크의 {} % ({}, 남은 공간 전체)"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{} (Hardware)"

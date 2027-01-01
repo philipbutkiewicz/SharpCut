@@ -84,7 +84,7 @@ Detection is a `JobKind::Detect` job in the queue (`detect::job`). `sharpcut-med
 - Waveform: 10 s blocks, visible part first, then on to the end, then from the start. One thread reads (several would make a hard disk jump) and hands packets to up to 8 decoder threads (cores minus 2), at normal priority while idle. While playing: low priority, paced.
 - They wait 300 ms after a seek, pause briefly per unit while playing, and stop while the player indexes or an export runs.
 - A file without a seek index is read once, front to back, only while paused and after 2 s without seeks.
-- Cache: `<OS cache>/SharpCut/previews`, `<key>.scpreview` and `<key>-a<track>.scwave`, key over path, size and mtime. Limit: a tenth of the `cache_limit_percent` share; the URL cache gets the rest.
+- Cache: `<OS cache>/SharpCut/previews`, `<key>.scpreview` and `<key>-a<track>.scwave`, key over path, size and mtime. Limit: `cache_limit_percent`, one limit with the URL cache (`share_limit`). Another `cache_folder` (`cache::use_folder`): previews move on a thread, newest first; URL data is removed.
 
 ## Remote media (`sharpcut-media::remote`)
 
@@ -164,7 +164,7 @@ A `JobSpec` may carry `After` (mode and the sources it consumes). `Queue::push_r
 - Inputs: headers only, no full scan when a file is added.
 - URLs: a whole-file tool downloads the file into the URL cache first (`Downloading`).
 - Presets: `presets.ron` in the config folder ([OPERATIONS.md](OPERATIONS.md)).
-- Estimates: quality mode `~`, never blocks; bitrate mode blocks on size and free space.
+- Estimates: quality mode `~`, by encoder and bits per pixel of the source, never blocks; bitrate mode blocks on size and free space.
 - Chapters: source timeline only for one clip with ascending starts; otherwise merged, and the dialog says which.
 
 ## Batch export (`sharpcut-engine::batch`, `session/batch.rs`)

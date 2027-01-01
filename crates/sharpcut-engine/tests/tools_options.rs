@@ -193,11 +193,11 @@ fn quality_estimate_is_rough_and_monotonic_in_q() {
         assert!(rough);
         bytes
     };
-    // 1920*1080*30*60 * 0.07 / 8
-    assert_eq!(at(65, VideoCodec::H264), 32_659_200);
-    assert_eq!(at(77, VideoCodec::H264), 65_318_400);
-    assert_eq!(at(65, VideoCodec::Av1), 16_329_600);
-    assert_eq!(at(65, VideoCodec::Hevc), at(65, VideoCodec::Vp9));
+    // 1920*1080*30*60 * 0.056 / 8
+    assert_eq!(at(70, VideoCodec::H264), 26_127_360);
+    assert_eq!(at(83, VideoCodec::H264), 52_254_720);
+    assert!(at(70, VideoCodec::Hevc) * 3 < at(70, VideoCodec::H264));
+    assert_eq!(at(10, VideoCodec::Ffv1), at(90, VideoCodec::Ffv1));
     let all: Vec<u64> = (0..=100).map(|q| at(q, VideoCodec::H264)).collect();
     assert!(all.windows(2).all(|w| w[0] < w[1]));
 }
@@ -205,13 +205,39 @@ fn quality_estimate_is_rough_and_monotonic_in_q() {
 #[test]
 fn quality_estimate_uses_target_size_and_rate() {
     let o = TranscodeOptions {
-        rate: RateControl::Quality(65),
+        rate: RateControl::Quality(70),
         size: Some((961, 541)),
         fps: Some(Rational::new(15, 1)),
         ..Default::default()
     };
-    // 960*540*15*60 * 0.07 / 8
-    assert_eq!(estimate(&o, &input(false, &[]), MINUTE).0, 4_082_400);
+    // 960*540*15*60 * 0.056 / 8
+    assert_eq!(estimate(&o, &input(false, &[]), MINUTE).0, 3_265_920);
+}
+
+#[test]
+fn quality_estimate_knows_the_encoder_and_a_source_with_little_detail() {
+    let mut src = input(false, &[]);
+    let at = |encoder: &str, codec, src: &InputInfo| {
+        let o = TranscodeOptions {
+            encoder: Some(encoder.into()),
+            codec,
+            ..Default::default()
+        };
+        estimate(&o, src, MINUTE).0
+    };
+    let software = at("libx265", VideoCodec::Hevc, &src);
+    assert!(at("hevc_videotoolbox", VideoCodec::Hevc, &src) > 4 * software);
+    let full = at("libx264", VideoCodec::H264, &src);
+    // A minute at 1 Mbit/s in all, and one at 20.
+    src.media.duration = Some(Timestamp::new(60, Rational::new(1, 1)));
+    src.size = 7_500_000;
+    let low = at("libx264", VideoCodec::H264, &src);
+    assert!(
+        low < full * 7 / 10 && low > full * 4 / 10,
+        "{low} of {full}"
+    );
+    src.size = 150_000_000;
+    assert_eq!(at("libx264", VideoCodec::H264, &src), full);
 }
 
 #[test]

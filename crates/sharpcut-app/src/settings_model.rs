@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use sharpcut_engine::audio::{AudioSettings, BitDepth, DeviceFormat, DeviceInfo};
 use sharpcut_engine::cache::{self, CacheDisk};
 use sharpcut_engine::settings::{
@@ -70,6 +72,7 @@ pub struct DialogModel {
     pub wheel_step_ms: u32,
     pub wheel_reverse: bool,
     pub cache_limit_percent: u32,
+    pub cache_folder: Option<PathBuf>,
     pub history_mb: u32,
     pub disk: CacheDisk,
 }
@@ -155,6 +158,7 @@ impl DialogModel {
             wheel_step_ms: stored.wheel_step_ms,
             wheel_reverse: stored.wheel_reverse,
             cache_limit_percent: stored.cache_limit_percent,
+            cache_folder: stored.cache_folder.clone(),
             history_mb: stored.history_mb,
             disk: CacheDisk::default(),
         };
@@ -378,10 +382,14 @@ impl DialogModel {
         percents
     }
 
-    pub fn cache_labels(&self) -> Vec<String> {
+    /// (percent, size, whether free space holds it down)
+    pub fn cache_choices(&self) -> Vec<(u32, String, bool)> {
         self.cache_percents()
             .into_iter()
-            .map(|p| format!("{p} % ({})", size_text(cache::limit_bytes(p, &self.disk))))
+            .map(|p| {
+                let (bytes, held) = cache::limit(p, &self.disk);
+                (p, size_text(bytes), held)
+            })
             .collect()
     }
 
@@ -523,6 +531,7 @@ impl DialogModel {
             wheel_step_ms: self.wheel_step_ms,
             wheel_reverse: self.wheel_reverse,
             cache_limit_percent: self.cache_limit_percent,
+            cache_folder: self.cache_folder.clone(),
             history_mb: self.history_mb,
             video_scaling: self.scaling,
             video_filtering: self.filtering,
@@ -990,14 +999,14 @@ mod tests {
             used: GB * 3 / 4,
         };
         assert_eq!(
-            m.cache_labels(),
+            m.cache_choices(),
             [
-                "1 % (9.3 GB)",
-                "2 % (19 GB)",
-                "5 % (47 GB)",
-                "10 % (93 GB)",
-                "20 % (101 GB)",
-                "30 % (101 GB)",
+                (1, "9.3 GB".into(), false),
+                (2, "19 GB".into(), false),
+                (5, "47 GB".into(), false),
+                (10, "93 GB".into(), false),
+                (20, "101 GB".into(), true),
+                (30, "101 GB".into(), true),
             ]
         );
         assert_eq!(m.cache_index(), 2);
@@ -1005,6 +1014,6 @@ mod tests {
         m.select_cache(3);
         assert_eq!(m.apply_to(&Settings::default()).cache_limit_percent, 10);
         m.cache_limit_percent = 7;
-        assert_eq!(m.cache_labels()[3], "7 % (65 GB)");
+        assert_eq!(m.cache_choices()[3], (7, "65 GB".into(), false));
     }
 }

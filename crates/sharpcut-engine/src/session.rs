@@ -760,6 +760,10 @@ impl Controller {
         remote::set_nonblocking(true);
         self.settings = Settings::load(&settings_path(&self.config_dir));
         self.emit(SessionEvent::SettingsChanged(self.settings.clone()));
+        // After the event: a sleeping drive takes seconds to answer.
+        if self.use_cache_folder() {
+            self.emit(SessionEvent::SettingsChanged(self.settings.clone()));
+        }
         self.apply_settings_to_player();
         self.emit(SessionEvent::Recents(self.store.recents()));
         loop {
@@ -882,10 +886,15 @@ impl Controller {
         self.sync_unsaved();
     }
 
+    fn use_cache_folder(&self) -> bool {
+        let s = &self.settings;
+        cache::use_folder(s.cache_folder.as_deref(), s.cache_limit_percent)
+    }
+
     fn apply_settings_to_player(&self) {
         let s = &self.settings;
         let limit = cache::limit_bytes(s.cache_limit_percent, &cache::measure());
-        remote::set_cache_limit(cache::split(limit).0);
+        remote::set_cache_limit(limit);
         self.player.send(Command::SetVolume(s.volume));
         self.player.send(Command::SetMuted(s.muted));
         self.player.send(Command::SetAudioSettings(s.audio.clone()));
@@ -1415,6 +1424,11 @@ impl Controller {
                 | UiCommand::Recover(RecoveryAnswer::Restore)
         ) {
             return self.dispatch(cmd);
+        }
+        // The drive with the cache may have been unplugged.
+        if self.use_cache_folder() {
+            self.apply_settings_to_player();
+            self.emit(SessionEvent::SettingsChanged(self.settings.clone()));
         }
         let sent = self.opens_sent;
         self.emit(SessionEvent::Opening(true));
@@ -2073,6 +2087,7 @@ impl Controller {
         }
         self.under.clear();
         self.save_settings();
+        self.use_cache_folder();
         self.apply_settings_to_player();
         self.emit(SessionEvent::SettingsChanged(self.settings.clone()));
     }

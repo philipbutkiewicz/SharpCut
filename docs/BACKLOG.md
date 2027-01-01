@@ -122,7 +122,9 @@ Later:
 - AV1 through VAAPI on AMD: some heights come out larger (1080 as 1082), cropped by the file. Players that ignore the crop show the extra rows.
 - Range subtitles look back 60 s only. bwdif runs before rotation.
 - Windows: low priority does not reach encoder threads.
-- Quality-mode estimates are approximate (`~`). Estimate falls below the fold in short windows.
+- Quality-mode estimates are approximate (`~`); hardware encoders other than VideoToolbox are guesses.
+- Cache folder: quitting while previews move from one chosen folder to another leaves the rest in the old one (from the default folder they go on at the next start). Linux: an unmounted mount point that can be written to passes for the drive.
+- The estimate falls below the fold in short windows.
 - Tab does nothing in the Remux and Export dialogs: not reproduced headless (tests walk both), unchecked in a real window.
 - Quit with a live queue: exercised on macOS only.
 - Linux: a real logout with unsaved changes has not been tried (the recovery copy is tested with a killed process).

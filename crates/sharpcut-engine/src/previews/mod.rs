@@ -91,7 +91,49 @@ fn evict_unused(cache: &PreviewCache, limit: u64) {
     let _evicting = lock(&EVICTING);
     let files: Vec<_> = lock(&IN_USE).iter().filter_map(Weak::upgrade).collect();
     let keep: Vec<String> = files.iter().map(|f| lock(&f.key).clone()).collect();
-    cache.evict(limit, &keep);
+    let shared = lock(&SHARED).as_deref() == Some(cache.root());
+    if shared {
+        cache.evict_with(limit, &keep, remote::cached(), &remote::remove_cached);
+    } else {
+        cache.evict(limit, &keep);
+    }
+}
+
+static SHARED: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// From here on the previews in `dir` and the URL cache keep to one limit, longest unused first.
+pub fn share_limit(dir: PathBuf) {
+    *lock(&SHARED) = Some(dir);
+    remote::set_evictor(|limit| {
+        let dir = lock(&SHARED).clone();
+        if let Some(dir) = dir {
+            evict_unused(&PreviewCache::new(dir), limit);
+        }
+    });
+}
+
+/// Former folders: a worker that still saves there saves in the one now shared.
+static LEFT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+pub(crate) fn moved_to(dir: PathBuf) {
+    let Some(old) = lock(&SHARED)
+        .as_mut()
+        .map(|d| std::mem::replace(d, dir.clone()))
+    else {
+        return;
+    };
+    let mut left = lock(&LEFT);
+    left.push(old);
+    left.retain(|d| *d != dir);
+}
+
+fn root_now(cache: &PreviewCache) -> PathBuf {
+    if lock(&LEFT).iter().any(|d| d == cache.root())
+        && let Some(dir) = lock(&SHARED).clone()
+    {
+        return dir;
+    }
+    cache.root().to_path_buf()
 }
 
 #[derive(Default)]
@@ -256,7 +298,10 @@ fn read(demuxer: &mut Demuxer) -> Result<Option<Packet>, MediaError> {
 /// Writes through a temporary name, so nobody sees half a file.
 fn save_as(cache: &PreviewCache, path: &Path, write: impl FnOnce(&Path) -> bool) {
     static SEQ: AtomicU64 = AtomicU64::new(0);
-    if std::fs::create_dir_all(cache.root()).is_err() {
+    let root = root_now(cache);
+    let Some(name) = path.file_name() else { return };
+    let path = &root.join(name);
+    if std::fs::create_dir_all(&root).is_err() {
         return;
     }
     let mut tmp = path.as_os_str().to_owned();
@@ -294,6 +339,12 @@ impl PreviewService {
             track: None,
             cancel: CancelToken::new(),
         }
+    }
+
+    /// What is made already stays in memory.
+    pub fn set_dir(&mut self, dir: PathBuf) {
+        self.cache = Arc::new(PreviewCache::new(dir));
+        self.restart();
     }
 
     pub fn set_files(&mut self, paths: &[PathBuf], audio_track: Option<usize>) {

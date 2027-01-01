@@ -112,7 +112,8 @@ impl CacheDir {
         keys
     }
 
-    pub fn evict(&self, limit: u64, remove: Remover) {
+    /// (last used, key, bytes)
+    pub(crate) fn entries(&self, remove: Remover) -> Vec<(SystemTime, String, u64)> {
         let mut found = Vec::new();
         for key in self.keys() {
             // Left by a run that ended before its first map was written.
@@ -131,6 +132,11 @@ impl CacheDir {
                 found.push((used, key, size));
             }
         }
+        found
+    }
+
+    pub fn evict(&self, limit: u64, remove: Remover) {
+        let mut found = self.entries(remove);
         found.sort();
         let mut total: u64 = found.iter().map(|f| f.2).sum();
         for (_, key, size) in found {

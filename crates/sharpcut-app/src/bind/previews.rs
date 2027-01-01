@@ -35,6 +35,8 @@ type Pictures = HashMap<usize, (Arc<Vec<u8>>, Image)>;
 struct Previews {
     service: PreviewService,
     dir: PathBuf,
+    /// The cache folder from the settings, not one of a test.
+    default_dir: bool,
     limit: u64,
     paths: Vec<PathBuf>,
     track: Option<usize>,
@@ -65,7 +67,20 @@ fn config(s: &Settings) -> PreviewConfig {
     PreviewConfig {
         thumbnails: s.show_thumbnails,
         waveform: s.show_waveform,
-        cache_limit: cache::split(limit).1,
+        cache_limit: limit,
+    }
+}
+
+pub fn start_default(win: &MainWindow) {
+    start(win, cache::previews_dir());
+    with(|p| p.default_dir = true);
+}
+
+fn follow_folder(p: &mut Previews) {
+    let dir = cache::previews_dir();
+    if p.default_dir && p.dir != dir {
+        p.service.set_dir(dir.clone());
+        p.dir = dir;
     }
 }
 
@@ -75,6 +90,7 @@ pub fn start(win: &MainWindow, dir: PathBuf) {
         *p.borrow_mut() = Some(Previews {
             service: PreviewService::new(dir.clone(), defaults),
             dir,
+            default_dir: false,
             limit: defaults.cache_limit,
             paths: Vec::new(),
             track: None,
@@ -215,6 +231,7 @@ pub(super) fn on_event(win: &MainWindow, event: &SessionEvent) {
                 p.limit = c.cache_limit;
                 p.thumbnails = c.thumbnails;
                 p.waveform = c.waveform;
+                follow_folder(p);
                 p.service.set_config(c);
                 state(win).set_thumbnails_on(c.thumbnails);
                 state(win).set_waveform_on(c.waveform);

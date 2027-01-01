@@ -346,6 +346,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
     );
+    // Before the Session, which may move the cache.
+    sharpcut_engine::previews::share_limit(sharpcut_engine::cache::previews_dir());
     let app = AppHandle::start(
         AppDirs::from_environment(),
         Arc::new(SlintSink::new(presenter)),
@@ -353,7 +355,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         on_event,
     );
     bind::bind_all(&window, &app);
-    bind::previews::start(&window, sharpcut_engine::cache::previews_dir());
+    bind::previews::start_default(&window);
     let weak = window.as_weak();
     window.global::<AppState>().on_quit(move || {
         if weak.upgrade().is_none_or(|w| bind::tools::may_quit(&w)) {

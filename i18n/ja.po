@@ -469,6 +469,10 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "キャッシュを消去しました"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache folder"
+msgstr "キャッシュフォルダ"
+
 #: crates/sharpcut-app/ui/precache.slint
 msgid "Cache limit reached: the oldest previews were removed"
 msgstr "キャッシュの上限に達したため、古いプレビューを削除しました"
@@ -822,6 +826,10 @@ msgstr "データセット"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Deblock"
 msgstr "デブロック"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Default"
+msgstr "既定"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1882,6 +1890,10 @@ msgstr "なし"
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "Not a file"
 msgstr "ファイルではありません"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Not available, using the default folder"
+msgstr "利用できないため、既定のフォルダを使用中"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
 msgid "Not enough free space: {needed} needed, {free} free"
@@ -3666,6 +3678,10 @@ msgid "Use HH:MM:SS.mmm or seconds"
 msgstr "HH:MM:SS.mmm または秒数で入力してください"
 
 #: crates/sharpcut-app/ui/settings.slint
+msgid "Use default"
+msgstr "既定に戻す"
+
+#: crates/sharpcut-app/ui/settings.slint
 msgid "Use hardware decoding"
 msgstr "ハードウェアデコードを使用する"
 
@@ -4175,6 +4191,14 @@ msgstr "{stream} ({codec}) は {container} に格納できません"
 #: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
 msgid "{wanted} cannot hold these streams, using {used}"
 msgstr "{wanted} はこれらのストリームを格納できないため、{used} を使用します"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({})"
+msgstr "ディスクの {} % ({})"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({}, all free space)"
+msgstr "ディスクの {} % ({}、空き容量すべて)"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{} (Hardware)"

@@ -474,6 +474,10 @@ msgstr "CSV…"
 msgid "Cache cleared"
 msgstr "Wyczyszczono pamięć podręczną"
 
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Cache folder"
+msgstr "Folder pamięci podręcznej"
+
 #: crates/sharpcut-app/ui/precache.slint
 msgid "Cache limit reached: the oldest previews were removed"
 msgstr "Osiągnięto limit pamięci podręcznej: usunięto najstarsze podglądy"
@@ -826,6 +830,10 @@ msgstr "Zbiór danych"
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "Deblock"
 msgstr "Usuwanie bloków"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Default"
+msgstr "Domyślny"
 
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgctxt "certainty"
@@ -1886,6 +1894,10 @@ msgstr "Brak"
 #: crates/sharpcut-app/ui/disposal.slint
 msgid "Not a file"
 msgstr "To nie jest plik"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Not available, using the default folder"
+msgstr "Niedostępny, używany jest folder domyślny"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNotEnoughSpace)
 msgid "Not enough free space: {needed} needed, {free} free"
@@ -3443,7 +3455,8 @@ msgstr "Narzędzia: {} do pobrania, {} na dysku."
 
 #: crates/sharpcut-engine/src/messages.rs (SplitTracksChange)
 msgid "The tracks change midway, so the video cannot be split without damage"
-msgstr "Ścieżki zmieniają się w trakcie, więc filmu nie można podzielić bez uszkodzeń"
+msgstr ""
+"Ścieżki zmieniają się w trakcie, więc filmu nie można podzielić bez uszkodzeń"
 
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The video cannot be read."
@@ -3678,6 +3691,10 @@ msgstr "Niezapisane zmiany"
 #: crates/sharpcut-app/ui/transport.slint
 msgid "Use HH:MM:SS.mmm or seconds"
 msgstr "Użyj formatu GG:MM:SS.mmm lub sekund"
+
+#: crates/sharpcut-app/ui/settings.slint
+msgid "Use default"
+msgstr "Użyj domyślnego"
 
 #: crates/sharpcut-app/ui/settings.slint
 msgid "Use hardware decoding"
@@ -4231,6 +4248,14 @@ msgstr "Nie można zapisać {stream} ({codec}) w {container}"
 #: crates/sharpcut-engine/src/messages.rs (ExportContainerChanged)
 msgid "{wanted} cannot hold these streams, using {used}"
 msgstr "{wanted} nie pomieści tych strumieni, użyto {used}"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({})"
+msgstr "{} % dysku ({})"
+
+#: crates/sharpcut-app/ui/state.slint
+msgid "{} % of disk ({}, all free space)"
+msgstr "{} % dysku ({}, całe wolne miejsce)"
 
 #: crates/sharpcut-app/ui/tools/options.slint
 msgid "{} (Hardware)"

@@ -16,7 +16,8 @@ use crate::bind::{state, status};
 use crate::message_text::message_text;
 use crate::{
     BatchState, ChaptersState, JobRow, JobsState, MainWindow, MergeState, ModelsState,
-    ObjectsState, PrecacheState, RemuxState, TranscodeState, TransformState, WorkingFolderState,
+    ObjectsState, PrecacheState, RemuxState, SplitState, TranscodeState, TransformState,
+    WorkingFolderState,
 };
 
 #[derive(Default)]
@@ -110,7 +111,8 @@ fn close_question(win: &MainWindow) {
         || win.global::<ModelsState>().get_shown()
         || win.global::<PrecacheState>().get_shown()
         || win.global::<WorkingFolderState>().get_shown()
-        || win.global::<BatchState>().get_shown();
+        || win.global::<BatchState>().get_shown()
+        || win.global::<SplitState>().get_shown();
     state(win).set_tool_dialog_open(open);
 }
 

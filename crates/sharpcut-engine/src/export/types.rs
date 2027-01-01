@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use sharpcut_media::Timestamp;
 use sharpcut_media::export::cutplan::VideoCut;
@@ -82,6 +84,13 @@ pub struct ExportRequest {
     pub reencode: Option<TranscodeOptions>,
 }
 
+impl ExportRequest {
+    /// Touching segments then meet at a keyframe.
+    pub(crate) fn shares_keyframes(&self) -> bool {
+        self.cut_mode == CutMode::Keyframe && self.reencode.is_none()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct LogOptions {
     pub cut_mode: CutMode,
@@ -93,8 +102,12 @@ pub struct PartPlan {
     pub segment: SegmentId,
     pub clip: ClipId,
     pub requested_start: Timestamp,
+    pub requested_end: Timestamp,
     pub actual_start: Timestamp,
+    /// Where the next part starts, if one joins on.
     pub end: Timestamp,
+    /// The part before ends where this one starts.
+    pub joins_before: bool,
     pub video: VideoMethod,
     pub cut: VideoCut,
     pub title: String,
@@ -197,6 +210,8 @@ pub struct ExportPlan {
     pub chapters_supported: bool,
     pub est_total_bytes: u64,
     pub log: Option<LogOptions>,
+    /// Every packet is kept and accounted for; the first failed or taken output ends the run.
+    pub all_or_none: bool,
     pub reencode: Option<TranscodeOptions>,
 }
 
@@ -236,6 +251,10 @@ pub enum PartResult {
 pub struct OutputResult {
     pub path: PathBuf,
     pub bytes: u64,
+    /// To tell the file from one that took its place.
+    pub modified: Option<SystemTime>,
+    /// Index positions written, by source stream; only with `all_or_none`.
+    pub taken: Vec<(usize, Vec<Range<usize>>)>,
     pub parts: Vec<(SegmentId, PartResult)>,
 }
 

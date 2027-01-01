@@ -358,7 +358,7 @@ fn video_checks(inputs: &[&InputInfo], container: Container, issues: &mut Vec<To
 fn head(input: &InputInfo) -> Option<(usize, StreamIndex)> {
     let v = input.params.video.as_ref()?;
     let zero = Timestamp::new(0, input.media.start.tb);
-    let w = index_segment(&input.path, input.media.start, zero, zero, &|| false).ok()?;
+    let w = index_segment(&input.path, input.media.start, zero, zero, false, &|| false).ok()?;
     Some((v.stream, w.index.streams.get(v.stream)?.clone()))
 }
 

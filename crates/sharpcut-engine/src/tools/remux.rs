@@ -4,13 +4,13 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use sharpcut_media::MediaError;
 use sharpcut_media::export::containers::{Compat, check_stream};
 use sharpcut_media::export::remux::{remux, remux_reshaped};
 use sharpcut_media::export::reshape::Reshape;
 use sharpcut_media::export::streams::SourceStream;
 use sharpcut_media::export::{Container, StreamType};
 use sharpcut_media::remote::{self, RemoteError};
+use sharpcut_media::{MediaError, MediaInfo};
 
 use super::common::{Writer, check_listed, check_space, check_unchanged, plan_names};
 use super::{
@@ -59,7 +59,7 @@ pub fn plan(req: &ToolRequest, inputs: &[InputInfo], env: &ToolEnv) -> Planned {
             blocks,
         };
         for s in &input.streams {
-            if is_chapter_track(input, s) {
+            if is_chapter_track(&input.media, s) {
                 continue;
             }
             let chosen = drop.get(&(input.id, s.index)) == Some(&true);
@@ -199,13 +199,13 @@ fn label(container: Container) -> String {
 }
 
 /// MP4 and MOV list chapters as a text track too; `remux` writes them anew.
-pub(super) fn is_chapter_track(input: &InputInfo, s: &SourceStream) -> bool {
+pub(crate) fn is_chapter_track(media: &MediaInfo, s: &SourceStream) -> bool {
     // SAFETY: only a field of the owned parameters is read.
     let tag = unsafe { (*s.params.as_ptr()).codec_tag };
     s.kind == StreamType::Data
         && s.codec == "bin_data"
         && tag == u32::from_le_bytes(*b"text")
-        && input.media.container.contains("mov")
+        && media.container.contains("mov")
 }
 
 /// `remux` is asked, as it checks before creating the output and an empty path cannot be made.

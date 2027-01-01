@@ -24,7 +24,7 @@ use crate::jobs::{
 };
 use crate::messages::MessageKey;
 use crate::project::MediaRef;
-use crate::segments::Segment;
+use crate::segments::{ClipId, Segment};
 use crate::session::SessionEvent;
 use crate::settings::Settings;
 use crate::store::MediaIdentity;
@@ -64,7 +64,26 @@ const BUSY_AFTER: Duration = Duration::from_millis(300);
 /// Path, size and mtime: a changed file is read again.
 type Key = (PathBuf, u64, i64);
 
+/// A segment's start and end.
 type Span = (Timestamp, Timestamp);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Read {
+    span: Span,
+    /// Its end can move to the keyframe a touching segment starts at.
+    end_moves: bool,
+}
+
+/// `spans` are all the exported segments of one clip.
+pub(crate) fn reads(spans: &[Span], shares_keyframes: bool) -> Vec<Read> {
+    spans
+        .iter()
+        .map(|&span| Read {
+            span,
+            end_moves: shares_keyframes && spans.iter().any(|next| next.0 == span.1),
+        })
+        .collect()
+}
 
 #[derive(Clone)]
 pub(crate) struct Probed {
@@ -73,23 +92,46 @@ pub(crate) struct Probed {
     pub(crate) streams: Vec<SourceStream>,
 }
 
+impl Probed {
+    pub(crate) fn clip(
+        self,
+        id: ClipId,
+        file: MediaIdentity,
+        index: Arc<PacketIndex>,
+    ) -> ClipInput {
+        ClipInput {
+            id,
+            path: file.path,
+            info: self.info,
+            index,
+            params: self.params,
+            streams: self.streams,
+            size: file.size,
+            mtime_unix_ms: file.mtime_unix_ms,
+        }
+    }
+}
+
 pub struct Scanned {
     pub(crate) probed: Probed,
-    pub(crate) windows: Vec<(Span, PacketIndex)>,
+    pub(crate) windows: Vec<(Read, PacketIndex)>,
 }
 
 struct Source {
     probed: Probed,
-    windows: Vec<(Span, Arc<PacketIndex>)>,
+    windows: Vec<(Read, Arc<PacketIndex>)>,
 }
 
 impl Source {
-    fn window(&self, span: Span) -> Option<&Arc<PacketIndex>> {
-        self.windows.iter().find(|w| w.0 == span).map(|w| &w.1)
+    fn window(&self, read: Read) -> Option<&Arc<PacketIndex>> {
+        let mut windows = self.windows.iter();
+        windows
+            .find(|w| w.0.span == read.span && (w.0.end_moves || !read.end_moves))
+            .map(|w| &w.1)
     }
 
-    fn index(&self, spans: &[Span]) -> Arc<PacketIndex> {
-        let found: Vec<&Arc<PacketIndex>> = spans.iter().filter_map(|&s| self.window(s)).collect();
+    fn index(&self, reads: &[Read]) -> Arc<PacketIndex> {
+        let found: Vec<&Arc<PacketIndex>> = reads.iter().filter_map(|&r| self.window(r)).collect();
         match found[..] {
             [one] => one.clone(),
             _ => Arc::new(merge_indexes(
@@ -184,6 +226,34 @@ fn hardware(plan: &ExportPlan) -> Option<&'static str> {
     let software = software_encoder(options.codec);
     let name = options.encoder.as_deref()?;
     (!name.starts_with("lib") && name != software).then_some(software)
+}
+
+/// The report is what the job ends with instead.
+pub(crate) fn analyzed<T>(
+    ctx: &JobCtx<TaskProgress>,
+    plan: impl FnOnce() -> Result<T, MessageKey>,
+) -> Result<T, Box<TaskReport>> {
+    ctx.progress_now(TaskProgress {
+        transfer: None,
+        fraction: 0.0,
+        stage: Stage::Analyzing,
+        item: 0,
+        items: 1,
+    });
+    let planned = plan();
+    let cancelled = ctx.cancel_check();
+    if cancelled {
+        return Err(Box::new(TaskReport {
+            cancelled,
+            ..TaskReport::default()
+        }));
+    }
+    planned.map_err(|error| {
+        Box::new(TaskReport {
+            error: Some(error),
+            ..TaskReport::default()
+        })
+    })
 }
 
 /// A new output or phase must not be throttled.
@@ -563,24 +633,17 @@ impl ExportService {
                 })
                 .filter_map(|s| s.end.filter(|&e| e > s.start).map(|e| (s.start, e)))
                 .collect();
+            let reads = reads(&spans, req.shares_keyframes());
             match self.cache.get(&key) {
                 Some(Ok(source)) => {
-                    let unread: Vec<Span> = spans
+                    let unread: Vec<Read> = reads
                         .iter()
                         .copied()
-                        .filter(|&s| source.window(s).is_none())
+                        .filter(|&r| source.window(r).is_none())
                         .collect();
                     if unread.is_empty() {
-                        clips.push(ClipInput {
-                            id: media.id,
-                            path: id.path,
-                            info: source.probed.info.clone(),
-                            index: source.index(&spans),
-                            params: source.probed.params.clone(),
-                            streams: source.probed.streams.clone(),
-                            size: id.size,
-                            mtime_unix_ms: id.mtime_unix_ms,
-                        });
+                        let probed = source.probed.clone();
+                        clips.push(probed.clip(media.id, id, source.index(&reads)));
                     } else {
                         missing = true;
                         let probed = source.probed.clone();
@@ -590,7 +653,7 @@ impl ExportService {
                 Some(Err(e)) => failed.push(e.clone()),
                 None => {
                     missing = true;
-                    self.scan(key, None, spans);
+                    self.scan(key, None, reads);
                 }
             }
         }
@@ -632,7 +695,7 @@ impl ExportService {
         });
     }
 
-    fn scan(&mut self, key: Key, probed: Option<Probed>, spans: Vec<Span>) {
+    fn scan(&mut self, key: Key, probed: Option<Probed>, reads: Vec<Read>) {
         if self.scans.contains_key(&key) {
             return;
         }
@@ -645,7 +708,7 @@ impl ExportService {
             let stop = token.clone();
             let read = || {
                 remote::with_cancel(Arc::new(move || stop.is_cancelled()), || {
-                    scan_source(&key.0, probed, spans, &token)
+                    scan_source(&key.0, probed, reads, &token)
                 })
             };
             let result = catch_unwind(AssertUnwindSafe(read))
@@ -695,7 +758,7 @@ impl ExportService {
 pub(crate) fn scan_source(
     path: &Path,
     probed: Option<Probed>,
-    spans: Vec<Span>,
+    reads: Vec<Read>,
     cancel: &CancelToken,
 ) -> Result<Scanned, MessageKey> {
     let probed = match probed {
@@ -713,12 +776,38 @@ pub(crate) fn scan_source(
         }
     };
     let cancelled = || cancel.is_cancelled();
-    let windows = spans
+    let origin = probed.info.start;
+    let windows = reads
         .into_iter()
-        .map(|(start, end)| {
-            let window = index_segment(path, probed.info.start, start, end, &cancelled)?;
-            Ok(((start, end), window.index))
+        .map(|read| {
+            let (start, end) = read.span;
+            let window = index_segment(path, origin, start, end, read.end_moves, &cancelled)?;
+            Ok((read, window.index))
         })
         .collect::<Result<_, MediaError>>()?;
     Ok(Scanned { probed, windows })
+}
+
+#[cfg(test)]
+mod tests {
+    use sharpcut_media::Rational;
+
+    use super::*;
+
+    #[test]
+    fn only_an_end_that_touches_a_start_can_move() {
+        let at = |s, scale: i32| Timestamp::new(s * i64::from(scale), Rational::new(1, scale));
+        let spans = [
+            (at(0, 1), at(5, 1)),
+            (at(5, 1000), at(9, 1000)),
+            (at(10, 1), at(12, 1)),
+            (at(3, 1), at(10, 90)),
+        ];
+        let moves = |shares| -> Vec<bool> {
+            let reads = reads(&spans, shares);
+            reads.iter().map(|r| r.end_moves).collect()
+        };
+        assert_eq!(moves(true), [true, false, false, true]);
+        assert_eq!(moves(false), [false; 4]);
+    }
 }

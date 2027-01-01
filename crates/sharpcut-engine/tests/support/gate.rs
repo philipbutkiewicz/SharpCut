@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -17,9 +19,27 @@ pub struct Gate(Arc<Flags>);
 struct Flags {
     open: AtomicBool,
     reached: AtomicBool,
+    output: usize,
 }
 
 impl Gate {
+    /// Stops while this output is written; the default is the first.
+    pub fn at_output(output: usize) -> Gate {
+        Gate(Arc::new(Flags {
+            output,
+            ..Flags::default()
+        }))
+    }
+
+    /// For a test hook: stops there until `open`.
+    pub fn hold(&self) {
+        self.0.reached.store(true, Ordering::SeqCst);
+        let until = Instant::now() + Duration::from_secs(30);
+        while !self.0.open.load(Ordering::SeqCst) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     pub fn open(&self) {
         self.0.open.store(true, Ordering::SeqCst);
     }
@@ -50,10 +70,11 @@ impl ExportExecutor for Gate {
             s.spawn(move || rx.into_iter().for_each(|p| ctx.progress_now(p)));
             let inner = JobCtx::new(
                 ctx.token(),
-                Box::new(move |p| {
+                Box::new(move |p: ExportProgress| {
+                    let here = p.output == flags.output;
                     let _ = tx.send(p);
                     // The first report comes before the part file exists.
-                    if calls.fetch_add(1, Ordering::SeqCst) == 1 {
+                    if here && calls.fetch_add(1, Ordering::SeqCst) == 1 {
                         flags.reached.store(true, Ordering::SeqCst);
                         while !flags.open.load(Ordering::SeqCst) && !token.is_cancelled() {
                             thread::sleep(Duration::from_millis(2));

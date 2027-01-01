@@ -1,3 +1,5 @@
+#[path = "support/compare.rs"]
+mod compare;
 #[path = "support/gate.rs"]
 mod gate;
 mod support;
@@ -8,6 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use compare::audio;
 use gate::Gate;
 use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::batch::{
@@ -571,6 +574,19 @@ fn the_open_session_is_left_alone() {
         _ => None,
     });
     assert_eq!(left, 0);
+}
+
+#[test]
+fn touching_segments_are_joined_without_repeating_or_losing_anything() {
+    let folder = Folder::new();
+    let video = folder.video("a.mp4");
+    // They touch between two keyframes, and the second ends with the file.
+    folder.project("a.sharpcut", &[&video], &[(0, 0, 5500), (0, 5500, 12_000)]);
+    let (_, jobs) = Rig::new().run(&folder, options());
+    assert_eq!(states(&jobs), [JobState::Done], "{jobs:?}");
+    let merged = folder.path("a-cut-merged.mp4");
+    assert_eq!(counters(&merged), counters(&video));
+    assert!(audio(&merged) == audio(&video));
 }
 
 #[test]

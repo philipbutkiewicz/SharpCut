@@ -1,6 +1,7 @@
 //! An open GOP H.264 part after another decodes out of order at the join; a copy cannot fix it.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use ffmpeg_next as ff;
@@ -184,6 +185,8 @@ pub struct PartCopy<'a> {
     pub index: &'a PacketIndex,
     pub start: Timestamp,
     pub end: Timestamp,
+    /// No packet of the part is left out, and `PartStats::taken` is filled; needs a full index.
+    pub every_packet: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -193,6 +196,8 @@ pub struct PartStats {
     /// First kept packet minus the part's start.
     pub audio_offset_us: Vec<(usize, i64)>,
     pub source_short: bool,
+    /// Index positions written, by stream; only packets that are what the index says.
+    pub taken: Vec<(usize, Vec<Range<usize>>)>,
 }
 
 struct Run<'a> {
@@ -201,6 +206,23 @@ struct Run<'a> {
     next: usize,
     end: usize,
     started: bool,
+}
+
+impl<'a> Run<'a> {
+    fn new(index: &'a StreamIndex, positions: Range<usize>) -> Run<'a> {
+        Run {
+            index,
+            first: positions.start,
+            next: positions.start,
+            end: positions.end,
+            started: false,
+        }
+    }
+
+    /// Cues can be far apart: waiting for the first one would hold back the picture.
+    fn awaited(&self) -> bool {
+        !self.started && matches!(self.index.kind, StreamType::Video | StreamType::Audio)
+    }
 }
 
 const UNINDEXED: usize = usize::MAX;
@@ -256,6 +278,8 @@ struct Writer<'a, 'm> {
     tail: Vec<usize>,
     joined: HashMap<usize, bool>,
     stats: PartStats,
+    wrote: bool,
+    taken: BTreeMap<usize, Vec<Range<usize>>>,
 }
 
 impl Writer<'_, '_> {
@@ -273,8 +297,17 @@ impl Writer<'_, '_> {
         let size = p.size() as u64;
         self.out.write(stream, p, tb)?;
         self.stats.bytes += size;
+        self.wrote = true;
         (self.on_bytes)(size);
         Ok(())
+    }
+
+    fn take(&mut self, stream: usize, pos: usize) {
+        let ranges = self.taken.entry(stream).or_default();
+        match ranges.last_mut() {
+            Some(last) if last.end == pos => last.end += 1,
+            _ => ranges.push(pos..pos + 1),
+        }
     }
 
     fn video(&mut self, p: ff::Packet, v: &StreamIndex, pos: usize) -> Result<(), MediaError> {
@@ -316,7 +349,9 @@ impl Writer<'_, '_> {
             let joining = !self.joined.contains_key(&a.stream);
             // 1 ms of slack for containers with millisecond timestamps.
             let overlaps = joining && start.add(Secs::new(1, 1000)).lt(last.end);
-            if overlaps || !last.dts.lt(decode) {
+            let repeats = !last.dts.lt(decode);
+            let kept = self.part.every_packet && !decode.lt(last.dts);
+            if overlaps || (repeats && !kept) {
                 return Ok(());
             }
         }
@@ -391,28 +426,33 @@ pub fn copy_part(
         display_end
     };
 
-    let mut runs = vec![Run {
-        index: v,
-        first: cut.first_pos,
-        next: cut.first_pos,
-        end: cut.end_pos,
-        started: false,
-    }];
+    let mut runs = vec![Run::new(v, cut.first_pos..cut.end_pos)];
     for (i, a) in &part.audio {
         let index = stream(*i)?;
         if a.first_pos < a.end_pos && a.end_pos <= index.packets.len() {
-            runs.push(Run {
-                index,
-                first: a.first_pos,
-                next: a.first_pos,
-                end: a.end_pos,
-                started: false,
-            });
+            runs.push(Run::new(index, a.first_pos..a.end_pos));
         }
     }
     let mut cues = Vec::new();
+    // Where the first wanted cue is stored, which can be long before it is shown.
+    let mut stored = None::<Option<i64>>;
     for &i in &part.passthrough {
-        cues.push(stream(i)?);
+        let s = stream(i)?;
+        if !part.every_packet {
+            cues.push(s);
+            continue;
+        }
+        let shown = |p: &PacketMeta| overlaps(p, s.time_base, (from, end));
+        let wanted = s.packets.iter().enumerate().filter(|(_, p)| shown(p));
+        let (mut first, mut last) = (None, 0);
+        for (pos, p) in wanted {
+            first.get_or_insert(pos);
+            last = pos;
+            stored = Some(stored.map_or(p.read_at, |at| at.min(p.read_at)));
+        }
+        if let Some(first) = first {
+            runs.push(Run::new(s, first..last + 1));
+        }
     }
     // Cues are not all indexed: read until the interleaving is past the end.
     let cues_until = end.add(Secs::new(1, 1));
@@ -438,7 +478,10 @@ pub fn copy_part(
         }))
         .fold(from, |a, b| if b.lt(a) { b } else { a })
         .ticks(tb);
-    let targets = seek_targets(earliest, tb);
+    let earliest = stored.flatten().map_or(earliest, |at| at.min(earliest));
+    // Before the first picture there is nothing to seek to.
+    let from_start = stored == Some(None);
+    let targets = seek_targets(earliest, tb).filter(|t| !from_start || t.is_none());
 
     // Read ahead until every run has started: a late seek can then be retried before writing.
     let mut pending = VecDeque::new();
@@ -452,21 +495,26 @@ pub fn copy_part(
             continue;
         }
         let mut late = false;
-        while !late && runs.iter().any(|r| !r.started) {
+        let mut landed = stored.is_none();
+        while !late && runs.iter().any(Run::awaited) {
             let Some(p) = src.read(cancel)? else {
                 break;
             };
+            if !landed && p.stream() == v.stream {
+                landed = true;
+                late = target.is_some() && p.dts().or(p.pts()).is_none_or(|t| t > earliest);
+            }
             match runs.iter_mut().find(|r| r.index.stream == p.stream()) {
                 Some(r) => match r.accept(&p) {
                     Found::Take(pos) => pending.push_back((p, Some(pos))),
                     Found::Skip => {}
                     // The last attempt reads from the start: a timestamp reset is not a late seek.
-                    Found::Late => late = target.is_some(),
+                    Found::Late => late |= target.is_some(),
                 },
                 None => pending.push_back((p, None)),
             }
         }
-        if !late && runs.iter().all(|r| r.started) {
+        if !late && !runs.iter().any(Run::awaited) {
             located = true;
             break;
         }
@@ -486,6 +534,8 @@ pub fn copy_part(
         tail: tail.into_iter().map(|t| t.1).collect(),
         joined: HashMap::new(),
         stats: PartStats::default(),
+        wrote: false,
+        taken: BTreeMap::new(),
     };
     w.shift = w.clock.position.sub(from);
     loop {
@@ -520,10 +570,23 @@ pub fn copy_part(
                 .is_some_and(|(t, s)| !Secs::of(t, s.time_base).lt(cues_until));
         }
         if let Some(pos) = pos {
-            if i == v.stream {
-                w.video(p, v, pos)?;
-            } else if let Some(r) = runs.iter().find(|r| r.index.stream == i) {
-                w.audio(p, r.index)?;
+            let Some(r) = runs.iter().find(|r| r.index.stream == i) else {
+                continue;
+            };
+            let (time, size) = (p.pts().or(p.dts()), p.size());
+            let scanned = r.index.packets.get(pos);
+            w.wrote = false;
+            match r.index.kind {
+                _ if i == v.stream => w.video(p, v, pos)?,
+                StreamType::Audio => w.audio(p, r.index)?,
+                _ if scanned.is_some_and(|m| overlaps(m, r.index.time_base, w.window)) => {
+                    w.passthrough(p, r.index)?
+                }
+                _ => {}
+            }
+            let same = scanned.is_some_and(|m| m.time() == time && m.size as usize == size);
+            if part.every_packet && w.wrote && same {
+                w.take(i, pos);
             }
         } else if let Some(s) = cues.iter().find(|s| s.stream == i)
             && p.pts().or(p.dts()).is_some_and(|t| {
@@ -535,6 +598,8 @@ pub fn copy_part(
                     key: false,
                     discard: false,
                     non_idr: false,
+                    no_start: false,
+                    read_at: None,
                     block: None,
                 };
                 overlaps(&meta, s.time_base, w.window)
@@ -550,6 +615,7 @@ pub fn copy_part(
     w.clock.position = w.clock.position.add(display_end.sub(from));
     let asked = (from.ticks(US), raw(part.end).ticks(US));
     let mut stats = w.stats;
+    stats.taken = w.taken.into_iter().collect();
     stats.source_short = !src.look_ahead(asked.1, cancel)? || src.ctx.short(Some(asked));
     Ok(stats)
 }

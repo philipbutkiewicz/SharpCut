@@ -1,3 +1,42 @@
+# 2.1.1
+
+SharpCut can now split long videos into parts without re-encoding: many files at once, or one video as segments on the timeline.
+
+## New
+
+- Tools > Split Videos: cuts the videos of a list or folder into parts of a chosen length (60 minutes by default) at keyframes, named `name_part0`, `name_part1` and so on. Existing files are not overwritten
+- Segments > Split Every: replaces the segments of the video under the playhead with segments of a chosen length, to adjust and export
+- SharpCut says when a project was made with a newer version, also when you open its video, and leaves that project as it is
+
+## Better
+
+- Thumbnails and waveforms jump around the file far less, which is faster on hard disks, above all for MP4 and MOV; Pre-cache Media Previews reads from start to end
+
+## Fixed
+
+- Touching segments no longer repeat or lose picture and sound in a keyframe export, unless one lies between two keyframes
+- Batch Export remembers "After finishing" when the Jobs panel is closed
+- When a project cannot be saved automatically, SharpCut asks before you quit or open something else
+
+## Good to know
+
+- Split Videos and Split Every work on local files, not URLs
+- Split Videos skips files with more than one video track
+- Split Videos does not carry chapters into the parts, and says so
+- A video counts as already split when any of its parts exists, for example after a crash: delete the parts to split it again
+- A short remainder stays in the last part
+- A video that would give only one part is skipped (under 90 minutes with 60-minute parts)
+- A file whose timestamps jump back has to go through Remux first
+- A file with no keyframe to split at, or whose tracks change midway, cannot be split: SharpCut says why and keeps it
+
+## Installing
+
+The builds are not signed, so macOS and Windows warn before opening them.
+
+- macOS 13.4 or later, Apple Silicon: drag SharpCut to Applications. On first start open System Settings > Privacy & Security and click Open Anyway.
+- Windows 10 22H2 or later on x64, Windows 11 on ARM: click More info, then Run anyway. Take the `arm64` file for a computer with an ARM processor, else the `x64` one.
+- Ubuntu: `sudo apt install ./sharpcut_2.1.1.ubuntu24.04_amd64.deb`, with the file for your release (24.04 or 26.04) and processor (amd64 or arm64). Other distributions: make the AppImage executable and start it.
+
 # 2.1.0
 
 SharpCut now runs on Linux and on Windows on ARM, and has three new tools for changing the picture: Rotate, Crop and Resize.

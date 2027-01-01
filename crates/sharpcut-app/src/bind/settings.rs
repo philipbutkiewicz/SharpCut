@@ -799,6 +799,7 @@ fn opens_rejected(key: &sharpcut_engine::MessageKey) -> bool {
         K::PlayerOpenFailed
             | K::PlayerNoVideo
             | K::SessionProjectUnreadable
+            | K::SessionProjectNewer { save: false }
             | K::MediaOpen
             | K::MediaNotFound
             | K::MediaNoPermission
@@ -816,7 +817,10 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
 fn observe(win: &MainWindow, event: &SessionEvent) {
     if matches!(
         event,
-        SessionEvent::RemoteOpening(_) | SessionEvent::Opening(true) | SessionEvent::Rejected(_)
+        SessionEvent::RemoteOpening(_)
+            | SessionEvent::Opening(true)
+            | SessionEvent::Rejected(_)
+            | SessionEvent::SaveAsNeeded(_)
     ) && let Some(app) = with(|c| c.app.clone())
     {
         app.answer_heard();
@@ -948,6 +952,14 @@ mod tests {
         info.explicit_path = None;
         info.clips.clear();
         assert!(reload_command(&info).is_none());
+    }
+
+    #[test]
+    fn a_refused_newer_project_ends_the_wait_for_it() {
+        use sharpcut_engine::MessageKey;
+        assert!(opens_rejected(&MessageKey::SessionProjectNewer {
+            save: false
+        }));
     }
 
     #[test]

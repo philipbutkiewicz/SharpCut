@@ -78,12 +78,35 @@ Parked:
 - HEVC exact cut output is not readable by dovi_tool or hdr10plus_tool: their parser needs consecutive PPS ids, ours start at 15.
 - Open-GOP merge joins: blocked (`MergeIncompatible`).
 - NFS and ZFS: no real NFS or ZFS volume tried on macOS or Windows; only the classifier is unit tested.
+- A normal export from 0 leaves out sound that lies wholly before the first picture (one 21 ms packet in an FFmpeg-made TS). Split Videos keeps it.
+- MKV whose sound ends early: a normal export loses its last two sound packets.
+- H.264 or HEVC TS whose parameter sets change under the same id: a normal export can show damaged pictures, and "After finishing" can then delete the source. VVC in TS the same (by reading).
+- Batch Export lists a project of a newer version as unreadable.
+- Outputs are not synced to disk before a source is deleted.
 - Next and previous cut stop at explicit segment ends only. v1 stopped at the automatic duration end of an unfinished segment; v2 skips it. Decided: keep v2.
 
 Later:
 
 - Single-stream re-encode, hardware boundary encoders.
 - Windows: a program started during the first pass of a two-pass export keeps the encoder's files open, and they stay in `%TEMP%\sharpcut-pass-*` until the next start.
+
+## Autosave
+
+- A quit or open before the first failed autosave is known (300 ms after an edit, up to 2 s while editing without a pause) does not ask. The edits are offered at the next start; they are lost only if the recovery copy cannot be written either. The app could flush and ask first.
+- Restoring a recovery copy of a project without a file leaves a `.bak` in the data folder when an older implicit project was there.
+- When autosave and recovery copy both fail for a second project in one run, only the autosave message shows.
+- Open Folder on the same single video, after Save As from the question, opens it without the edits; they are in the chosen file.
+
+## Split
+
+- Open-GOP H.264 without recovery point messages cannot be split in MPEG-TS (only the first picture is flagged as a keyframe).
+- Sound that starts late and runs to the end makes the job fail with a general reason.
+- H.264 or HEVC in MPG or VOB always fails to split, with a poor reason.
+- MPEG-1 with B-frames in MP4 or MOV plays one picture short per part.
+- An MP4 misnamed `.ts` skips the header check.
+- Recordings whose tracks change midway cannot be split (needs a header per part).
+- Chapters are not carried into the parts (warned).
+- A name too long for `_part<n>` shows Ready and then fails with the duplicate-names message.
 
 ## Tools
 
@@ -110,6 +133,7 @@ Later:
 - Floating panels.
 - Notarisation and signing.
 - Model training on Windows ARM64 and Linux arm64.
+- Previews of an open video: thumbnails and waveform are made side by side, so a hard disk jumps between the two. One after the other may be faster there, but one of them shows later; not measured.
 
 ## Packaged FFmpeg
 

@@ -240,7 +240,7 @@ export global AppState {
     in property <[SegmentDetail]> segment-details;
     in property <string> segments-total-duration;
     in property <string> segments-total-size;
-    // 0 none, 1 rename, 2 set start, 3 set end, 4 go to.
+    // 0 none, 1 rename, 2 set start, 3 set end, 4 go to, 5 split every.
     in-out property <int> segment-dialog;
     in property <string> segment-dialog-text;
     in property <int> segment-dialog-number;
@@ -383,6 +383,14 @@ export global AppState {
     callback clear-segments();
     callback move-segment(int, bool);
     callback submit-segment-dialog(string) -> bool;
+    // Of the video under the playhead; 0 where Split Every is off.
+    in property <duration> split-every-length;
+    in property <bool> split-every-busy;
+    /// Length and typed minutes; 0 when those are no number.
+    pure callback split-every-count(duration, string) -> int;
+    callback request-split-every();
+    callback split-every(string);
+    callback split-every-cancel();
 
     in property <bool> prompt-visible;
     in property <int> prompt-count;

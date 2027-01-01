@@ -160,13 +160,13 @@ fn render(
         line!(
             "  Requested: {} - {}",
             time(part.requested_start),
-            time(part.end)
+            time(part.requested_end)
         );
         let end = part.cut.display_end;
         line!("  Actual: {} - {}", time(part.actual_start), time(end));
         let moved: Vec<String> = [
             ("start", ms(part.actual_start) - ms(part.requested_start)),
-            ("end", ms(end) - ms(part.end)),
+            ("end", ms(end) - ms(part.requested_end)),
         ]
         .into_iter()
         .filter(|&(_, by)| by != 0)

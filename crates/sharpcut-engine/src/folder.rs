@@ -61,21 +61,79 @@ pub fn list_videos(dir: &Path) -> io::Result<FolderListing> {
         if name.ends_with(".sharpcut") || name.contains(".sharpcut.bak") {
             continue;
         }
-        let video = path.extension().is_some_and(|e| {
-            VIDEO_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str())
-        });
-        if video {
+        if is_video(&path) {
             out.videos.push(path);
         } else {
             out.skipped += 1;
         }
     }
-    out.videos
-        .sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
+    out.videos.sort_by(|a, b| by_name(a, b));
     Ok(out)
 }
 
-pub(crate) fn is_hidden(entry: &fs::DirEntry) -> bool {
+/// Without hidden and linked ones; the bool tells that something could not be read.
+pub(crate) fn files_under(
+    dir: &Path,
+    subfolders: bool,
+    wanted: impl Fn(&Path) -> bool,
+) -> (Vec<PathBuf>, bool) {
+    let mut files = Vec::new();
+    let mut incomplete = false;
+    let mut folders = vec![(dir.to_path_buf(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        // One unreadable folder must not hide the rest.
+        let Ok(entries) = fs::read_dir(&folder) else {
+            incomplete = true;
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                incomplete = true;
+                continue;
+            };
+            if is_hidden(&entry) {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                incomplete = true;
+                continue;
+            };
+            if kind.is_dir() {
+                if subfolders && depth < 64 {
+                    folders.push((path, depth + 1));
+                } else {
+                    incomplete |= subfolders;
+                }
+            } else if wanted(&path) {
+                match fs::metadata(&path) {
+                    Ok(m) if m.is_file() => files.push(path),
+                    Ok(_) => {}
+                    Err(_) => incomplete = true,
+                }
+            }
+        }
+    }
+    files.sort_by(|a, b| by_name(a, b));
+    (files, incomplete)
+}
+
+pub(crate) fn by_name(a: &Path, b: &Path) -> Ordering {
+    natural_cmp(&a.to_string_lossy(), &b.to_string_lossy())
+}
+
+pub(crate) fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn is_video(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
+fn is_hidden(entry: &fs::DirEntry) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -90,7 +148,7 @@ pub(crate) fn is_hidden(entry: &fs::DirEntry) -> bool {
     entry.file_name().to_string_lossy().starts_with('.')
 }
 
-pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
+fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (la, lb) = (a.to_lowercase(), b.to_lowercase());
     let (mut x, mut y) = (la.as_str(), lb.as_str());
     loop {

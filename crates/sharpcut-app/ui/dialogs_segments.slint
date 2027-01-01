@@ -5,6 +5,8 @@ import { TextField } from "controls/text-field.slint";
 import { DialogFrame } from "controls/dialog-frame.slint";
 import { Kbd } from "controls/kbd.slint";
 import { Divider } from "controls/divider.slint";
+import { Note } from "controls/cells.slint";
+import { ProgressStrip } from "controls/progress-strip.slint";
 import { ScrollArea } from "controls/scroll-area.slint";
 import { LicensesView } from "licenses.slint";
 import { ActionLabels } from "action_labels.slint";
@@ -16,6 +18,8 @@ export component DialogsSegments inherits Rectangle {
     property <string> error;
     property <int> info: AppState.info-dialog;
     property <bool> text-open: root.info == 3;
+    property <bool> split: AppState.segment-dialog == 5;
+    property <int> parts: AppState.split-every-count(AppState.split-every-length, field.text);
 
     function fill() {
         root.error = "";
@@ -27,6 +31,10 @@ export component DialogsSegments inherits Rectangle {
     // One typed dialog can replace another without this one ever closing.
     property <int> typed: AppState.segment-dialog;
     changed typed => {
+        // Cancel, Esc and another dialog all end up here.
+        if (self.typed != 5) {
+            AppState.split-every-cancel();
+        }
         if (self.typed != 0) {
             root.fill();
         }
@@ -39,7 +47,9 @@ export component DialogsSegments inherits Rectangle {
     }
 
     function confirm() {
-        if (AppState.submit-segment-dialog(field.text)) {
+        if (root.split) {
+            AppState.split-every(field.text);
+        } else if (AppState.submit-segment-dialog(field.text)) {
             AppState.segment-dialog = 0;
         } else {
             root.error = AppState.segment-dialog == 1 ? @tr("Enter a name") : @tr("Enter a time such as 1:02.500");
@@ -54,15 +64,16 @@ export component DialogsSegments inherits Rectangle {
     visible: root.open;
 
     DialogFrame {
-        title: root.typed-open ? (AppState.segment-dialog == 1 ? @tr("Rename segment") : (AppState.segment-dialog == 2 ? @tr("Set start from typed time") : (AppState.segment-dialog == 3 ? @tr("Set end from typed time") : @tr("Go to typed time")))) : (root.info == 1 ? @tr("Keyboard shortcuts") : (root.info == 3 ? AppState.update-available-text : (root.info == 4 ? @tr("Licenses") : @tr("About SharpCut"))));
+        title: root.split ? @tr("Split every") : root.typed-open ? (AppState.segment-dialog == 1 ? @tr("Rename segment") : (AppState.segment-dialog == 2 ? @tr("Set start from typed time") : (AppState.segment-dialog == 3 ? @tr("Set end from typed time") : @tr("Go to typed time")))) : (root.info == 1 ? @tr("Keyboard shortcuts") : (root.info == 3 ? AppState.update-available-text : (root.info == 4 ? @tr("Licenses") : @tr("About SharpCut"))));
         open: root.open;
-        body-focus: root.typed-open;
-        // The button that switched the page is gone.
-        refocus-on: root.info;
+        body-focus: root.typed-open && !AppState.split-every-busy;
+        // The button that switched the page is gone; a field that is off drops the focus.
+        refocus-on: AppState.split-every-busy ? -1 : root.info;
         enter-cancels: root.info-open && root.info != 3;
         card-width: root.info == 4 ? 760px : (root.info == 1 || root.text-open ? 640px : root.typed-open ? 400px : 340px);
-        primary-text: root.typed-open ? @tr("OK") : root.info == 3 ? @tr("Download page") : "";
-        primary-icon: root.typed-open ? Icons.check : Icons.external-link;
+        primary-text: root.split ? @tr("action" => "Split") : root.typed-open ? @tr("OK") : root.info == 3 ? @tr("Download page") : "";
+        primary-icon: root.split ? Icons.scissors : root.typed-open ? Icons.check : Icons.external-link;
+        primary-enabled: !root.split || (root.parts > 1 && !AppState.split-every-busy);
         tertiary-text: root.info == 4 && AppState.has-licenses-folder ? @tr("Open licenses folder") : "";
         tertiary-icon: Icons.folder-open;
         accepted => {
@@ -81,17 +92,33 @@ export component DialogsSegments inherits Rectangle {
 
         field := TextField {
             visible: root.typed-open;
-            height: root.typed-open ? Theme.control-h : 0px;
+            height: root.typed-open ? (root.split ? 20px : 0px) + Theme.control-h : 0px;
+            label: root.split ? @tr("Part length in minutes") : "";
             field-name: @tr("Rename segment");
             placeholder: AppState.segment-dialog == 1 ? AppState.segment-label("", AppState.segment-dialog-number) : "";
-            force-invalid: root.error != "";
-            mono: AppState.segment-dialog != 1;
+            force-invalid: root.split ? root.parts == 0 : root.error != "";
+            mono: AppState.segment-dialog != 1 && !root.split;
+            enabled: !AppState.split-every-busy;
             accepted(t) => {
                 root.confirm();
             }
             edited(t) => {
                 AppState.dialog-edited = true;
                 root.error = "";
+            }
+        }
+        if root.split: Note {
+            text: root.parts > 0 ? @tr("Segments: {}", root.parts) : "";
+            color: Theme.text-primary;
+        }
+        if root.split && AppState.split-every-busy: VerticalLayout {
+            spacing: 4px;
+            Note {
+                text: @tr("Preparing…");
+            }
+
+            ProgressStrip {
+                indeterminate: true;
             }
         }
         if root.typed-open && root.error != "": Text {

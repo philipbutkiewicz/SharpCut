@@ -3,6 +3,7 @@ import { AfterField } from "../controls/after-field.slint";
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Button } from "../controls/button.slint";
+import { Cell, Note, TipCell } from "../controls/cells.slint";
 import { Checkbox } from "../controls/checkbox.slint";
 import { DialogFrame } from "../controls/dialog-frame.slint";
 import { Dropdown } from "../controls/dropdown.slint";
@@ -10,7 +11,6 @@ import { IconButton } from "../controls/icon-button.slint";
 import { ProgressStrip } from "../controls/progress-strip.slint";
 import { ScrollArea } from "../controls/scroll-area.slint";
 import { TemplateField } from "../controls/template-field.slint";
-import { TipArea } from "../controls/tip-area.slint";
 
 export struct BatchRow {
     name: string,
@@ -64,14 +64,6 @@ export global BatchState {
     callback start();
 }
 
-component Note inherits Text {
-    accessible-role: AccessibleRole.text;
-    accessible-label: self.text;
-    color: Theme.text-secondary;
-    font-size: Theme.fs-sm;
-    wrap: TextWrap.word-wrap;
-}
-
 component Field inherits HorizontalLayout {
     in property <string> label;
     spacing: 8px;
@@ -82,42 +74,6 @@ component Field inherits HorizontalLayout {
     }
 
     @children
-}
-
-component Cell inherits Note {
-    wrap: TextWrap.no-wrap;
-    overflow: TextOverflow.elide;
-    vertical-alignment: center;
-    min-width: 0px;
-}
-
-component TipCell inherits Rectangle {
-    in property <string> text;
-    in property <color> tint: Theme.text-secondary;
-    min-width: 0px;
-
-    Text {
-        width: parent.width;
-        height: parent.height;
-        text: root.text;
-        color: root.tint;
-        font-size: Theme.fs-sm;
-        wrap: TextWrap.no-wrap;
-        overflow: TextOverflow.elide;
-        vertical-alignment: center;
-    }
-
-    measure := Text {
-        visible: false;
-        text: root.text;
-        font-size: Theme.fs-sm;
-        wrap: TextWrap.no-wrap;
-    }
-
-    TipArea {
-        tip: root.text;
-        active: measure.preferred-width > root.width;
-    }
 }
 
 component Row inherits Rectangle {

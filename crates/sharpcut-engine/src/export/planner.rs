@@ -297,12 +297,19 @@ struct Selected<'a> {
     /// 1-based.
     number: usize,
     end: Timestamp,
+    /// The start of the segment that touches this one's end.
+    shared_end: Option<Timestamp>,
+    joins_before: bool,
     clip: &'a ClipInput,
 }
 
 impl Selected<'_> {
     fn name(&self) -> String {
         segment_name(self.segment, self.number)
+    }
+
+    fn cut_end(&self) -> Timestamp {
+        self.shared_end.unwrap_or(self.end)
     }
 }
 
@@ -373,6 +380,8 @@ fn select<'a>(
             segment,
             number,
             end,
+            shared_end: None,
+            joins_before: false,
             clip,
         });
     }
@@ -383,6 +392,31 @@ fn video_index(clip: &ClipInput) -> Option<(&StreamIndex, &VideoParams)> {
     let v = clip.params.video.as_ref()?;
     let index = clip.index.streams.iter().find(|s| s.stream == v.stream)?;
     Some((index, v))
+}
+
+/// Of two touching segments the first ends at the keyframe the second starts at.
+fn share_keyframes(req: &ExportRequest, selected: &mut [Selected]) {
+    let start_of = |s: &Selected, end| {
+        let (v, _) = video_index(s.clip)?;
+        let origin = s.clip.info.start;
+        let start = s.segment.start;
+        let cut = plan_video_cut(v, origin, start, end, CutMode::Keyframe, req.snap, false);
+        (!matches!(cut.method, VideoMethod::Unsupported(_))).then_some(cut.actual_start)
+    };
+    let starts: Vec<Option<Timestamp>> = selected.iter().map(|s| start_of(s, s.end)).collect();
+    for a in 0..selected.len() {
+        let (clip, end) = (selected[a].clip.id, selected[a].end);
+        for b in 0..selected.len() {
+            let touch = selected[b].clip.id == clip && selected[b].segment.start == end;
+            let Some(shared) = starts[b].filter(|_| touch) else {
+                continue;
+            };
+            if start_of(&selected[a], shared).is_some() {
+                selected[a].shared_end = Some(shared);
+                selected[b].joins_before = true;
+            }
+        }
+    }
 }
 
 fn choose_method(
@@ -398,7 +432,7 @@ fn choose_method(
             v,
             sel.clip.info.start,
             sel.segment.start,
-            sel.end,
+            sel.cut_end(),
             mode,
             req.snap,
             edit_list_ok,
@@ -503,7 +537,9 @@ fn plan_part(
         "" => format!("Segment {}", sel.number),
         n => n.to_string(),
     };
-    let cut = choose_method(req, sel, v, params, edit_list_ok, out);
+    let mut cut = choose_method(req, sel, v, params, edit_list_ok, out);
+    // The last picture may be shorter than the time up to the next part.
+    cut.display_end = sel.shared_end.unwrap_or(cut.display_end);
     match cut.method {
         VideoMethod::Unsupported(UnsupportedReason::NoVideoInRange) => {
             block(out, BlockerKind::EmptySegment, empty());
@@ -524,10 +560,11 @@ fn plan_part(
         .audio
         .iter()
         .filter_map(|a| stream(a.stream))
-        .map(|a| plan_audio_cut(a, origin, cut.actual_start, sel.end).offset_us)
+        .map(|a| plan_audio_cut(a, origin, cut.actual_start, sel.cut_end(), sel.joins_before))
+        .map(|a| a.offset_us)
         .max_by_key(|o| o.unsigned_abs())
         .unwrap_or(0);
-    let mut bytes = span_bytes(sel.clip, &params, cut.actual_start, sel.end);
+    let mut bytes = span_bytes(sel.clip, &params, cut.actual_start, sel.cut_end());
     if let VideoMethod::BoundaryReencode { frames, .. } = cut.method {
         // Re-encoded frames can be several times the size of the source's.
         bytes += 3 * v.bytes_in(cut.first_pos..cut.first_pos + frames as usize);
@@ -540,8 +577,10 @@ fn plan_part(
         segment: sel.segment.id,
         clip: sel.clip.id,
         requested_start: sel.segment.start,
+        requested_end: sel.end,
         actual_start: cut.actual_start,
-        end: sel.end,
+        end: sel.cut_end(),
+        joins_before: sel.joins_before,
         video: cut.method.clone(),
         cut,
         title,
@@ -581,8 +620,10 @@ fn plan_reencoded_part(
         segment: sel.segment.id,
         clip: sel.clip.id,
         requested_start: sel.segment.start,
+        requested_end: sel.end,
         actual_start: sel.segment.start,
         end: sel.end,
+        joins_before: false,
         cut: VideoCut {
             method: video.clone(),
             first_pos: 0,
@@ -1130,6 +1171,7 @@ fn plan_with(req: &ExportRequest, inp: &PlanInputs) -> ExportPlan {
             },
             snap: req.snap,
         }),
+        all_or_none: false,
     };
     if req.chapters && !out.chapters_supported {
         warn(
@@ -1139,7 +1181,10 @@ fn plan_with(req: &ExportRequest, inp: &PlanInputs) -> ExportPlan {
             },
         );
     }
-    let selected = select(req, inp, &mut out);
+    let mut selected = select(req, inp, &mut out);
+    if req.shares_keyframes() {
+        share_keyframes(req, &mut selected);
+    }
 
     let mut clips: Vec<&ClipInput> = Vec::new();
     for s in &selected {

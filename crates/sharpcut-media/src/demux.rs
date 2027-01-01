@@ -268,8 +268,20 @@ impl Demuxer {
     }
 
     pub fn seek_to_keyframe(&mut self, target: Timestamp) -> Result<(), MediaError> {
-        let ts = target.rescale(self.video_tb).pts;
-        self.seek_stream(self.video_index, ts)
+        let i = self.seek_stream_index();
+        self.seek_stream(i, target.rescale(self.tbs[i]).pts)
+    }
+
+    /// MPEG-TS cannot seek by a stream it discards.
+    fn seek_stream_index(&self) -> usize {
+        let discarded = || {
+            // SAFETY: the context is open and the video index is valid.
+            let discard = unsafe { (**(*self.ctx.as_ptr()).streams.add(self.video_index)).discard };
+            discard == ff::ffi::AVDiscard::AVDISCARD_ALL
+        };
+        self.audio_index
+            .filter(|_| self.info.container.starts_with("mpegts") && discarded())
+            .unwrap_or(self.video_index)
     }
 
     /// The first audio packet can lie before the start (encoder delay); a time seek passes it.

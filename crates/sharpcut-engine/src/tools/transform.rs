@@ -553,7 +553,7 @@ fn streams_kept(input: &InputInfo) -> Option<(Container, Vec<usize>)> {
     let drop = input
         .streams
         .iter()
-        .filter(|s| !is_chapter_track(input, s) && !fits(container, s))
+        .filter(|s| !is_chapter_track(&input.media, s) && !fits(container, s))
         .map(|s| s.index)
         .collect();
     Some((container, drop))

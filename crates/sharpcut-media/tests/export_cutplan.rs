@@ -27,6 +27,8 @@ fn idx_tb(tb: Rational, kind: StreamType, p: &[(i64, i64, bool)]) -> StreamIndex
                 key,
                 discard: false,
                 non_idr: false,
+                no_start: false,
+                read_at: None,
                 block: None,
             })
             .collect(),
@@ -389,6 +391,8 @@ fn audio() -> StreamIndex {
             key: true,
             discard: false,
             non_idr: false,
+            no_start: false,
+            read_at: None,
             block: None,
         })
         .collect();
@@ -406,13 +410,19 @@ fn audio_cut_packet_granularity_offset() {
     let a = audio();
     let tb = Rational::new(1, 48000);
     let end = Timestamp::new(60000, tb);
-    let c = plan_audio_cut(&a, t(0), Timestamp::new(1500, tb), end);
+    let c = plan_audio_cut(&a, t(0), Timestamp::new(1500, tb), end, false);
     assert_eq!(c.first_pos, 1);
     assert!((-21333..=0).contains(&c.offset_us), "{}", c.offset_us);
     assert_eq!(c.offset_us, -9917);
-    let c = plan_audio_cut(&a, t(0), Timestamp::new(5 * 1024, tb), end);
+    let c = plan_audio_cut(&a, t(0), Timestamp::new(5 * 1024, tb), end, false);
     assert_eq!((c.first_pos, c.offset_us), (5, 0));
-    let c = plan_audio_cut(&a, t(0), Timestamp::new(100, Rational::new(1, 1000)), end);
+    let c = plan_audio_cut(
+        &a,
+        t(0),
+        Timestamp::new(100, Rational::new(1, 1000)),
+        end,
+        false,
+    );
     assert_eq!(c.first_pos, 4);
     assert!((-21333..=0).contains(&c.offset_us), "{}", c.offset_us);
     // 60000 / 1024 = 58.6: packets 0..=58 start below end.
@@ -420,10 +430,32 @@ fn audio_cut_packet_granularity_offset() {
 }
 
 #[test]
+fn a_packet_across_the_shared_start_stays_with_the_part_before() {
+    let a = audio();
+    let tb = Rational::new(1, 48000);
+    let (start, end) = (Timestamp::new(1500, tb), Timestamp::new(60000, tb));
+    let before = plan_audio_cut(&a, t(0), t(0), start, false);
+    let after = plan_audio_cut(&a, t(0), start, end, true);
+    assert_eq!((before.end_pos, after.first_pos), (2, 2));
+    assert_eq!(after.offset_us, 11_417);
+    let on = plan_audio_cut(&a, t(0), Timestamp::new(2048, tb), end, true);
+    assert_eq!((on.first_pos, on.offset_us), (2, 0));
+    let late = Timestamp::new(10_000_000, tb);
+    let none = plan_audio_cut(&a, t(0), late, Timestamp::new(10_001_000, tb), true);
+    assert_eq!(none.first_pos, none.end_pos);
+}
+
+#[test]
 fn audio_cut_before_first_packet_reports_positive_offset() {
     let a = audio();
     let tb = Rational::new(1, 48000);
-    let c = plan_audio_cut(&a, t(0), Timestamp::new(-480, tb), Timestamp::new(9000, tb));
+    let c = plan_audio_cut(
+        &a,
+        t(0),
+        Timestamp::new(-480, tb),
+        Timestamp::new(9000, tb),
+        false,
+    );
     assert_eq!(c.first_pos, 0);
     assert_eq!(c.offset_us, 10_000);
 }
@@ -566,6 +598,7 @@ fn times_are_relative_to_the_origin() {
         Timestamp::new(48_000, tb),
         Timestamp::new(1500, tb),
         Timestamp::new(9000, tb),
+        false,
     );
     assert_eq!((c.first_pos, c.offset_us), (1, -9917));
 }
@@ -576,8 +609,8 @@ fn audio_cut_from_the_start_keeps_priming() {
     for p in &mut a.packets {
         p.pts = p.pts.map(|x| x - 1024);
     }
-    let c = plan_audio_cut(&a, t(0), t(0), t(10));
+    let c = plan_audio_cut(&a, t(0), t(0), t(10), false);
     assert_eq!((c.first_pos, c.offset_us), (0, -21333));
-    let c = plan_audio_cut(&a, t(0), t(1), t(10));
+    let c = plan_audio_cut(&a, t(0), t(1), t(10), false);
     assert!(c.first_pos > 0);
 }

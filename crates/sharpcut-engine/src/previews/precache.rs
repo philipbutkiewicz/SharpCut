@@ -1,15 +1,9 @@
 use super::*;
 
-pub fn precache(
-    dir: PathBuf,
-    path: &Path,
-    cache_limit: u64,
-    cancel: &CancelToken,
-) -> Option<Vec<PathBuf>> {
-    priority::lower();
+pub(super) fn ctx(dir: PathBuf, path: &Path, cache_limit: u64, cancel: &CancelToken) -> Ctx {
     let shared = Arc::new(Shared::default());
     shared.limit.store(cache_limit, Ordering::Relaxed);
-    let ctx = Ctx {
+    Ctx {
         shared,
         files: vec![FileData::new(path)],
         cache: Arc::new(PreviewCache::new(dir)),
@@ -20,7 +14,18 @@ pub fn precache(
             cache_limit,
         },
         track: None,
-    };
+        spread_first: 0,
+    }
+}
+
+pub fn precache(
+    dir: PathBuf,
+    path: &Path,
+    cache_limit: u64,
+    cancel: &CancelToken,
+) -> Option<Vec<PathBuf>> {
+    priority::lower();
+    let ctx = ctx(dir, path, cache_limit, cancel);
     thumbs::run(&ctx);
     wave::run(&ctx);
     let key = lock(&ctx.files[0].key).clone();

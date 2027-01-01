@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use sharpcut_media::StreamKind;
 use sharpcut_testmedia::{Cont, Kind, ffmpeg_bin, generate};
 
 use super::*;
@@ -20,6 +21,7 @@ fn ctx(media: &Path, cache: &Path) -> Ctx {
             cache_limit: 1 << 30,
         },
         track: None,
+        spread_first: order::COARSE,
     }
 }
 
@@ -609,24 +611,6 @@ fn a_file_still_being_written_gets_its_peaks() {
 }
 
 #[test]
-fn workers_part_ways_in_the_longest_stretch_and_a_single_one_reads_on() {
-    use wave::{BUSY, DONE, TODO, largest_run};
-    let mut st = vec![TODO; 100];
-    assert_eq!(largest_run(&st, 0, true), Some(50));
-    assert_eq!(largest_run(&st, 0, false), Some(0));
-    st[..10].fill(BUSY);
-    st[10..20].fill(DONE);
-    assert_eq!(largest_run(&st, 0, true), Some(60));
-    assert_eq!(largest_run(&st, 40, false), Some(40));
-    st[40..].fill(DONE);
-    assert_eq!(largest_run(&st, 40, false), Some(20));
-    st[20..40].fill(DONE);
-    assert_eq!(largest_run(&st, 0, true), None);
-    st[3] = TODO;
-    assert_eq!(largest_run(&st, 50, true), Some(3));
-}
-
-#[test]
 fn precaching_writes_what_an_open_reads_and_reports_a_file_it_cannot_use() {
     let dir = tempfile::tempdir().unwrap();
     let cache = dir.path().join("cache");
@@ -738,4 +722,100 @@ fn two_evictions_at_once_remove_no_more_than_one() {
         short += usize::from(cache.size() < 1000);
     }
     assert_eq!(short, 0, "of 200 removed too much");
+}
+
+/// Matroska steps back a little near its end.
+fn steps_back(reads: &[u64]) -> usize {
+    let far = |w: &&[u64]| w[1] + (1 << 20) < w[0];
+    reads.windows(2).filter(far).count()
+}
+
+fn sound_packets(path: &Path) -> usize {
+    let mut demuxer = Demuxer::open(path, None).unwrap();
+    demuxer.keep_only(StreamKind::Audio);
+    std::iter::from_fn(|| demuxer.read().unwrap())
+        .filter(|p| p.kind == StreamKind::Audio)
+        .count()
+}
+
+#[test]
+fn precaching_reads_from_start_to_end() {
+    for container in ["mp4", "mkv", "ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 400, container, false);
+        let ctx = precache::ctx(
+            dir.path().join("cache"),
+            &path,
+            1 << 30,
+            &CancelToken::new(),
+        );
+        ctx.shared.max_workers.store(4, Ordering::Relaxed);
+        READS.take();
+        thumbs::run(&ctx);
+        let reads = READS.take();
+        assert!(reads.len() >= 80, "{container}: {}", reads.len());
+        assert_eq!(steps_back(&reads), 0, "{container}, thumbnails");
+        wave::run(&ctx);
+        let reads = READS.take();
+        assert!(reads.len() >= sound_packets(&path), "{container}");
+        assert_eq!(steps_back(&reads), 0, "{container}, waveform");
+    }
+}
+
+#[test]
+fn the_waveform_of_an_open_video_is_read_from_the_view_on_and_then_from_the_start() {
+    for container in ["mp4", "mkv", "ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 200, container, false);
+        let ctx = ctx(&path, &dir.path().join("cache"));
+        ctx.shared.max_workers.store(4, Ordering::Relaxed);
+        *lock(&ctx.shared.focus) = Focus {
+            view: vec![(0, 100 * S, 119 * S)],
+            playhead: (0, 100 * S),
+        };
+        READS.take();
+        wave::run(&ctx);
+        let reads = READS.take();
+        let first = reads[0] as f64 / std::fs::metadata(&path).unwrap().len() as f64;
+        assert!((0.4..0.55).contains(&first), "{container}: {first}");
+        assert!(reads.len() >= sound_packets(&path), "{container}");
+        assert_eq!(steps_back(&reads), 1, "{container}");
+        assert!(lock(&ctx.files[0].wave).finished, "{container}");
+    }
+}
+
+#[test]
+fn sound_that_ends_before_the_picture_is_read_once() {
+    for container in ["mp4", "mkv", "ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let sound = "sine=frequency=440:sample_rate=44100:duration=60";
+        let path = clip_with_sound(dir.path(), 600, container, sound, false);
+        let ctx = ctx(&path, &dir.path().join("cache"));
+        ctx.shared.max_workers.store(4, Ordering::Relaxed);
+        READS.take();
+        wave::run(&ctx);
+        assert!(lock(&ctx.files[0].wave).finished, "{container}");
+        let reads = READS.take();
+        let bytes: u64 = reads.windows(2).map(|w| w[1].saturating_sub(w[0])).sum();
+        let size = std::fs::metadata(&path).unwrap().len();
+        assert!(bytes < size * 3 / 2, "{container}: {bytes} of {size}");
+    }
+}
+
+#[test]
+fn precaching_makes_the_same_files_as_an_open_video() {
+    for container in ["mp4", "ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = varying_clip(dir.path(), 400, container, false);
+        let made = precache(dir.path().join("a"), &path, 1 << 30, &CancelToken::new()).unwrap();
+        assert_eq!(made.len(), 2, "{container}");
+        let ctx = ctx(&path, &dir.path().join("b"));
+        thumbs::run(&ctx);
+        wave::run(&ctx);
+        for file in made {
+            let other = dir.path().join("b").join(file.file_name().unwrap());
+            let same = std::fs::read(&file).unwrap() == std::fs::read(other).unwrap();
+            assert!(same, "{container}: {file:?}");
+        }
+    }
 }

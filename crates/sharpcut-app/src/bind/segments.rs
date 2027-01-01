@@ -1,10 +1,14 @@
 use std::cell::RefCell;
 
 use sharpcut_engine::session::{SessionEvent, UiCommand};
+use sharpcut_engine::settings::Settings;
 use sharpcut_engine::{Rgb, Segment, SegmentId};
+use sharpcut_media::export::split::part_count;
+use sharpcut_media::{Rational, Timestamp, remote};
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::state;
+use super::tools::split::part_minutes;
+use super::{state, timeline};
 use crate::app::AppHandle;
 use crate::timeline_model::{display_name, is_unnamed};
 use crate::ui_bridge::{format_time, parse_time};
@@ -14,11 +18,15 @@ const RENAME: i32 = 1;
 const SET_START: i32 = 2;
 const SET_END: i32 = 3;
 const GO_TO: i32 = 4;
+const SPLIT_EVERY: i32 = 5;
 
 #[derive(Default)]
 struct View {
     segments: Vec<Segment>,
     rename_target: Option<SegmentId>,
+    /// Per clip, in order: not a URL.
+    local: Vec<bool>,
+    settings: Settings,
 }
 
 thread_local! {
@@ -55,6 +63,59 @@ fn row_of(position: usize, segment: &Segment) -> SegmentListRow {
 
 fn color_of(Rgb(r, g, b): Rgb) -> Color {
     Color::from_rgb_u8(r, g, b)
+}
+
+fn segment_count(length_ms: i64, minutes: u32) -> usize {
+    let length = Timestamp::new(length_ms, Rational::new(1, 1000));
+    part_count(length, minutes.saturating_mul(60))
+}
+
+pub(super) fn playhead_moved(win: &MainWindow) {
+    let shown = timeline::shown();
+    let at = shown.playhead_us;
+    let under = shown.clips.iter().rposition(|&(offset, _)| offset <= at);
+    let under = under.filter(|&i| VIEW.with_borrow(|v| v.local.get(i) == Some(&true)));
+    let length_ms = under.map_or(0, |i| shown.clips[i].1 / 1000);
+    state(win).set_split_every_length(length_ms);
+}
+
+fn bind_split_every(win: &MainWindow, app: &AppHandle) {
+    let s = state(win);
+    s.on_split_every_count(|length_ms, text| {
+        part_minutes(&text).map_or(0, |m| segment_count(length_ms, m) as i32)
+    });
+
+    let w = win.as_weak();
+    s.on_request_split_every(move || {
+        let Some(win) = w.upgrade() else { return };
+        if state(&win).get_split_every_length() > 0 {
+            let minutes = VIEW.with_borrow(|v| v.settings.split_minutes);
+            open_dialog(&win, SPLIT_EVERY, minutes.to_string().into());
+        }
+    });
+
+    let (a, w) = (app.clone(), win.as_weak());
+    s.on_split_every(move |text| {
+        let Some(win) = w.upgrade() else { return };
+        let s = state(&win);
+        let length = s.get_split_every_length();
+        if let Some(minutes) = part_minutes(&text)
+            && !s.get_split_every_busy()
+            && segment_count(length, minutes) > 1
+        {
+            s.set_split_every_busy(true);
+            a.send(UiCommand::SplitEvery { minutes });
+        }
+    });
+
+    let (a, w) = (app.clone(), win.as_weak());
+    s.on_split_every_cancel(move || {
+        let Some(win) = w.upgrade() else { return };
+        if state(&win).get_split_every_busy() {
+            state(&win).set_split_every_busy(false);
+            a.send(UiCommand::CancelSplitEvery);
+        }
+    });
 }
 
 /// False: invalid input, nothing sent, the dialog stays open with an error.
@@ -98,6 +159,7 @@ fn open_dialog(win: &MainWindow, kind: i32, text: SharedString) {
 }
 
 pub fn bind_segments(win: &MainWindow, app: &AppHandle) {
+    bind_split_every(win, app);
     let s = state(win);
 
     macro_rules! command {
@@ -224,6 +286,18 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
                 .and_then(|id| segments.iter().position(|g| g.id == id))
                 .map_or(-1, |i| i as i32);
             s.set_selected_segment(index);
+        }
+        SessionEvent::SettingsChanged(settings) => {
+            VIEW.with_borrow_mut(|v| v.settings = settings.clone());
+        }
+        SessionEvent::ProjectState(info) => {
+            let local = info.clips.iter().map(|c| !remote::is_remote(&c.path));
+            VIEW.with_borrow_mut(|v| v.local = local.collect());
+            playhead_moved(win);
+        }
+        SessionEvent::SplitEveryDone if s.get_split_every_busy() => {
+            s.set_split_every_busy(false);
+            s.set_segment_dialog(0);
         }
         _ => {}
     }

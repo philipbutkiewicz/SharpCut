@@ -110,6 +110,8 @@ pub struct Settings {
     pub audio: AudioSettings,
     pub export: ExportSettings,
     pub after: AfterSettings,
+    /// Part length, shared by Split Videos and Split Every.
+    pub split_minutes: u32,
     pub volume: f32,
     pub muted: bool,
     pub window: Option<(u32, u32)>,
@@ -147,6 +149,7 @@ impl Default for Settings {
             audio: AudioSettings::default(),
             export: ExportSettings::default(),
             after: AfterSettings::default(),
+            split_minutes: 60,
             volume: 1.0,
             muted: false,
             window: None,
@@ -165,6 +168,7 @@ pub struct AfterSettings {
     pub merge: AfterMode,
     pub transcode: AfterMode,
     pub transform: AfterMode,
+    pub split: AfterMode,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -395,6 +399,9 @@ impl Settings {
         } else {
             self.volume.clamp(0.0, 1.0)
         };
+        if self.split_minutes == 0 {
+            self.split_minutes = Settings::default().split_minutes;
+        }
         if let Some((w, h)) = self.window
             && (w == 0 || h == 0 || w > MAX_WINDOW_DIM || h > MAX_WINDOW_DIM)
         {

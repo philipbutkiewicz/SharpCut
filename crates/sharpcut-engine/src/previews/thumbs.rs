@@ -37,8 +37,8 @@ pub(super) fn run(ctx: &Ctx) {
             sequential.push(plan);
             continue;
         }
-        if ctx.config.thumbnails {
-            fill(ctx, &mut plan, order::COARSE);
+        if ctx.config.thumbnails && ctx.spread_first > 0 {
+            fill(ctx, &mut plan, ctx.spread_first);
         }
         plans.push(plan);
     }
@@ -85,7 +85,7 @@ pub(super) fn plan(ctx: &Ctx, file: &FileData, index: usize, opened: Opened) -> 
         file: index,
         opened,
         fpm,
-        order: order::coarse_order(slots),
+        order: order::thumbnails(slots, ctx.spread_first),
         saved: Instant::now(),
         dirty: false,
     }
@@ -135,7 +135,7 @@ fn keyframe_at(demuxer: &mut Demuxer, path: &Path, at: Timestamp) -> Option<Pack
         *demuxer = open_video(path)?;
     }
     for _ in 0..SEARCH_PACKETS {
-        let packet = demuxer.read().ok()??;
+        let packet = read(demuxer).ok()??;
         if packet.kind == StreamKind::Video && packet.keyframe {
             return Some(packet);
         }
@@ -171,7 +171,7 @@ pub(super) fn fill(ctx: &Ctx, plan: &mut Plan, count: usize) {
             let view = slot_range(ctx.view_of(plan.file), t.spacing_us);
             (
                 t.spacing_us,
-                order::next(&plan.order, &view, |i| {
+                order::next(&plan.order, ctx.spread_first, &view, |i| {
                     t.frames.get(i).is_some_and(|f| f.is_none())
                 }),
             )

@@ -422,3 +422,89 @@ fn a_clip_added_after_an_undone_add_still_seeds_the_first() {
     let owners: Vec<_> = e.segments().iter().map(|s| s.clip).collect();
     assert_eq!(owners, [ClipId(1), ClipId(3)]);
 }
+
+fn spans(e: &Editor) -> Vec<(u64, i64, i64)> {
+    e.segments()
+        .iter()
+        .map(|s| (s.clip.0, s.start.pts, s.end.unwrap().pts))
+        .collect()
+}
+
+/// A segment in each clip, and a second one in the first.
+fn cut_up() -> Editor {
+    let mut e = editor();
+    e.insert_cut(tl_ms(1000)).unwrap();
+    e.set_end(tl_ms(2000)).unwrap();
+    e.select_at(tl_ms(100_000));
+    e.insert_cut(tl_ms(7000)).unwrap();
+    e.select_at(tl_ms(100_000));
+    e.insert_cut(tl_ms(3000)).unwrap();
+    assert_eq!(spans(&e), [(1, 25, 50), (2, 25, 100), (1, 75, 150)]);
+    e
+}
+
+#[test]
+fn segments_touch_and_cover_the_clip() {
+    let mut e = cut_up();
+    e.split_clip_at(ClipId(1), &[local(50), local(100)])
+        .unwrap();
+    assert_eq!(
+        spans(&e),
+        [(1, 0, 50), (1, 50, 100), (1, 100, 150), (2, 25, 100)]
+    );
+    let new = &e.segments()[..3];
+    assert!(new.iter().all(|s| s.name.is_empty()));
+    assert_eq!(e.selected(), Some(new[0].id));
+}
+
+#[test]
+fn other_clips_keep_their_segments() {
+    let mut e = cut_up();
+    let kept = [e.segments()[0].clone(), e.segments()[2].clone()];
+    e.split_clip_at(ClipId(2), &[local(50)]).unwrap();
+    assert_eq!(
+        spans(&e),
+        [(1, 25, 50), (2, 0, 50), (2, 50, 100), (1, 75, 150)]
+    );
+    assert_eq!([&e.segments()[0], &e.segments()[3]], [&kept[0], &kept[1]]);
+}
+
+#[test]
+fn a_clip_without_segments_gets_them_before_later_clips() {
+    let mut e = editor();
+    e.insert_cut(tl_ms(7000)).unwrap();
+    e.split_clip_at(ClipId(1), &[local(50)]).unwrap();
+    assert_eq!(spans(&e), [(1, 0, 50), (1, 50, 150), (2, 25, 100)]);
+    let gone = e.split_clip_at(ClipId(3), &[local(50)]);
+    assert_eq!(gone, Err(EditRejected::NoVideo));
+}
+
+#[test]
+fn one_undo_brings_them_back() {
+    let mut e = cut_up();
+    let before = e.segments().to_vec();
+    e.split_clip_at(ClipId(1), &[local(50)]).unwrap();
+    assert!(e.undo());
+    assert_eq!(e.segments(), before);
+    assert!(e.redo());
+    assert_eq!(spans(&e), [(1, 0, 50), (1, 50, 150), (2, 25, 100)]);
+}
+
+#[test]
+fn points_outside_the_clip_are_dropped() {
+    let mut e = editor();
+    let points = [-5, 0, 50, 150, 200].map(local);
+    e.split_clip_at(ClipId(1), &points).unwrap();
+    assert_eq!(spans(&e), [(1, 0, 50), (1, 50, 150)]);
+}
+
+#[test]
+fn no_point_inside_the_clip_is_rejected() {
+    let mut e = cut_up();
+    let before = e.segments().to_vec();
+    for points in [&[][..], &[local(0), local(150), local(200)]] {
+        let got = e.split_clip_at(ClipId(1), points);
+        assert_eq!(got, Err(EditRejected::NoSplitPoint), "{points:?}");
+    }
+    assert_eq!(e.segments(), before);
+}

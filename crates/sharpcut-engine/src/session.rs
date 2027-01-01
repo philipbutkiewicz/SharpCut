@@ -28,7 +28,9 @@ use crate::jobs::{Queue, QueueMsg, TaskReport};
 use crate::markers::{Marker, MarkerKind};
 use crate::messages::MessageKey;
 use crate::player::{ClipSpan, Command, Event, OnScreen, Player, PlayerSettings, VideoSink};
-use crate::project::{EndSpec, MediaRef, Project, ProjectError, SegmentData, ViewState};
+use crate::project::{
+    EndSpec, MediaRef, Project, ProjectError, SegmentData, ViewState, keep_newer,
+};
 use crate::segments::{ClipId, ClipInfo, EditRejected, Editor, FrameIndex, Segment, SegmentId};
 use crate::settings::{Settings, settings_path};
 use crate::store::{self, MediaIdentity, ProjectStore, RecentEntry, Staleness};
@@ -44,6 +46,7 @@ mod folder_open;
 mod llc;
 mod recovery;
 mod remote_open;
+mod split;
 
 pub use batch::{BatchCommand, BatchEvent};
 use disposal::DisposalMsg;
@@ -51,6 +54,7 @@ pub use disposal::{Confirm, DisposalCommand, DisposalEvent};
 use folder_open::{Job, Source};
 use recovery::Offers;
 pub use recovery::{RecoveryAnswer, RecoveryOffer};
+pub use split::{SplitCommand, SplitEvent};
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 /// Continuous editing must not postpone the write forever.
@@ -108,6 +112,8 @@ pub enum UiCommand {
     },
     /// The command is dropped when saving fails.
     SaveThen(Box<UiCommand>),
+    /// As `SaveThen`, into a new project file.
+    SaveAsThen(PathBuf, Box<UiCommand>),
     Close,
     Play,
     Pause,
@@ -173,6 +179,11 @@ pub enum UiCommand {
     ExportCancel,
     Tools(ToolCommand),
     Batch(BatchCommand),
+    Split(SplitCommand),
+    SplitEvery {
+        minutes: u32,
+    },
+    CancelSplitEvery,
     Disposal(DisposalCommand),
     CaptureFrame,
     /// On its own it never triggers a save of a new file.
@@ -199,6 +210,8 @@ pub enum SessionEvent {
     },
     Rejected(MessageKey),
     Unsaved(bool),
+    /// A save found no file it can write. Holds the command of a `SaveThen`.
+    SaveAsNeeded(Option<Box<UiCommand>>),
     /// `None` takes the question away.
     Recovery(Option<RecoveryOffer>),
     RelinkConfirm {
@@ -219,6 +232,9 @@ pub enum SessionEvent {
     ExportDone(Option<JobId>, ExportReport),
     Tools(ToolEvent),
     Batch(BatchEvent),
+    Split(SplitEvent),
+    /// Not sent for a cancelled one.
+    SplitEveryDone,
     Disposal(DisposalEvent),
     Captured(PathBuf),
     View(ViewState),
@@ -250,6 +266,8 @@ enum Msg {
     Tools(ToolMsg),
     Remote(remote_open::Opened),
     Batch(BatchEvent),
+    Split(SplitEvent),
+    SplitEvery(CancelToken, Result<Vec<Timestamp>, MessageKey>),
     Disposal(DisposalMsg),
     Captured(Result<PathBuf, MessageKey>),
     OnScreen(Sender<Option<OnScreen>>),
@@ -271,9 +289,13 @@ pub struct TestHooks {
     pub trasher: Option<Arc<dyn crate::disposal::Trasher>>,
     pub scan_panics: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub scan_reads: Option<Arc<AtomicU64>>,
+    /// Runs on Split Every's worker once it has read the file.
+    pub after_split_scan: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The controller queues a `PlayerBadPlaylist` to itself after each playlist change.
     pub refuse_playlist: bool,
     pub executor: Option<Arc<dyn ExportExecutor>>,
+    /// Instead of the minutes asked for.
+    pub split_seconds: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -342,7 +364,6 @@ impl Session {
             deadline: None,
             unsaved_sent: false,
             settings_due: None,
-            autosave_failed: false,
             copy_failed: false,
             opens_sent: 0,
             appending: false,
@@ -368,6 +389,8 @@ impl Session {
             remote: Default::default(),
             detecting: HashMap::new(),
             batch_check: None,
+            split_check: None,
+            split_every: None,
             disposal_next: 0,
             disposals: HashMap::new(),
         };
@@ -432,6 +455,14 @@ struct Loaded {
     /// Segments that do not fit the media are written back, so the right file restores them.
     skipped: Vec<(usize, SegmentData)>,
     edited: bool,
+    /// Edits no project file has yet.
+    unwritten: bool,
+    /// The last autosave, which was reported.
+    autosave_failed: bool,
+    /// The app data folder took over from the sidecar, to be told once it has the project.
+    fallback_untold: bool,
+    /// `Controller::edits` as of the recovery copy.
+    copied: Option<u64>,
     /// What `explicit` was converted from, in recents until the conversion is written.
     source: Option<PathBuf>,
     saved: Option<Project>,
@@ -460,7 +491,6 @@ struct Controller {
     deadline: Option<Instant>,
     unsaved_sent: bool,
     settings_due: Option<Instant>,
-    autosave_failed: bool,
     copy_failed: bool,
     opens_sent: u64,
     appending: bool,
@@ -489,6 +519,8 @@ struct Controller {
     remote: remote_open::Remotes,
     detecting: HashMap<JobId, Vec<MarkerKind>>,
     batch_check: Option<CancelToken>,
+    split_check: Option<CancelToken>,
+    split_every: Option<split::Every>,
     disposal_next: u64,
     disposals: HashMap<u64, disposal::Pending>,
     recovery_dir: PathBuf,
@@ -504,6 +536,15 @@ fn is_v1_name(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("llc"))
+}
+
+/// What to say of a save that failed.
+fn refusal(e: &ProjectError) -> MessageKey {
+    if e.newer() {
+        MessageKey::SessionProjectNewer { save: true }
+    } else {
+        MessageKey::SessionSaveFailed
+    }
 }
 
 fn check_media(path: &Path) -> Result<Checked, MessageKey> {
@@ -705,6 +746,12 @@ impl Controller {
         (self.emit)(e);
     }
 
+    /// Not a rejection: the video opens.
+    fn tell_newer(&self) {
+        let key = MessageKey::SessionProjectNewer { save: false };
+        self.emit(SessionEvent::Player(Event::Notice(key)));
+    }
+
     fn reject(&self, k: MessageKey) {
         self.emit(SessionEvent::Rejected(k));
     }
@@ -744,9 +791,9 @@ impl Controller {
             }
             self.sync_appending();
         }
-        if let Some(check) = self.batch_check.take() {
-            check.cancel();
-        }
+        let checks = [self.batch_check.take(), self.split_check.take()];
+        checks.iter().flatten().for_each(CancelToken::cancel);
+        self.cancel_split_every();
         self.flush();
         self.drop_discarded();
         if self.settings_due.is_some() {
@@ -810,6 +857,8 @@ impl Controller {
             }
             Some(Msg::Remote(opened)) => self.remote_opened(opened),
             Some(Msg::Batch(event)) => self.batch_done(event),
+            Some(Msg::Split(event)) => self.emit(SessionEvent::Split(event)),
+            Some(Msg::SplitEvery(cancel, points)) => self.split_every_done(&cancel, points),
             Some(Msg::Disposal(msg)) => self.disposal_msg(msg),
             Some(Msg::Captured(result)) => self.captured(result),
             Some(Msg::Warmed {
@@ -859,6 +908,7 @@ impl Controller {
         if let Some(l) = self.loaded.as_mut() {
             l.touched = true;
             l.edited = true;
+            l.unwritten = true;
             l.discarded = false;
         }
         self.deadline = Some((now + DEBOUNCE).min(since + MAX_DELAY));
@@ -891,6 +941,8 @@ impl Controller {
         let project = self
             .snapshot()
             .ok_or_else(|| ProjectError::Io(std::io::Error::other("no project is open")))?;
+        // Before the backup below, which every retry would repeat.
+        keep_newer(path)?;
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -909,8 +961,12 @@ impl Controller {
         self.owned.insert(path.to_path_buf());
         let mut source = None;
         let mut own = false;
+        let mut fallback = false;
         if let Some(l) = self.loaded.as_mut() {
             l.view_changed = false;
+            l.unwritten = false;
+            l.autosave_failed = false;
+            fallback = replacing && l.explicit.is_none() && std::mem::take(&mut l.fallback_untold);
             if l.explicit.as_deref() == Some(path) {
                 l.edited = false;
                 source = l.source.take();
@@ -919,6 +975,11 @@ impl Controller {
         }
         if own {
             self.saved_as(&project);
+        } else {
+            self.remove_copy();
+        }
+        if fallback {
+            self.reject(MessageKey::SessionSidecarNotWritable);
         }
         if let Some(source) = source {
             let _ = self.store.replace_recent(&source, path);
@@ -965,17 +1026,22 @@ impl Controller {
             return self.forget_unsaved();
         };
         match self.write_project(&path, true) {
-            Ok(()) => {
-                self.autosave_failed = false;
-                self.forget_unsaved();
-            }
-            Err(_) => {
-                self.retry_later();
-                if !self.autosave_failed {
-                    self.autosave_failed = true;
-                    self.reject(MessageKey::SessionAutosaveFailed);
-                }
-            }
+            Ok(()) => self.forget_unsaved(),
+            Err(_) => self.autosave_missed(),
+        }
+    }
+
+    fn autosave_missed(&mut self) {
+        self.retry_later();
+        let Some(l) = self.loaded.as_mut() else {
+            return;
+        };
+        let copied = l.copied == Some(self.edits);
+        if !std::mem::replace(&mut l.autosave_failed, true) {
+            self.reject(MessageKey::SessionAutosaveFailed);
+        }
+        if !copied {
+            self.keep_copy();
         }
     }
 
@@ -994,25 +1060,38 @@ impl Controller {
         self.settings.autosave_project || self.loaded.as_ref().is_none_or(|l| l.explicit.is_none())
     }
 
+    fn unsaved(&self) -> bool {
+        self.loaded.as_ref().is_some_and(|l| {
+            if self.may_autosave() {
+                l.autosave_failed && l.unwritten
+            } else {
+                l.edited
+            }
+        })
+    }
+
     fn sync_unsaved(&mut self) {
-        let unsaved = !self.may_autosave() && self.loaded.as_ref().is_some_and(|l| l.edited);
+        let unsaved = self.unsaved();
         if unsaved != self.unsaved_sent {
             self.unsaved_sent = unsaved;
             self.emit(SessionEvent::Unsaved(unsaved));
         }
     }
 
-    fn save(&mut self) -> bool {
-        let Some(path) = self.loaded.as_ref().and_then(|l| l.explicit.clone()) else {
-            return true;
-        };
-        let saved = self.write_project(&path, true).is_ok();
-        if saved {
-            self.forget_unsaved();
-        } else {
-            self.reject(MessageKey::SessionSaveFailed);
+    fn save(&mut self, then: Option<Box<UiCommand>>) {
+        let explicit = self.loaded.as_ref().is_some_and(|l| l.explicit.is_some());
+        if (explicit || self.unsaved())
+            && let Some(path) = self.target_path()
+        {
+            match self.write_project(&path, true) {
+                Ok(()) => self.forget_unsaved(),
+                Err(e) if explicit => return self.reject(refusal(&e)),
+                Err(_) => return self.emit(SessionEvent::SaveAsNeeded(then)),
+            }
         }
-        saved
+        if let Some(next) = then {
+            self.command(*next);
+        }
     }
 
     fn changed(&mut self, dirty: bool) {
@@ -1072,7 +1151,11 @@ impl Controller {
                 self.emit_project_state();
                 self.emit(SessionEvent::Recents(self.store.recents()));
             }
-            _ => self.reject(MessageKey::SessionSidecarNotWritable),
+            _ => {
+                if let Some(l) = self.loaded.as_mut() {
+                    l.fallback_untold = true;
+                }
+            }
         }
     }
 
@@ -1351,12 +1434,12 @@ impl Controller {
                 add,
             } => self.open_folder(files, skipped, add),
             UiCommand::OpenProject(p) => self.open_project(&p),
-            UiCommand::SaveAs(p) => self.save_as(p),
+            UiCommand::SaveAs(p) => {
+                self.save_as(p);
+            }
             UiCommand::Relink { clip, path } => self.relink(clip, &path, false),
             UiCommand::RelinkAnyway { clip, path } => self.relink(clip, &path, true),
-            UiCommand::Save => {
-                self.save();
-            }
+            UiCommand::Save => self.save(None),
             UiCommand::CheckRecovery => self.check_recovery(),
             UiCommand::Recover(answer) => self.recover(answer),
             UiCommand::DiscardChanges => {
@@ -1365,8 +1448,9 @@ impl Controller {
                 }
             }
             UiCommand::DiscardThen { cmd, edits } => self.discard_then(*cmd, edits),
-            UiCommand::SaveThen(next) => {
-                if self.save() {
+            UiCommand::SaveThen(next) => self.save(Some(next)),
+            UiCommand::SaveAsThen(path, next) => {
+                if self.save_as(path) {
                     self.command(*next);
                 }
             }
@@ -1477,6 +1561,9 @@ impl Controller {
             }
             UiCommand::Tools(cmd) => self.tool_command(cmd),
             UiCommand::Batch(cmd) => self.batch(cmd),
+            UiCommand::Split(cmd) => self.split(cmd),
+            UiCommand::SplitEvery { minutes } => self.split_every(minutes),
+            UiCommand::CancelSplitEvery => self.cancel_split_every(),
             UiCommand::Disposal(cmd) => self.disposal(cmd),
             UiCommand::CaptureFrame => self.capture_frame(),
             UiCommand::SetView(view) => self.set_view(view),
@@ -1583,20 +1670,28 @@ impl Controller {
         }
     }
 
-    fn edit(&mut self, f: impl FnOnce(&mut Editor, Timestamp) -> Result<(), EditRejected>) {
-        // Edits act on the picture; at the very end the playhead means the whole clip.
+    /// Edits act on the picture; at the very end the playhead means the whole clip.
+    fn edit_time(&mut self) -> Timestamp {
         let shown = (self.player_open && self.editor().is_some())
             .then(|| self.player.frame_on_screen())
             .flatten();
-        let p = match shown {
+        match shown {
             Some(s) if !s.at_end => s.pts,
             _ => self.playhead(),
-        };
-        let busy = if self.indexing {
+        }
+    }
+
+    fn no_editor(&self) -> MessageKey {
+        if self.indexing {
             MessageKey::SessionBusyOpening
         } else {
             MessageKey::EditNoVideo
-        };
+        }
+    }
+
+    fn edit(&mut self, f: impl FnOnce(&mut Editor, Timestamp) -> Result<(), EditRejected>) {
+        let p = self.edit_time();
+        let busy = self.no_editor();
         let Some(e) = self.editor() else {
             return self.reject(busy);
         };
@@ -1658,7 +1753,7 @@ impl Controller {
     /// A file this session did not write is somebody's work and stays.
     fn drop_stale_implicit(&mut self, old: &Path, new: &Path) {
         // A project file path never changes with the clips, so differing paths are implicit ones.
-        if old != new && self.owned.remove(old) {
+        if old != new && self.owned.remove(old) && keep_newer(old).is_ok() {
             let _ = fs::remove_file(old);
         }
     }
@@ -1720,7 +1815,7 @@ impl Controller {
             l.project.segments = snapshot_of(l).segments;
             l.kept = l.editor.take();
         }
-        self.reload(Some(resume));
+        let _ = self.reload(Some(resume));
     }
 
     /// Rejected while the editor is not built. The frame scan runs on a worker, in order received.
@@ -2197,12 +2292,15 @@ impl Controller {
         let mut explicit = None;
         let paths: Vec<PathBuf> = project.clips.iter().map(|c| c.path.clone()).collect();
         let candidates = (!remote::is_remote(&paths[0])).then(|| project_candidates(&paths[0]));
+        let mut newer = false;
         for cand in candidates.into_iter().flatten() {
             if !cand.exists() {
                 continue;
             }
             let dir = cand.parent().unwrap_or(Path::new(""));
-            if let Ok(mut p) = Project::read(&cand)
+            let read = Project::read(&cand);
+            newer |= read.as_ref().is_err_and(ProjectError::newer);
+            if let Ok(mut p) = read
                 && p.clips.len() == n
                 && p.clips.iter().zip(&paths).all(|(c, want)| {
                     c.path == *want
@@ -2227,11 +2325,19 @@ impl Controller {
                     fresh = false;
                     self.owned.insert(key.clone());
                 }
+                Err(e) if e.newer() => newer = true,
+                // It could not be looked at, so it stays.
+                Err(ProjectError::Io(e)) if e.kind() != std::io::ErrorKind::InvalidData => {
+                    self.reject(MessageKey::SessionProjectUnreadable);
+                }
                 _ => {
                     let _ = fs::rename(&key, fsutil::free_name(&key, ".bad"));
                     self.reject(MessageKey::SessionProjectUnreadable);
                 }
             }
+        }
+        if explicit.is_none() && newer {
+            self.tell_newer();
         }
         self.start(project, explicit, fresh);
     }
@@ -2252,6 +2358,9 @@ impl Controller {
             Some(Ok(p)) => (p, path.to_path_buf()),
             Some(Err(ProjectError::Reference)) => {
                 return self.reject(MessageKey::UrlUnsupported);
+            }
+            Some(Err(e)) if e.newer() => {
+                return self.reject(MessageKey::SessionProjectNewer { save: false });
             }
             Some(Err(_)) => return self.reject(MessageKey::SessionProjectUnreadable),
             None => match self.convert(path) {
@@ -2335,6 +2444,10 @@ impl Controller {
             view_changed: false,
             skipped: Vec::new(),
             edited: false,
+            unwritten: false,
+            autosave_failed: false,
+            fallback_untold: false,
+            copied: None,
             source: None,
             saved: None,
             base,
@@ -2393,13 +2506,15 @@ impl Controller {
         });
     }
 
-    fn save_as(&mut self, path: PathBuf) {
+    fn save_as(&mut self, path: PathBuf) -> bool {
         self.flush();
         if self.loaded.is_none() {
-            return self.reject(MessageKey::EditNoVideo);
+            self.reject(MessageKey::EditNoVideo);
+            return false;
         }
-        if self.write_project(&path, false).is_err() {
-            return self.reject(MessageKey::SessionSaveFailed);
+        if let Err(e) = self.write_project(&path, false) {
+            self.reject(refusal(&e));
+            return false;
         }
         let _ = self.store.touch_recent(&path);
         if let Some(l) = self.loaded.as_mut() {
@@ -2412,6 +2527,7 @@ impl Controller {
         }
         self.emit_project_state();
         self.emit(SessionEvent::Recents(self.store.recents()));
+        true
     }
 
     fn misfits(&self, clip: ClipId, duration: Timestamp) -> usize {
@@ -2462,8 +2578,10 @@ impl Controller {
             }
         }
         self.flush();
+        self.edits += 1;
         if let Some(l) = self.loaded.as_mut() {
             l.edited = true;
+            l.unwritten = true;
             l.touched = true;
         }
         if let Some(l) = self.loaded.as_mut()
@@ -2474,18 +2592,22 @@ impl Controller {
             c.mtime_unix_ms = id.mtime_unix_ms;
             c.duration = info.duration;
         }
-        self.reload(None);
+        let written = self.reload(None);
+        if written.is_err_and(|e| e.newer()) {
+            self.reject(MessageKey::SessionProjectNewer { save: false });
+        }
         // With auto-save on the reload has written it.
         if !self.may_autosave() {
             self.mark_dirty();
         }
     }
 
-    fn reload(&mut self, resume: Option<(Timestamp, bool)>) {
+    /// An error is that of the autosave, which is dealt with; the project is reloaded.
+    fn reload(&mut self, resume: Option<(Timestamp, bool)>) -> Result<(), ProjectError> {
         self.invalidate_scans();
         self.flush();
         let Some(mut l) = self.loaded.take() else {
-            return;
+            return Ok(());
         };
         if l.kept.is_none() {
             l.project.segments = snapshot_of(&l).segments;
@@ -2508,9 +2630,11 @@ impl Controller {
         let touched = l.touched;
         self.loaded = Some(l);
         self.emit_project_state();
-        if touched && self.may_autosave() {
-            self.save_now();
-        }
+        let written = if touched && self.may_autosave() {
+            self.save_now()
+        } else {
+            Ok(())
+        };
         if missing {
             self.player.send(Command::Close);
             self.player_open = false;
@@ -2519,16 +2643,18 @@ impl Controller {
             self.open_player();
             self.resume = resume;
         }
+        written
     }
 
-    fn save_now(&mut self) {
+    fn save_now(&mut self) -> Result<(), ProjectError> {
         let Some(path) = self.target_path() else {
-            return;
+            return Ok(());
         };
-        if self.write_project(&path, true).is_err() {
-            self.retry_later();
-            self.reject(MessageKey::SessionAutosaveFailed);
+        let written = self.write_project(&path, true);
+        if written.is_err() {
+            self.autosave_missed();
         }
+        written
     }
 }
 

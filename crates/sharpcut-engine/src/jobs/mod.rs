@@ -116,6 +116,7 @@ pub enum JobKind {
     Transcode,
     Detect,
     Download,
+    Split,
 }
 
 pub struct JobSpec {

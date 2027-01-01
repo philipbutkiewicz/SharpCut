@@ -61,8 +61,8 @@ Threads per opened file set: control, demux (routes packets), video (decode and 
 The only object the UI talks to. One controller thread; the UI sends `UiCommand`s and receives `SessionEvent`s through the callback in `SessionDeps` (runs on the controller thread, must not block); workers post back to the controller and never call it. Player events share the channel, so commands and player events are handled in order.
 
 - **Editing:** `Loaded` project with an `Editor` (segments, undo and redo, frame-snapped edits) and the player's `ClipSpan`s. Prev and next cut go through `Editor::resolve` first, so repeated moves advance monotonically at fractional frame rates.
-- **Autosave:** 300 ms after the last edit, at most 2 s after the first unsaved edit (`DEBOUNCE`, `MAX_DELAY`). Atomic write (temp file, sync, rename). Close and shutdown flush. Nothing is written before the first change (segments, markers, clips, names, order); view and audio track are saved only with a changed project.
-- **Recovery copy:** with autosave off, unsaved changes of a saved project go to `<data>/recovery/` on the same debounce (`recovery.rs`). A copy that cannot be written is retried every 2 s and reported once, until one has been written again. Removed once saved, discarded through the question, or undone to the saved state. The next start offers copies whose lock file nobody holds, so also after a crash, a kill or a logout; files there that nobody holds and that are no copy are removed. A restored project replaces its file without a `.bak` only while the file still hashes to the copy's `base`. A Discard before a replacement (`DiscardThen`) takes effect only when the project is dropped. Only the window asks for this (`CheckRecovery`); command line runs neither write nor offer.
+- **Autosave:** 300 ms after the last edit, at most 2 s after the first unsaved edit (`DEBOUNCE`, `MAX_DELAY`). Atomic write (temp file, sync, rename). Close and shutdown flush. Nothing is written before the first change (segments, markers, clips, names, order); view and audio track are saved only with a changed project. A failure is told once per opened project and retried every 2 s. Until a write works the project counts as unsaved, as with autosave off (`Unsaved`), so the window asks before a quit or a replacement. Save there tries the file again; an implicit project that still cannot be written gets Save As (`SaveAsNeeded`, `SaveAsThen`).
+- **Recovery copy:** with autosave off, unsaved changes of a saved project, and after a failed autosave those of any project, go to `<data>/recovery/` on the same debounce (`recovery.rs`). A copy that cannot be written is retried every 2 s and reported once, until one has been written again. Removed once saved, discarded through the question, or undone to the saved state. The next start offers copies whose lock file nobody holds, so also after a crash, a kill or a logout; files there that nobody holds and that are no copy are removed. A restored project replaces its file without a `.bak` only while the file still hashes to the copy's `base`. A Discard before a replacement (`DiscardThen`) takes effect only when the project is dropped. Only the window asks for this (`CheckRecovery`); command line runs neither write nor offer.
 - **Segment navigation:** `GoToSegmentStart` and `GoToSegmentEnd` pick the start or end of the segment under the playhead, or of the neighbouring one when already on it (`Editor::segment_boundary`), select it and seek. No target: no-op.
 - **OpenStarted counting:** player events carry no open id. Each `Open` yields exactly one `OpenStarted`, queued behind all events of the previous open. While opens sent differ from `OpenStarted` seen, other events belong to an older open and are dropped.
 - **Clip scan worker:** `AddMedia` probes on the controller, then scans packets for the frame index on a worker thread, one job at a time. Jobs carry a token; Close, OpenMedia, OpenProject and reload bump it, clear the queue and stop the running scan, and results with an older token are ignored. Undo, redo and edits work while a scan is pending. If the player refuses a playlist change after the editor changed, the Session reloads the project from its clip list.
@@ -80,8 +80,8 @@ Detection is a `JobKind::Detect` job in the queue (`detect::job`). `sharpcut-med
 `PreviewService` is separate from the Session: the app feeds it from Session events (`bind/previews.rs`) and polls `revision()` to redraw. No call blocks; cancelling never joins.
 
 - URLs get none: reading them would download.
-- Thumbnails run on one low priority thread (key frame seeks, one decode thread); they make 48 pictures across each file first.
-- Waveform: 10 s blocks, visible part first, on up to 8 threads (cores minus 2) at normal priority while idle. MP4 reads and decodes blocks in parallel (little of the file is touched); other containers are read once by one thread that hands packets to the decoders. While playing: one low priority thread, paced.
+- Thumbnails run on one low priority thread (key frame seeks, one decode thread); they make 48 pictures across each file first, then the visible part, then the rest, each in order of time. Pre-caching (`precache`) skips the 48 and goes from start to end.
+- Waveform: 10 s blocks, visible part first, then on to the end, then from the start. One thread reads (several would make a hard disk jump) and hands packets to up to 8 decoder threads (cores minus 2), at normal priority while idle. While playing: low priority, paced.
 - They wait 300 ms after a seek, pause briefly per unit while playing, and stop while the player indexes or an export runs.
 - A file without a seek index is read once, front to back, only while paused and after 2 s without seeks.
 - Cache: `<OS cache>/SharpCut/previews`, `<key>.scpreview` and `<key>-a<track>.scwave`, key over path, size and mtime. Limit: a tenth of the `cache_limit_percent` share; the URL cache gets the rest.
@@ -103,7 +103,7 @@ A URL is a path: `probe::open` hands `http`, `https` and `ftp` paths to a custom
 
 - Project = **clips** (`MediaRef`: id, path, size, mtime, duration) + **segments** (`SegmentData`: clip id, clip-local start, end, name, colour). Segments never cross a clip. End is `At(time)`, `Open` (blocks export) or `ToMediaEnd`. Segment list order is export order. One project-wide audio track. Format: [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 - **Implicit projects:** opening media with no sidecar uses `implicit/<key>.sharpcut` in the data directory. Key is a hand-rolled FNV-1a hash over the ordered media identities (canonical path, size, mtime), so it never changes. Changed files are reported as stale.
-- **Sidecar:** with `Settings.autosave_project` on, the first segment of an implicit project moves it to `<stem>.sharpcut` next to the first clip (`<stem>-2`, `-3` if taken), which becomes the autosave target. One attempt per project: a read-only directory keeps the implicit store and shows one notice. Opening media prefers the first matching sidecar (same clips in order) over the implicit file.
+- **Sidecar:** with `Settings.autosave_project` on, the first segment of an implicit project moves it to `<stem>.sharpcut` next to the first clip (`<stem>-2`, `-3` if taken), which becomes the autosave target. One attempt per project: a read-only directory keeps the implicit store and shows one notice once the project is written there. Opening media prefers the first matching sidecar (same clips in order) over the implicit file.
 - **Explicit projects:** Save As writes a `.sharpcut` elsewhere and it becomes the autosave target. Opening one checks each clip and goes to a relink state if media is missing or changed.
 - **Import** of v1 and LosslessCut `.json` and `.llc`: BOM stripped, `cutSegments` and `mediaFileName` required. Seconds snap to the nearest frame (ties to the earlier). Missing end becomes the media end; end at or before start stays open; end past duration is clamped; start at or past duration is dropped. Colour from the file or a seeded generator. Dropped, clamped and missing-media notices are shown. The new `.sharpcut` is written at the first change or Save; recents list the imported file until then.
 - **LosslessCut file beside a video:** a video with no `.sharpcut` takes the segments of `<stem>-proj.llc` or `<stem>.llc` when `mediaFileName` matches it. Applies to opened, folder and added videos. The `.llc` is only read, and nothing is saved until an edit. Once converted (`<stem>-proj.sharpcut` beside the video), that file is the video's project and the `.llc` is not read again.
@@ -135,6 +135,7 @@ Pipeline: `ExportService::prepare` (scan packet indexes on workers) → `planner
 
 - **Cut methods** (`VideoMethod`): `Copy`, `KeyframeSnap`, `EditList` (MP4/MOV, lead-in hidden), `BoundaryReencode` (H.264 to libx264, HEVC to libx265 under unused parameter set ids, `splice.rs`, `hevc.rs`). Exact cut in MKV uses `BoundaryReencode`, with consent (`ExportRequest.consent`); `UseKeyframe` falls back to keyframe cut and is reported.
 - **Merge:** a copied part that starts on a non-IDR keyframe cannot join another part: blocked (`MergeIncompatible`).
+- **Touching segments** (keyframe cut without re-encoding, any snap, separate or merged): where one segment of a clip ends exactly where another starts, the first ends at the keyframe the second starts at (`planner::share_keyframes`), and a sound packet goes to the part its start lies in. If that would leave the first without picture, the pair is cut as if apart. Segments that do not touch, overlapping ones and exact cuts are unaffected.
 - **Job runner** (`job.rs`): one job at a time (`JobBusy`), run by the job queue. Progress throttled to 100 ms, phase changes sent at once. Cancel is checked between parts. A panic yields `Job::failed()`.
 - **Part files:** `sc-<8 hex>.part` next to the final file, created exclusively, renamed on success (`RENAME_EXCL` on macOS, `MoveFileExW` on Windows, `renameat2` with `RENAME_NOREPLACE` on Linux, check-then-rename where the file system has none of these). Failed, cancelled or dropped outputs remove their part. Close or cancel leaves none.
 - **Protected names:** every project media path, clip path and the project file. The planner rejects them as output names; `run` refuses to write or rename onto them.
@@ -143,7 +144,7 @@ Pipeline: `ExportService::prepare` (scan packet indexes on workers) → `planner
 
 ## Job queue (`sharpcut-engine::jobs`)
 
-- One FIFO queue for Export, Remux, Merge, Transcode, Detect and Download (`JobKind`). One job at a time, on a thread at lowered priority.
+- One FIFO queue for Export, Remux, Merge, Transcode, Split, Detect and Download (`JobKind`). One job at a time, on a thread at lowered priority.
 - A job is a `Work`: `run(ctx, protected)`, optional `software_retry`.
 - Stages: `Waiting`, `Downloading`, `Analyzing`, `Copying`, `Encoding`, `Finalizing`.
 - Listed inputs stay protected while the job is pending: no output may overwrite them.
@@ -158,7 +159,7 @@ A `JobSpec` may carry `After` (mode and the sources it consumes). `Queue::push_r
 
 ## Tools (`sharpcut-engine::tools`)
 
-- Tools menu: Merge, Remux, Transcode, Transformation (Rotate, Crop, Resize), Batch Export; Export Chapters (YouTube, CSV), Detect; Machine Learning (Detect Objects, Models, Train Model); Jobs.
+- Tools menu: Merge, Remux, Transcode, Transformation (Rotate, Crop, Resize), Batch Export, Split Videos; Export Chapters (YouTube, CSV), Detect; Machine Learning (Detect Objects, Models, Train Model); Jobs.
 - Planners (`plan`) return a preview and boxed jobs. Probing and planning run on workers (`ToolMsg`), never on the controller thread.
 - Inputs: headers only, no full scan when a file is added.
 - URLs: a whole-file tool downloads the file into the URL cache first (`Downloading`).
@@ -170,6 +171,14 @@ A `JobSpec` may carry `After` (mode and the sources it consumes). `Queue::push_r
 
 - `list_projects` and `check` (read every project, plan names) run on workers and post their result to the controller. A new check cancels the previous one.
 - `BatchPlan` is exactly what gets queued: `Start` turns each ready item into one `JobKind::Export` job (`BatchWork`), which reads and plans when its turn comes. Workflow in [OPERATIONS.md](OPERATIONS.md).
+
+## Split (`sharpcut-engine::split`, `session/split.rs`, `sharpcut-media::export::split`)
+
+- `list_videos` and `check` (headers only) run on workers. Split Videos queues one `JobKind::Split` job per ready file; Split Every puts segments at the same points on the timeline (`Editor::split_clip_at`). Workflow in [OPERATIONS.md](OPERATIONS.md#split-videos).
+- **Scan** (`index::scan_file`): the job and Split Every read every packet. A window read does not tell which keyframes are clean, or whether the tracks change midway.
+- **Split points** (`split_points`): N = round(length / part length). Cut i is the first clean keyframe at or after i x part length with no leading pictures (shown before it, stored after it), if one comes before the next multiple, else the first clean one. Never the file's first keyframe; timestamps that jump back are refused.
+- **Clean** keyframe (`export/start.rs`): decoding can start there with what the part holds. H.264: IDR, or a recovery point with count 0, or without that message all slices intra. HEVC: a random access picture. H.264, HEVC and MPEG-1/2: every parameter set the later pictures use is in the file's header (where the part gets it) or sent again from that keyframe on. Other codecs are taken at their keyframe flag.
+- **Job:** a separate-files keyframe export of touching segments, `all_or_none`: no renumbering, the first failed output ends it. It ends clean only if the packets each part took cover the scan (sound once, video twice only at an open keyframe) and the files are still those it wrote; else its parts are removed.
 
 ## Transcode and remux (`sharpcut-media`)
 

@@ -122,6 +122,8 @@ struct Ctx {
     cancel: CancelToken,
     config: PreviewConfig,
     track: Option<usize>,
+    /// Pictures spread over each file before the rest.
+    spread_first: usize,
 }
 
 impl Ctx {
@@ -232,6 +234,7 @@ fn open_file(ctx: &Ctx, file: &FileData) -> Option<Opened> {
 thread_local! {
     static FAIL_AFTER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
     static OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static READS: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn read(demuxer: &mut Demuxer) -> Result<Option<Packet>, MediaError> {
@@ -241,7 +244,10 @@ fn read(demuxer: &mut Demuxer) -> Result<Option<Packet>, MediaError> {
         Some(n) => FAIL_AFTER.set(Some(n - 1)),
         None => {}
     }
-    match demuxer.read() {
+    let r = demuxer.read();
+    #[cfg(test)]
+    READS.with_borrow_mut(|r| r.push(demuxer.position()));
+    match r {
         Ok(None) if demuxer.io_failed() => Err(MediaError::Io),
         r => r,
     }
@@ -351,6 +357,7 @@ impl PreviewService {
             cancel: self.cancel.clone(),
             config: self.config,
             track: self.track,
+            spread_first: order::COARSE,
         };
         let spawn = |name: &str, run: fn(&Ctx)| {
             let ctx = ctx.clone();

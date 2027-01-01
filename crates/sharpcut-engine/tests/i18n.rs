@@ -180,7 +180,7 @@ fn placeholders(s: &str) -> BTreeSet<String> {
 }
 
 // A new variant gets an arm with the next index and bumps this; then `all_keys()` needs a sample.
-const VARIANT_COUNT: usize = 177;
+const VARIANT_COUNT: usize = 183;
 
 fn variant_index(k: &MessageKey) -> usize {
     use MessageKey::*;
@@ -356,6 +356,12 @@ fn variant_index(k: &MessageKey) -> usize {
         EditNothingLeft => 152,
         ObjectsModel => 155,
         ObjectsMedia => 156,
+        SplitNoKeyframe => 177,
+        SplitJumpsBack => 178,
+        SplitIncomplete => 179,
+        SplitTracksChange => 180,
+        SessionProjectNewer { .. } => 181,
+        SplitTooShort => 182,
         LlcImported { .. } => 157,
         LlcUnusable { .. } => 158,
         ExportSkippedExisting { .. } => 159,
@@ -529,6 +535,12 @@ fn all_keys() -> Vec<MessageKey> {
         ExportMuxFailed,
         ObjectsModel,
         ObjectsMedia,
+        SplitNoKeyframe,
+        SplitJumpsBack,
+        SplitIncomplete,
+        SplitTracksChange,
+        SessionProjectNewer { save: false },
+        SplitTooShort,
         LlcImported { name: s("a") },
         LlcUnusable { name: s("a") },
         CaptureFailed,

@@ -1,6 +1,8 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use i_slint_backend_testing::ElementHandle;
 use sharpcut_app::app::{AppDirs, AppHandle};
@@ -13,7 +15,7 @@ use sharpcut_engine::project::{
     EndSpec, FORMAT_VERSION, MediaRef, Project, SegmentData, ViewState,
 };
 use sharpcut_engine::session::{BatchCommand, BatchEvent, SessionEvent, UiCommand};
-use sharpcut_engine::settings::ExportSettings;
+use sharpcut_engine::settings::{AfterMode, ExportSettings, Settings, settings_path};
 use sharpcut_engine::store::MediaIdentity;
 use sharpcut_engine::{ClipId, MessageKey};
 use sharpcut_media::{Rational, Timestamp};
@@ -69,41 +71,45 @@ fn bound() -> Bound {
     }
 }
 
+fn project_in(dir: &Path, stem: &str) -> PathBuf {
+    let video = dir.join(format!("{stem}.mp4"));
+    fs::write(&video, "video").unwrap();
+    let id = MediaIdentity::of(&video).unwrap();
+    let second = Rational::new(1, 1);
+    let project = Project {
+        format_version: FORMAT_VERSION,
+        clips: vec![MediaRef {
+            id: ClipId(0),
+            path: id.path,
+            size: id.size,
+            mtime_unix_ms: id.mtime_unix_ms,
+            duration: None,
+        }],
+        segments: vec![SegmentData {
+            clip: ClipId(0),
+            start: Timestamp::new(1, second),
+            end: EndSpec::At(Timestamp::new(2, second)),
+            name: String::new(),
+            color: (0, 0, 0),
+        }],
+        audio_track: None,
+        view: ViewState::default(),
+        markers: Vec::new(),
+        detections: Vec::new(),
+        working_folder: None,
+    };
+    let path = dir.join(format!("{stem}.sharpcut"));
+    project.write(&path).unwrap();
+    path
+}
+
 impl Bound {
     fn state(&self) -> BatchState<'_> {
         self.win.global::<BatchState>()
     }
 
     fn project(&self, stem: &str) -> PathBuf {
-        let video = self.dir.path().join(format!("{stem}.mp4"));
-        fs::write(&video, "video").unwrap();
-        let id = MediaIdentity::of(&video).unwrap();
-        let second = Rational::new(1, 1);
-        let project = Project {
-            format_version: FORMAT_VERSION,
-            clips: vec![MediaRef {
-                id: ClipId(0),
-                path: id.path,
-                size: id.size,
-                mtime_unix_ms: id.mtime_unix_ms,
-                duration: None,
-            }],
-            segments: vec![SegmentData {
-                clip: ClipId(0),
-                start: Timestamp::new(1, second),
-                end: EndSpec::At(Timestamp::new(2, second)),
-                name: String::new(),
-                color: (0, 0, 0),
-            }],
-            audio_track: None,
-            view: ViewState::default(),
-            markers: Vec::new(),
-            detections: Vec::new(),
-            working_folder: None,
-        };
-        let path = self.dir.path().join(format!("{stem}.sharpcut"));
-        project.write(&path).unwrap();
-        path
+        project_in(self.dir.path(), stem)
     }
 
     fn take(&self) -> Vec<BatchCommand> {
@@ -241,6 +247,72 @@ fn a_change_and_a_close_stop_a_check_or_reading_under_way() {
         }
         assert!(cancelled(&b), "close: {close}");
     }
+}
+
+#[test]
+fn after_finishing_is_remembered_with_the_jobs_panel_closed_or_open() {
+    thread_local!(static INIT: std::sync::Once = const { std::sync::Once::new() });
+    INIT.with(|o| o.call_once(i_slint_backend_testing::init_no_event_loop));
+    let mut wrong = Vec::new();
+    for (stored, chosen, collapsed) in [
+        (AfterMode::Keep, AfterMode::SaveList, true),
+        (AfterMode::Delete, AfterMode::Keep, true),
+        (AfterMode::Keep, AfterMode::SaveList, false),
+        (AfterMode::Delete, AfterMode::Keep, false),
+    ] {
+        let case = format!("stored {stored:?}, chosen {chosen:?}, collapsed {collapsed}");
+        let dir = tempfile::tempdir().unwrap();
+        let file = settings_path(&dir.path().join("cfg"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut settings = Settings {
+            jobs_collapsed: collapsed,
+            check_for_updates: false,
+            ..Settings::default()
+        };
+        settings.after.batch = stored;
+        settings.save(&file).unwrap();
+
+        let win = MainWindow::new().unwrap();
+        win.window().set_size(PhysicalSize::new(1180, 700));
+        win.show().unwrap();
+        let (tx, events) = channel();
+        let tx = Mutex::new(tx);
+        let app = AppHandle::start(
+            AppDirs {
+                config: dir.path().join("cfg"),
+                data: dir.path().join("data"),
+            },
+            Arc::new(NullSink),
+            Box::new(NullBackend::new()),
+            Box::new(move |e| {
+                let _ = tx.lock().unwrap().send(e);
+            }),
+        );
+        bind_all(&win, &app);
+        let deliver = || {
+            let e = events.recv_timeout(Duration::from_secs(60)).expect(&case);
+            on_event(&win, &e);
+            e
+        };
+        while !matches!(deliver(), SessionEvent::SettingsChanged(_)) {}
+
+        let state = win.global::<BatchState>();
+        state.invoke_open();
+        drop_files(vec![project_in(dir.path(), "a")]);
+        while !state.get_can_start() {
+            deliver();
+        }
+        // The dialog's choices, in their order.
+        state.set_after(if chosen == AfterMode::Keep { 0 } else { 1 });
+        state.invoke_start();
+        app.shutdown();
+
+        let saved = Settings::load(&file);
+        if saved.after.batch != chosen || saved.jobs_collapsed {
+            wrong.push(format!("{case}: stored {:?}", saved.after.batch));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

@@ -354,6 +354,12 @@ mod tests {
             ExportMuxFailed,
             ObjectsModel,
             ObjectsMedia,
+            SplitNoKeyframe,
+            SplitJumpsBack,
+            SplitIncomplete,
+            SplitTracksChange,
+            SessionProjectNewer { save: false },
+            SplitTooShort,
             ExportLogFailed { name: s("a") },
             ExportSkippedExisting { name: s("a") },
             ToolInputChanged { name: s("a") },
@@ -638,6 +644,12 @@ mod tests {
             EditNothingLeft => 152,
             ObjectsModel => 155,
             ObjectsMedia => 156,
+            SplitNoKeyframe => 177,
+            SplitJumpsBack => 178,
+            SplitIncomplete => 179,
+            SplitTracksChange => 180,
+            SessionProjectNewer { .. } => 181,
+            SplitTooShort => 182,
             LlcImported { .. } => 157,
             LlcUnusable { .. } => 158,
             ExportSkippedExisting { .. } => 159,
@@ -651,7 +663,7 @@ mod tests {
     fn the_key_list_covers_every_variant_once() {
         let mut slots: Vec<usize> = all_keys().iter().map(variant_slot).collect();
         slots.sort_unstable();
-        assert_eq!(slots, (0..177).collect::<Vec<_>>());
+        assert_eq!(slots, (0..183).collect::<Vec<_>>());
     }
 
     #[test]

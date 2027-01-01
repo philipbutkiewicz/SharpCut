@@ -25,6 +25,8 @@ const ELLIPSIS: &[&str] = &[
     "Crop",
     "Resize",
     "Batch Export",
+    "Split Videos",
+    "Split Every",
     "Detect Objects",
     "Models",
     "Train Model",
@@ -144,7 +146,7 @@ fn tools_menu_order() {
         .position(|t| t == "Tools")
         .expect("Tools menu");
     assert_eq!(
-        titles[at + 1..at + 20],
+        titles[at + 1..at + 21],
         [
             "Merge Files…",
             "Remux…",
@@ -154,6 +156,7 @@ fn tools_menu_order() {
             "Crop…",
             "Resize…",
             "Batch Export…",
+            "Split Videos…",
             "Export Chapters",
             "YouTube…",
             "CSV…",
@@ -195,7 +198,8 @@ fn tools_menu_sections_are_separated() {
                 "Rotate…",
                 "Crop…",
                 "Resize…",
-                "Batch Export…"
+                "Batch Export…",
+                "Split Videos…"
             ],
             vec!["Export Chapters", "Detect…"],
             vec![

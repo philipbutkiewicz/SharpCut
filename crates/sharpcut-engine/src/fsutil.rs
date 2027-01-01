@@ -37,6 +37,16 @@ pub fn atomic_write_with_hook(
     bytes: &[u8],
     before_rename: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
+    atomic_write_checked(path, bytes, before_rename, || Ok(()))
+}
+
+/// `check` runs directly before the rename; a failing one leaves nothing behind.
+pub(crate) fn atomic_write_checked(
+    path: &Path,
+    bytes: &[u8],
+    before_rename: impl FnOnce() -> io::Result<()>,
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     let tmp = temp_path(path);
     let written = (|| {
         let mut f = File::create(&tmp)?;
@@ -48,7 +58,7 @@ pub fn atomic_write_with_hook(
         return Err(e);
     }
     before_rename()?;
-    if let Err(e) = fs::rename(&tmp, path) {
+    if let Err(e) = check().and_then(|()| fs::rename(&tmp, path)) {
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }

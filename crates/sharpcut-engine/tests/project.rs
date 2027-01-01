@@ -125,6 +125,123 @@ fn a_project_without_a_version_or_with_version_zero_is_unsupported() {
     ));
 }
 
+fn found(text: &str) -> Option<u32> {
+    match Project::from_ron(text) {
+        Err(ProjectError::UnsupportedVersion { found }) => Some(found),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_newer_version_is_read_from_text_that_does_not_parse() {
+    for text in [
+        "(format_version: 2, output_fit: @black)",
+        "\u{feff}(format_version: 2, output_fit: @black)",
+        "#![enable(implicit_some)]\n// (format_version: 1)\n/* a /* nested */ one */\n\
+         Project ( // the version\n format_version /* it */ : 2 , @",
+        "(note: \"a ) format_version: 1 \\\" ) \", raw: r#\"\") format_version: 1\"#, \
+         mark: ')', inner: (format_version: 1), format_version: 3, @",
+        "(format_version: 2",
+        "(format_version: 4_000, @",
+    ] {
+        assert!(found(text).is_some_and(|v| v > FORMAT_VERSION), "{text}");
+    }
+    assert_eq!(
+        found("(format_version: 99999999999999999999, @"),
+        Some(u32::MAX)
+    );
+}
+
+#[test]
+fn a_damaged_file_is_not_taken_for_a_newer_one() {
+    for text in [
+        "(format_version: 1, nonsense",
+        "(format_version: 0, nonsense",
+        "(note: \"format_version: 2\", nonsense",
+        "(note: r#\"\" format_version: 2\"#, nonsense",
+        "(// format_version: 2\n nonsense",
+        "(/* format_version: 2 */ nonsense",
+        "(view: (format_version: 2), nonsense",
+        "(clips: [(format_version: 2)] nonsense",
+        "(format_version: \"2\", nonsense",
+        "(a: format_version, b: 2, nonsense",
+        "{\"format_version\": 2}",
+        "format_version: 2",
+        "",
+        "(",
+        "/*",
+        "\"",
+    ] {
+        assert!(
+            matches!(Project::from_ron(text), Err(ProjectError::Syntax(_))),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn hostile_text_is_read_without_a_panic() {
+    let whole = "#![enable(x)] P(a: r##\"é\"##, b: 'é', /* é */ format_version: 2, c: @)";
+    for (end, _) in whole.char_indices() {
+        let _ = Project::from_ron(&whole[..end]);
+    }
+    for open in ["(", "[", "/*", "(a: ", "Some(", "#![", "r#", "'", "\\"] {
+        let _ = Project::from_ron(&open.repeat(300_000));
+    }
+    let _ = Project::from_ron(&format!("(format_version: 1, a: {}", "(".repeat(1_000_000)));
+    let hashes = "#".repeat(200_000);
+    let _ = Project::from_ron(&format!("(a: r{hashes}\"{}", "\"#".repeat(200_000)));
+}
+
+#[test]
+fn writing_over_a_newer_or_unreadable_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.sharpcut");
+    for newer in ["(format_version: 2)", "(format_version: 2, x: @)"] {
+        std::fs::write(&path, newer).unwrap();
+        assert!(sample().write(&path).unwrap_err().newer());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+    }
+    // Not text: damaged, so it is replaced as before.
+    std::fs::write(&path, b"(format_version: 2, \xff").unwrap();
+    sample().write(&path).unwrap();
+}
+
+#[test]
+fn a_file_that_turns_newer_during_a_write_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.sharpcut");
+    sample().write(&path).unwrap();
+    let theirs = "(format_version: 2)";
+    let refused = sample().write_with_hook(&path, || std::fs::write(&path, theirs));
+    assert!(refused.unwrap_err().newer());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), theirs);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+/// The permission bits mean nothing to root.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.sharpcut");
+    std::fs::write(&path, "(format_version: 2)").unwrap();
+    let mode = |bits| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits));
+    mode(0o000).unwrap();
+    if std::fs::read(&path).is_ok() {
+        return;
+    }
+    let refused = sample().write(&path);
+    mode(0o600).unwrap();
+    assert!(matches!(refused, Err(ProjectError::Io(_))));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "(format_version: 2)"
+    );
+}
+
 #[test]
 fn unknown_extra_fields_are_ignored() {
     let text = sample()

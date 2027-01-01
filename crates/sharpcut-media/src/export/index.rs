@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use ff::packet::Ref as _;
 use ffmpeg_next as ff;
 
-use super::splice::is_idr;
+use super::splice::{extradata, is_idr};
+use super::start::Starts;
 use super::streams::kind_of;
 use super::{CancelCheck, StreamType, UnsupportedReason, hevc};
 use crate::error::MediaError;
@@ -22,6 +23,10 @@ pub struct PacketMeta {
     pub discard: bool,
     /// H.264 keyframe that is not an IDR (open GOP).
     pub non_idr: bool,
+    /// A keyframe with nothing before it does not decode here. Known after a full scan only.
+    pub no_start: bool,
+    /// How far the video was read, in its ticks. Known after a full scan only.
+    pub read_at: Option<i64>,
     pub block: Option<UnsupportedReason>,
 }
 
@@ -119,6 +124,44 @@ struct Source {
     hevc: Vec<Option<(Option<usize>, bool)>>,
     packets_read: u64,
     bytes_read: u64,
+    full: Option<Full>,
+}
+
+/// What only a scan of the whole file finds out.
+struct Full {
+    starts: Vec<Option<Starts>>,
+    headers: Vec<Vec<u8>>,
+    /// A header differs from the one at the start, or a stream was not there then.
+    changes: bool,
+}
+
+impl Full {
+    fn new(ctx: &Input) -> Full {
+        let params = || ctx.streams().map(|s| s.parameters());
+        Full {
+            starts: params().map(|p| Starts::new(&p)).collect(),
+            headers: params()
+                // SAFETY: the pointer is valid while `p` lives.
+                .map(|p| extradata(unsafe { &*p.as_ptr() }).to_vec())
+                .collect(),
+            changes: false,
+        }
+    }
+
+    fn note(&mut self, packet: &ff::Packet) {
+        use ff::codec::packet::side_data::Type;
+        let i = packet.stream();
+        self.changes |= packet.side_data().any(|s| match s.kind() {
+            Type::NewExtraData => self.headers.get(i).is_none_or(|h| h != s.data()),
+            Type::ParamChange => true,
+            _ => false,
+        });
+        match self.starts.get_mut(i) {
+            Some(Some(starts)) => starts.note(packet.data().unwrap_or(&[]), packet.is_key()),
+            Some(None) => {}
+            None => self.changes = true,
+        }
+    }
 }
 
 impl Source {
@@ -150,6 +193,7 @@ impl Source {
             hevc,
             packets_read: 0,
             bytes_read: 0,
+            full: None,
         })
     }
 
@@ -190,6 +234,9 @@ impl Source {
             .and_then(|(size, dovi)| {
                 hevc::keyframe_block(packet.data().unwrap_or(&[]), size, dovi)
             });
+        if let Some(full) = &mut self.full {
+            full.note(&packet);
+        }
         let meta = PacketMeta {
             pts: packet.pts(),
             dts: packet.dts(),
@@ -199,6 +246,8 @@ impl Source {
             // SAFETY: the packet is valid; only a field is read.
             discard: unsafe { (*packet.as_ptr()).flags } & ff::ffi::AV_PKT_FLAG_DISCARD != 0,
             non_idr,
+            no_start: false,
+            read_at: None,
             block,
         };
         Ok(Some((packet.stream(), meta)))
@@ -318,14 +367,54 @@ impl Source {
 }
 
 pub fn scan_packets(path: &Path, cancel: CancelCheck) -> Result<PacketIndex, MediaError> {
+    Ok(scan_file(path, cancel)?.index)
+}
+
+pub struct Scan {
+    pub index: PacketIndex,
+    /// The tracks or their headers do not stay the same to the end.
+    pub changes: bool,
+    /// Copied into MPEG-TS, the header at the start would come back over newer ones.
+    pub header_undoes: bool,
+    pub source_short: bool,
+}
+
+pub fn scan_file(path: &Path, cancel: CancelCheck) -> Result<Scan, MediaError> {
     let mut source = Source::open(path)?;
+    source.full = Some(Full::new(&source.ctx));
+    let video = source.ctx.streams().best(ff::media::Type::Video);
+    let video = video.map(|s| s.index());
     let mut streams = source.empty.clone();
-    while let Some((i, p)) = source.next(cancel)? {
+    let mut read_at = None;
+    while let Some((i, mut p)) = source.next(cancel)? {
+        if Some(i) == video {
+            read_at = p.dts.or(p.pts).or(read_at);
+        }
+        p.read_at = read_at;
         if let Some(s) = streams.get_mut(i) {
             s.packets.push(p);
         }
     }
-    Ok(PacketIndex { streams })
+    let full = source.full.take();
+    let changes = full.as_ref().is_some_and(|f| f.changes);
+    let mut header_undoes = false;
+    let starts = full.into_iter().flat_map(|f| f.starts);
+    for (stream, starts) in streams.iter_mut().zip(starts) {
+        let Some(starts) = starts else {
+            continue;
+        };
+        header_undoes |= starts.header_undoes;
+        let usable = starts.usable();
+        for (i, p) in stream.packets.iter_mut().enumerate() {
+            p.no_start = p.key && !usable.contains(&i);
+        }
+    }
+    Ok(Scan {
+        index: PacketIndex { streams },
+        changes,
+        header_undoes,
+        source_short: source.ctx.short(None),
+    })
 }
 
 #[derive(Debug)]
@@ -335,12 +424,37 @@ pub struct Window {
     pub bytes_read: u64,
 }
 
-/// `start` and `end` are relative to `origin`.
+/// The last keyframe up to `end`, if a stream in `tail` has nothing before it. In seconds.
+fn lead_needed(tail: &PacketIndex, video: usize, end: f64) -> Option<f64> {
+    let secs = |p: &PacketMeta, tb: Rational| {
+        let t = p.time()?;
+        Some(t as f64 * tb.num as f64 / tb.den as f64)
+    };
+    let v = &tail.streams[video];
+    let key = v
+        .packets
+        .iter()
+        .filter(|p| p.key)
+        .filter_map(|p| secs(p, v.time_base))
+        .filter(|&t| t <= end)
+        .reduce(f64::max)?;
+    let bare = tail
+        .streams
+        .iter()
+        .filter(|s| s.stream == video || s.kind == StreamType::Audio)
+        .filter_map(|s| secs(s.packets.first()?, s.time_base))
+        .any(|first| first >= key);
+    bare.then_some(key)
+}
+
+/// `start` and `end` are relative to `origin`. `end_moves`: the cut may go to the keyframe before
+/// `end` and then needs the packets before that.
 pub fn index_segment(
     path: &Path,
     origin: Timestamp,
     start: Timestamp,
     end: Timestamp,
+    end_moves: bool,
     cancel: CancelCheck,
 ) -> Result<Window, MediaError> {
     let mut source = Source::open(path)?;
@@ -362,7 +476,14 @@ pub fn index_segment(
     let (mut index, after) = source.window(video, origin + secs(start), origin, margin, cancel)?;
     if after.is_some_and(|k| k <= end) {
         let (tail, _) = source.window(video, end, origin, margin, cancel)?;
-        index = merge_indexes(&[&index, &tail]);
+        let lead = end_moves
+            .then(|| lead_needed(&tail, video, end))
+            .flatten()
+            .map(|key| source.window(video, key - 0.001, origin, margin, cancel))
+            .transpose()?;
+        let mut parts = vec![&index, &tail];
+        parts.extend(lead.as_ref().map(|(lead, _)| lead));
+        index = merge_indexes(&parts);
     }
     Ok(Window {
         index,

@@ -53,6 +53,7 @@ fn sample() -> Settings {
             batch: AfterMode::SaveList,
             ..Default::default()
         },
+        split_minutes: 45,
         volume: 0.25,
         muted: true,
         window: Some((1280, 720)),
@@ -342,6 +343,16 @@ fn after_choices_default_to_keep_and_are_stored() {
     assert_eq!(s.after.remux, AfterMode::Keep);
     let back: Settings = ron::from_str(&ron::to_string(&s).unwrap()).unwrap();
     assert_eq!(back.after, s.after);
+}
+
+#[test]
+fn the_part_length_is_an_hour_and_never_none() {
+    assert_eq!(Settings::default().split_minutes, 60);
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings_path(dir.path());
+    fs::write(&path, "(split_minutes: 0, after: (split: \"delete\"))").unwrap();
+    let s = Settings::load(&path);
+    assert_eq!((s.split_minutes, s.after.split), (60, AfterMode::Delete));
 }
 
 #[test]

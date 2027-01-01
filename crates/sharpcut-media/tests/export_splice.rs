@@ -1749,6 +1749,7 @@ fn hevc_exact_cut_with_the_real_copier_keeps_dynamic_metadata() {
             index: &index,
             start: cut.actual_start,
             end: frame_time(&src, 100),
+            every_packet: false,
         };
         let mut reader = SourceReader::open(&src.path, &[src.v.stream]).unwrap();
         let mut clock = StreamClock::default();

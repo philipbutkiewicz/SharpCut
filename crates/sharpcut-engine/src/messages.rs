@@ -393,6 +393,15 @@ pub enum MessageKey {
     ToolSdrToHdr,
     ObjectsModel,
     ObjectsMedia,
+    SplitNoKeyframe,
+    SplitJumpsBack,
+    SplitIncomplete,
+    SplitTracksChange,
+    /// `save`: a save the user asked for was refused, not an open.
+    SessionProjectNewer {
+        save: bool,
+    },
+    SplitTooShort,
 }
 
 /// The source is then kept, whatever the job was told to do with it.
@@ -663,6 +672,16 @@ impl MessageKey {
             MessageKey::DetectNoAudio { .. } => "{name} has no audio",
             MessageKey::ObjectsModel => "The model could not be run.",
             MessageKey::ObjectsMedia => "The video could not be read.",
+            MessageKey::SplitNoKeyframe => "The video has no keyframe to split at",
+            MessageKey::SplitJumpsBack => "The timestamps jump back, remux the video first",
+            MessageKey::SplitIncomplete => "The parts did not hold the whole video",
+            MessageKey::SplitTracksChange => {
+                "The tracks change midway, so the video cannot be split without damage"
+            }
+            MessageKey::SessionProjectNewer { .. } => {
+                "This project was made with a newer version of SharpCut"
+            }
+            MessageKey::SplitTooShort => "The video is too short to split",
             MessageKey::ToolContainerLoses { .. } => {
                 "{name}: {container} does not keep chapters, tags, titles or default flags"
             }
@@ -837,6 +856,12 @@ impl MessageKey {
             | MessageKey::ExportMuxFailed
             | MessageKey::ObjectsModel
             | MessageKey::ObjectsMedia
+            | MessageKey::SplitNoKeyframe
+            | MessageKey::SplitJumpsBack
+            | MessageKey::SplitIncomplete
+            | MessageKey::SplitTracksChange
+            | MessageKey::SessionProjectNewer { .. }
+            | MessageKey::SplitTooShort
             | MessageKey::ToolInputChanged { .. }
             | MessageKey::ToolInputUnreadable { .. }
             | MessageKey::ToolNeedsFolder
@@ -1025,6 +1050,12 @@ impl MessageKey {
             | MessageKey::ExportMuxFailed
             | MessageKey::ObjectsModel
             | MessageKey::ObjectsMedia
+            | MessageKey::SplitNoKeyframe
+            | MessageKey::SplitJumpsBack
+            | MessageKey::SplitIncomplete
+            | MessageKey::SplitTracksChange
+            | MessageKey::SessionProjectNewer { .. }
+            | MessageKey::SplitTooShort
             | MessageKey::ToolInputChanged { .. }
             | MessageKey::ToolInputUnreadable { .. }
             | MessageKey::ToolNeedsFolder
@@ -1161,6 +1192,12 @@ impl MessageKey {
             | MessageKey::ExportMuxFailed
             | MessageKey::ObjectsModel
             | MessageKey::ObjectsMedia
+            | MessageKey::SplitNoKeyframe
+            | MessageKey::SplitJumpsBack
+            | MessageKey::SplitIncomplete
+            | MessageKey::SplitTracksChange
+            | MessageKey::SessionProjectNewer { .. }
+            | MessageKey::SplitTooShort
             | MessageKey::ToolNeedsFolder
             | MessageKey::ToolMergeNeedsTwo
             | MessageKey::ToolTrackEmpty
@@ -1393,6 +1430,7 @@ impl From<EditRejected> for MessageKey {
             EditRejected::StartAtOrAfterDuration => MessageKey::EditStartAtOrAfterDuration,
             EditRejected::NotInsideSegment => MessageKey::EditSplitOutside,
             EditRejected::NothingLeft => MessageKey::EditNothingLeft,
+            EditRejected::NoSplitPoint => MessageKey::SplitNoKeyframe,
         }
     }
 }

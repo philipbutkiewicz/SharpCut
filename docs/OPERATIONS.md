@@ -108,6 +108,7 @@ Settings keys:
 | `color_scheme` | `red`, `blue_green`; unknown or missing is `red` | `red` |
 | `language` | `en`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `pl`, `zh-Hans`; unset follows the system | unset |
 | `hardware_encode` | bool; hardware encoders for tool and export re-encodes (Settings > Video, Hardware encoding) | true |
+| `split_minutes` | part length in minutes of Split Videos and Split Every, the last one used; 0 reads as 60 | 60 |
 | `chapters_start_name` | name of the chapter at 0:00 in Export Chapters; empty is the localized "Start" | empty |
 | `export` | group, see below | defaults below |
 | `after` | group: last "After finishing" choice per dialog | all `keep` |
@@ -116,7 +117,7 @@ Unknown values read as the default. Keys are RON `export: (...)`.
 
 | After key | Values | Default |
 | --- | --- | --- |
-| `export`, `batch`, `remux`, `merge`, `transcode`, `transform` (Rotate, Crop and Resize) | `keep`, `list` (save delete list), `delete` | `keep` |
+| `export`, `batch`, `remux`, `merge`, `transcode`, `transform` (Rotate, Crop and Resize), `split` (Split Videos) | `keep`, `list` (save delete list), `delete` | `keep` |
 
 | Export key | Values | Default |
 | --- | --- | --- |
@@ -138,7 +139,7 @@ Throwaway run: `SHARPCUT_CONFIG_DIR=$(mktemp -d) SHARPCUT_DATA_DIR=$(mktemp -d) 
 
 ## Working folder
 
-File > Working Folder (`Mod+Shift+W`), or Choose folder in the Export dialog when Save to is Working folder, sets the open project's own working folder (stored in the `.sharpcut` file, see PROJECT_FORMAT.md; Clear removes it). Export, Capture Frame and Batch export use it where they save to the working folder; a project without one uses the `working_folder` setting, else nothing. The folder must exist or be creatable below one that does, and be writable. A missing one is created when the export starts. In Batch export each project uses its own folder, and the Fallback folder serves those without. Merge, Remux and Transcode have their own folder choice. URL downloads stay in the cache.
+File > Working Folder (`Mod+Shift+W`), or Choose folder in the Export dialog when Save to is Working folder, sets the open project's own working folder (stored in the `.sharpcut` file, see PROJECT_FORMAT.md; Clear removes it). Export, Capture Frame and Batch export use it where they save to the working folder; a project without one uses the `working_folder` setting, else nothing. The folder must exist or be creatable below one that does, and be writable. A missing one is created when the export starts. In Batch export each project uses its own folder, and the Fallback folder serves those without. Split Videos, Merge, Remux and Transcode have their own folder choice. URL downloads stay in the cache.
 
 ## Capture frame
 
@@ -158,9 +159,23 @@ Tools > Batch Export. Add `.sharpcut` files or folders (or drop them). Each proj
 - Where an output can be anything but MP4, MOV, MKV or WebM and a video may carry a crop or a rotation, the videos are read after the check, for a warning about what is lost; Start stays off until then.
 - An output that appears after the check is left as is, and the job says so.
 
+## Split Videos
+
+Tools > Split Videos. Add video files or folders (or drop them), set the part length in minutes (60 by default). Each video becomes one job.
+
+- Parts are cut at keyframes without re-encoding, so lengths vary. The number of parts is the length divided by the part length, rounded: a short remainder stays in the last part.
+- Names are `<name>_part0`, `<name>_part1` and so on, in the source's container, or the nearest one that holds picture and sound (with a warning). A track the container cannot hold is left out with a warning, and the source can still be deleted.
+- Chapters are not carried into the parts (warned).
+- Save to is next to the source or the working folder. The working folder starts as the `working_folder` setting; Choose folder picks another one for this dialog.
+- Not queued, with the reason in the list: unreadable (URLs included), too short (one part), already split (a part of any number is in the output folder), several video tracks (cover art does not count).
+- The job reads the whole file first (Analyzing). It fails if there is no keyframe to split at, the timestamps jump back (Remux first), the tracks change midway, fewer than two parts are left (a file cut off or starting late), or the parts do not hold every packet of the source. A failed or cancelled job removes its parts, except one that was changed meanwhile.
+- A damaged or cut off source is split, warned about and kept.
+
+Segments > Split Every replaces the segments of the video under the playhead with segments at the same split points (one undo step). Both use `split_minutes`.
+
 ## After finishing
 
-Export, Batch Export, Remux, Merge, Transcode, Rotate, Crop and Resize have "After finishing": keep the sources (default), save a delete list, or delete the sources. All jobs a dialog starts form one run; when the last one ended the sources are judged.
+Export, Batch Export, Split Videos, Remux, Merge, Transcode, Rotate, Crop and Resize have "After finishing": keep the sources (default), save a delete list, or delete the sources. All jobs a dialog starts form one run; when the last one ended the sources are judged.
 
 - A source qualifies only when every job that read it is Done with no failed, skipped or cancelled part and every output exists and is not empty. In a batch each project is judged on its own; a video shared by two projects needs both.
 - Kept, with the reason shown: a source that is also an output (of this run or earlier in the session), open in the editor, read by another queued or running job, a URL, missing, not a plain file (folders, links), or with a name holding a line break.
@@ -177,12 +192,12 @@ Export, Batch Export, Remux, Merge, Transcode, Rotate, Crop and Resize have "Aft
 | --- | --- |
 | Last update check | `<config>/SharpCut/update-check` (Unix seconds). |
 | Settings | `<config>/SharpCut/settings.ron`. Corrupt: moved to `settings.ron.bad`, defaults used. |
-| Implicit projects | `<data>/SharpCut/implicit/<key>.sharpcut`. Unreadable: set aside as `.bad`. A file this session did not load or write is copied to `.bak` before autosave replaces it. |
+| Implicit projects | `<data>/SharpCut/implicit/<key>.sharpcut`. Unreadable: set aside as `.bad`; one of a newer version stays, untouched. A file this session did not load or write is copied to `.bak` before autosave replaces it. |
 | Sidecar project | `<stem>.sharpcut` next to the first clip, see [PROJECT_FORMAT.md](PROJECT_FORMAT.md). |
 | URL cache | `~/Library/Caches/SharpCut/remote` (macOS), `%LOCALAPPDATA%\SharpCut\remote` (Windows), `~/.cache/SharpCut/remote` (Linux, `XDG_CACHE_HOME`). Least recently used files go first; open ones stay even above the limit. Clear: Settings > General. |
 | URL downloads | `downloads/` in the cache folder: `<name>-<8 hex>.<ext>`, `.meta` beside it, `.part` while unfinished. Not subject to the cache limit; Clear removes those not in use. An unfinished one resumes where the server allows ranges, from the last part known to be on disk: noted once a second, so a cancel, quit or power loss costs about a second of the transfer, more if the disk is slow. A lost connection costs nothing. |
 | Recents | `<data>/SharpCut/recents.ron`, 12 entries. Corrupt: moved to `recents.ron.bad`. |
-| Recovery copies | `<data>/SharpCut/recovery/<id>.ron` and `<id>.lock`: unsaved changes while `autosave_project` is off, offered at the next start. The lock is held while an app owns the copy. A copy that cannot be read is left there; leftover lock and temporary files are removed at start. Without file locks none is offered. |
+| Recovery copies | `<data>/SharpCut/recovery/<id>.ron` and `<id>.lock`: unsaved changes while `autosave_project` is off or autosave fails, offered at the next start. The lock is held while an app owns the copy. A copy that cannot be read is left there; leftover lock and temporary files are removed at start. Without file locks none is offered. |
 | Models | `<data>/SharpCut/models/<id>/`, see [MODELS.md](MODELS.md). |
 | Tool presets | `<config>/SharpCut/presets.ron`: saved Transcode option sets by name (built-ins are in the app, not here). Corrupt: moved to `presets.ron.bad` (then `.bad2`, ...), list starts empty. |
 | Training environment | `<data>/SharpCut/training/env`, about 1 GB (1.4 GB on Linux, several with CUDA). `setup.log` inside. Remove: Train Model > Setup; the empty `env.lock` beside it stays. |
@@ -222,7 +237,7 @@ cargo run -p sharpcut-app --example snapshot -- real <scenario> <dark|light> <1|
 cargo run -p sharpcut-app --example gallery -- [dark|light|mock]
 ```
 
-Scenarios: `main`, `empty`, `long`, `many`, `unnamed`, `overlap`, `chain`, `narrow`, `stacked`, `stacked8` (5 and 8 lanes), and dialogs `rename`, `renameunnamed`, `typed`, `prompt`, `notices`, `settings`, `shortcuts`, `about`, `update`, `licenses`, `detect` (object detection), `models`, `boxes`, `train-label`, `train-setup`, `train-run`, `rotate`, `rotate-half`, `rotate-reencode`, `rotate-never`, `crop`, `crop-mixed`, `crop-right-bottom`, `crop-tall`, `crop-unread`, `crop-invalid`, `resize`, `resize-custom`, `resize-percent`, `disposal-one`, `disposal-many`, `disposal-permanent`, `disposal-report`, `disposal-waiting`, `toasts`, `export-delete`, `batch-delete`, `transcode-list`, `remux-delete`, `merge-delete`, `working-folder`, `working-folder-default`, `working-folder-error`, `export-working-folder`. Sample data: `crates/sharpcut-app/examples/support/real.rs`. `SNAPSHOT_KEYS="Tab Tab Return"` presses keys first (`real` only); `SNAPSHOT_POINTER="move 400 295"` moves or clicks (`click x y`); `SNAPSHOT_SMALL=1` shrinks files; `SNAPSHOT_SCHEME=blue_green` renders the other color scheme.
+Scenarios: `main`, `empty`, `long`, `many`, `unnamed`, `overlap`, `chain`, `narrow`, `stacked`, `stacked8` (5 and 8 lanes), and dialogs `rename`, `renameunnamed`, `typed`, `prompt`, `notices`, `settings`, `shortcuts`, `about`, `update`, `licenses`, `detect` (object detection), `models`, `boxes`, `train-label`, `train-setup`, `train-run`, `rotate`, `rotate-half`, `rotate-reencode`, `rotate-never`, `crop`, `crop-mixed`, `crop-right-bottom`, `crop-tall`, `crop-unread`, `crop-invalid`, `resize`, `resize-custom`, `resize-percent`, `disposal-one`, `disposal-many`, `disposal-permanent`, `disposal-report`, `disposal-waiting`, `toasts`, `export-delete`, `batch-delete`, `transcode-list`, `remux-delete`, `merge-delete`, `working-folder`, `working-folder-default`, `working-folder-error`, `export-working-folder`, `split`, `split-empty`, `split-every`, `split-every-busy`. Sample data: `crates/sharpcut-app/examples/support/real.rs`. `SNAPSHOT_KEYS="Tab Tab Return"` presses keys first (`real` only); `SNAPSHOT_POINTER="move 400 295"` moves or clicks (`click x y`); `SNAPSHOT_SMALL=1` shrinks files; `SNAPSHOT_SCHEME=blue_green` renders the other color scheme.
 
 ## Translations
 

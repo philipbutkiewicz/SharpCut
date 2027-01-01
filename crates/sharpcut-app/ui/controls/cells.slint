@@ -1,0 +1,46 @@
+import { Theme } from "../theme.slint";
+import { TipArea } from "tip-area.slint";
+
+export component Note inherits Text {
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    color: Theme.text-secondary;
+    font-size: Theme.fs-sm;
+    wrap: TextWrap.word-wrap;
+}
+
+export component Cell inherits Note {
+    wrap: TextWrap.no-wrap;
+    overflow: TextOverflow.elide;
+    vertical-alignment: center;
+    min-width: 0px;
+}
+
+export component TipCell inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.text-secondary;
+    min-width: 0px;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.tint;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.no-wrap;
+        overflow: TextOverflow.elide;
+        vertical-alignment: center;
+    }
+
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: Theme.fs-sm;
+        wrap: TextWrap.no-wrap;
+    }
+
+    TipArea {
+        tip: root.text;
+        active: measure.preferred-width > root.width;
+    }
+}

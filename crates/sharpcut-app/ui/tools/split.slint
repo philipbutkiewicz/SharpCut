@@ -1,0 +1,340 @@
+import { AfterField } from "../controls/after-field.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../controls/button.slint";
+import { Cell, Note, TipCell } from "../controls/cells.slint";
+import { Checkbox } from "../controls/checkbox.slint";
+import { DialogFrame } from "../controls/dialog-frame.slint";
+import { Dropdown } from "../controls/dropdown.slint";
+import { IconButton } from "../controls/icon-button.slint";
+import { ProgressStrip } from "../controls/progress-strip.slint";
+import { ScrollArea } from "../controls/scroll-area.slint";
+import { TextField } from "../controls/text-field.slint";
+
+export struct SplitRow {
+    name: string,
+    length: string,
+    parts: string,
+    // 0 ready, 1 unreadable, 2 too short, 3 already split, 4 several video tracks.
+    status: int,
+}
+
+export global SplitState {
+    in property <bool> shown;
+    in property <[SplitRow]> rows;
+    in property <int> ready;
+    in property <bool> busy;
+    in property <bool> none-found;
+    in property <bool> unread;
+    in-out property <bool> subfolders;
+    in-out property <string> minutes-text;
+    in property <bool> minutes-invalid;
+    in-out property <int> location;
+    in property <string> folder;
+    in-out property <int> after;
+    in property <bool> can-start;
+
+    out property <string> add-title: @tr("Add files");
+    out property <string> filter-video: @tr("Video files");
+    out property <string> filter-all: @tr("All files");
+    out property <string> folder-title: @tr("Working folder");
+
+    callback open();
+    callback close();
+    callback add-files();
+    callback add-folder();
+    callback add-paths([string]);
+    // False when the dialog is closed, so the drop belongs elsewhere.
+    callback drop-files([string]) -> bool;
+    callback remove(int);
+    callback clear();
+    callback changed();
+    callback minutes-edited();
+    callback pick-folder();
+    callback set-folder(string);
+    callback start();
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Note {
+        width: 112px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+component Row inherits Rectangle {
+    in property <SplitRow> data;
+    in property <int> index;
+
+    function status-text() -> string {
+        return root.data.status == 0 ? @tr("Ready")
+            : root.data.status == 1 ? @tr("Unreadable")
+            : root.data.status == 2 ? @tr("Too short")
+            : root.data.status == 3 ? @tr("Already split")
+            : @tr("Several video tracks");
+    }
+
+    height: max(32px, layout.preferred-height);
+    background: mod(root.index, 2) == 1 ? Theme.bg-2 : transparent;
+    border-radius: Theme.r-sm;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.data.name;
+
+    layout := HorizontalLayout {
+        padding-left: 8px;
+        spacing: 12px;
+        TipCell {
+            text: root.data.name;
+            tint: Theme.text-primary;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+        }
+        Cell {
+            width: 72px;
+            text: root.data.length;
+        }
+        Cell {
+            width: 48px;
+            text: root.data.parts;
+        }
+        Note {
+            width: 150px;
+            text: root.status-text();
+            vertical-alignment: center;
+            color: root.data.status == 0 ? Theme.success
+                : root.data.status == 1 ? Theme.danger
+                : root.data.status == 3 ? Theme.text-secondary
+                : Theme.warning;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                button-size: 26px;
+                icon: Icons.close;
+                label: @tr("Remove {}", root.data.name);
+                tooltip: @tr("Remove");
+                clicked => {
+                    SplitState.remove(root.index);
+                }
+            }
+        }
+    }
+}
+
+component VideoList inherits Rectangle {
+    preferred-height: column.preferred-height;
+    min-height: column.min-height;
+    background: Theme.bg-1;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+
+    column := VerticalLayout {
+        padding: 8px;
+        padding-right: 2px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            padding-right: 6px;
+            spacing: 8px;
+            Button {
+                text: @tr("Add files…");
+                has-icon: true;
+                icon: Icons.plus;
+                clicked => {
+                    SplitState.add-files();
+                }
+            }
+            Button {
+                text: @tr("Add folder…");
+                has-icon: true;
+                icon: Icons.folder-open;
+                clicked => {
+                    SplitState.add-folder();
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: @tr("Clear");
+                has-icon: true;
+                icon: Icons.trash;
+                enabled: SplitState.rows.length > 0;
+                clicked => {
+                    SplitState.clear();
+                }
+            }
+        }
+
+        // Its own line: beside the buttons it is cut off in a narrow window.
+        Checkbox {
+            text: @tr("Include subfolders");
+            checked <=> SplitState.subfolders;
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        if SplitState.rows.length > 0: HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 12px;
+            spacing: 12px;
+            Cell {
+                text: @tr("Name");
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                font-weight: Theme.fw-semibold;
+            }
+            Cell {
+                width: 72px;
+                text: @tr("Length");
+                font-weight: Theme.fw-semibold;
+            }
+            Cell {
+                width: 48px;
+                text: @tr("Parts");
+                font-weight: Theme.fw-semibold;
+            }
+            Cell {
+                width: 150px;
+                text: @tr("Status");
+                font-weight: Theme.fw-semibold;
+            }
+            Rectangle {
+                width: 26px;
+            }
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            preferred-height: max(120px, list.preferred-height);
+            min-height: 80px;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                if SplitState.rows.length == 0: Note {
+                    height: 120px;
+                    text: @tr("Add or drop videos");
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                for row[index] in SplitState.rows: Row {
+                    data: row;
+                    index: index;
+                }
+            }
+        }
+
+        if SplitState.none-found: Note {
+            text: @tr("No videos found");
+            color: Theme.warning;
+        }
+        if SplitState.unread: Note {
+            text: @tr("Some folders could not be read");
+            color: Theme.warning;
+        }
+        if SplitState.busy: ProgressStrip {
+            indeterminate: true;
+        }
+        if SplitState.rows.length > 0: Note {
+            text: @tr("{} of {} to split", SplitState.ready, SplitState.rows.length);
+        }
+    }
+}
+
+export component SplitDialog inherits Rectangle {
+    visible: SplitState.shown;
+
+    DialogFrame {
+        open: SplitState.shown;
+        title: @tr("Split videos");
+        primary-text: @tr("action" => "Split");
+        primary-icon: Icons.scissors;
+        primary-enabled: SplitState.can-start;
+        card-width: 1040px;
+        accepted => {
+            SplitState.start();
+        }
+        cancelled => {
+            SplitState.close();
+        }
+
+        HorizontalLayout {
+            height: min(max(320px, max(videos.preferred-height, options.preferred-height)), root.height - 170px);
+            spacing: 16px;
+
+            videos := VideoList {
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.border-strong;
+            }
+
+            ScrollArea {
+                width: 320px;
+                content-height: options.preferred-height;
+
+                options := VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    padding: 2px;
+
+                    Field {
+                        label: @tr("Part length in minutes");
+                        TextField {
+                            field-name: @tr("Part length in minutes");
+                            text <=> SplitState.minutes-text;
+                            force-invalid: SplitState.minutes-invalid;
+                            edited => {
+                                SplitState.minutes-edited();
+                            }
+                        }
+                    }
+
+                    Field {
+                        label: @tr("Save to");
+                        Dropdown {
+                            label: @tr("Save to");
+                            model: [@tr("Next to source"), @tr("Working folder")];
+                            current-index <=> SplitState.location;
+                            horizontal-stretch: 1;
+                            selected => {
+                                SplitState.changed();
+                            }
+                        }
+                    }
+
+                    if SplitState.location == 1: Field {
+                        label: "";
+                        Button {
+                            text: @tr("Choose folder…");
+                            has-icon: true;
+                            icon: Icons.folder-open;
+                            clicked => {
+                                SplitState.pick-folder();
+                            }
+                        }
+                    }
+                    if SplitState.location == 1 && SplitState.folder != "": TipCell {
+                        height: 18px;
+                        text: SplitState.folder;
+                    }
+
+                    AfterField {
+                        mode <=> SplitState.after;
+                    }
+                }
+            }
+        }
+    }
+}

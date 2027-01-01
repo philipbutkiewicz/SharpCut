@@ -7,8 +7,8 @@ use sharpcut_app::app::{AppDirs, AppHandle};
 use sharpcut_app::bind::bind_all;
 use sharpcut_app::{
     AppState, DetectState, DialogId, InputsState, MainWindow, MarkersState, MergeState,
-    ModelsState, ObjectsState, RemuxState, TrainingState, TranscodeState, TransformState,
-    ViewsState,
+    ModelsState, ObjectsState, RemuxState, SplitState, TrainingState, TranscodeState,
+    TransformState, ViewsState,
 };
 use sharpcut_engine::audio::NullBackend;
 use sharpcut_engine::player::{PresentedFrame, VideoSink};
@@ -94,6 +94,10 @@ fn up(win: &MainWindow) -> Vec<DialogId> {
         (win.global::<MergeState>().get_shown(), DialogId::Merge),
         (win.global::<RemuxState>().get_shown(), DialogId::Remux),
         (
+            win.global::<SplitState>().get_shown(),
+            DialogId::SplitVideos,
+        ),
+        (
             win.global::<TranscodeState>().get_shown(),
             DialogId::Transcode,
         ),
@@ -120,8 +124,9 @@ fn up(win: &MainWindow) -> Vec<DialogId> {
     .collect()
 }
 
-const DIALOGS: [DialogId; 17] = [
+const DIALOGS: [DialogId; 18] = [
     DialogId::Merge,
+    DialogId::SplitVideos,
     DialogId::Remux,
     DialogId::Transcode,
     DialogId::Rotate,

@@ -56,7 +56,7 @@ fn x264_profile(profile: i32) -> Option<&'static str> {
     }
 }
 
-fn extradata(p: &ff::ffi::AVCodecParameters) -> &[u8] {
+pub(super) fn extradata(p: &ff::ffi::AVCodecParameters) -> &[u8] {
     if p.extradata.is_null() {
         &[]
     } else {

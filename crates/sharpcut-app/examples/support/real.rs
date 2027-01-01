@@ -855,6 +855,12 @@ pub fn open_dialog(win: &MainWindow, name: &str) {
             s.set_segment_dialog_text("00:00:25.000".into());
             s.set_segment_dialog(2);
         }
+        "split-every" | "split-every-busy" => {
+            s.on_split_every_count(|_, _| 4);
+            s.set_segment_dialog_text("60".into());
+            s.set_split_every_busy(name == "split-every-busy");
+            s.set_segment_dialog(5);
+        }
         "shortcuts" => {
             s.set_info_dialog(1);
         }
@@ -1282,6 +1288,36 @@ fn tool(win: &MainWindow, name: &str) -> bool {
             ));
             d.set_can_start(true);
             d.set_shown(true);
+            tools();
+        }
+        "split" | "split-empty" => {
+            use sharpcut_app::{SplitRow, SplitState};
+            let split = win.global::<SplitState>();
+            if name == "split" {
+                let row = |name: &str, length: &str, parts: &str, status| SplitRow {
+                    name: name.into(),
+                    length: length.into(),
+                    parts: parts.into(),
+                    status,
+                };
+                split.set_rows(model(vec![
+                    row("evening-stream.mp4", "03:12:44", "3", 0),
+                    row(
+                        "wedding-ceremony-and-reception-camera-two-full-length-final-version-2024.mkv",
+                        "05:47:03",
+                        "6",
+                        0,
+                    ),
+                    row("broken.mp4", "", "", 1),
+                    row("intro.mp4", "00:04:10", "1", 2),
+                    row("monday.ts", "02:00:05", "2", 3),
+                    row("sub/two-cameras.mkv", "02:58:31", "3", 4),
+                ]));
+                split.set_ready(2);
+                split.set_can_start(true);
+            }
+            split.set_minutes_text("60".into());
+            split.set_shown(true);
             tools();
         }
         "batch" | "batch-exact" => {

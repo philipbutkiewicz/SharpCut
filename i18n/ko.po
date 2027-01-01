@@ -213,6 +213,10 @@ msgstr "파일을 추가하거나 끌어 놓으세요"
 msgid "Add or drop projects"
 msgstr "프로젝트를 추가하거나 끌어다 놓으세요"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Add or drop videos"
+msgstr "영상을 추가하거나 끌어 놓으세요"
+
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Add projects"
 msgstr "프로젝트 추가"
@@ -257,6 +261,10 @@ msgstr "모든 프레임"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Already exported"
 msgstr "이미 내보냄"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Already split"
+msgstr "이미 분할됨"
 
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Already used by {}"
@@ -1511,6 +1519,10 @@ msgctxt "side"
 msgid "Left"
 msgstr "왼쪽"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Length"
+msgstr "길이"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "라이선스"
@@ -2094,6 +2106,14 @@ msgstr "기존 파일 덮어쓰기"
 msgid "Padding value"
 msgstr "패딩 값"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Part length in minutes"
+msgstr "부분 길이 (분)"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Parts"
+msgstr "부분 수"
+
 #: crates/sharpcut-app/ui/open_url.slint
 msgid "Password"
 msgstr "비밀번호"
@@ -2150,7 +2170,7 @@ msgstr "미디어 미리보기 미리 만들기…"
 msgid "Pre-cache media previews"
 msgstr "미디어 미리보기 미리 만들기"
 
-#: crates/sharpcut-app/ui/export_dialog.slint
+#: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Preparing…"
 msgstr "준비 중…"
 
@@ -2646,6 +2666,10 @@ msgstr "구간"
 msgid "Segments imported from {name}"
 msgstr "{name}에서 구간을 가져왔습니다"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Segments: {}"
+msgstr "구간: {}"
+
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgid "Select all"
 msgstr "모두 선택"
@@ -2714,6 +2738,10 @@ msgstr "설치"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Setup is already running in another window."
 msgstr "다른 창에서 이미 설치가 진행 중입니다."
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Several video tracks"
+msgstr "영상 트랙이 여러 개"
 
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "Shape"
@@ -2859,13 +2887,34 @@ msgstr "속도"
 msgid "Speed must be 0.25 to 4"
 msgstr "속도는 0.25에서 4 사이여야 합니다"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgctxt "action"
+msgid "Split"
+msgstr "분할"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Split Cut"
 msgstr "컷 분할"
 
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Every…"
+msgstr "일정 간격으로 분할…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Videos…"
+msgstr "영상 분할…"
+
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Split cut"
 msgstr "컷 분할"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Split every"
+msgstr "일정 간격으로 분할"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Split videos"
+msgstr "영상 분할"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Standard deviation"
@@ -3233,6 +3282,10 @@ msgstr "출력 파일을 쓸 수 없습니다"
 msgid "The output may be too large for the destination"
 msgstr "출력이 대상에 비해 너무 클 수 있습니다"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitIncomplete)
+msgid "The parts did not hold the whole video"
+msgstr "분할된 부분에 영상 전체가 담기지 않았습니다"
+
 #: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
 msgid ""
 "The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
@@ -3348,9 +3401,17 @@ msgstr "설정을 저장할 수 없습니다"
 msgid "The source file has no usable name"
 msgstr "원본 파일에 사용할 수 있는 이름이 없습니다"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitJumpsBack)
+msgid "The timestamps jump back, remux the video first"
+msgstr "타임스탬프가 뒤로 돌아갑니다. 먼저 영상을 리먹스하세요"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The tools are {} to download and take {} on disk."
 msgstr "도구는 다운로드 {}, 디스크 {}를 차지합니다."
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTracksChange)
+msgid "The tracks change midway, so the video cannot be split without damage"
+msgstr "중간에 트랙이 바뀌어 영상을 손상 없이 분할할 수 없습니다"
 
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The video cannot be read."
@@ -3372,9 +3433,17 @@ msgstr "영상을 열 수 없습니다"
 msgid "The video could not be read."
 msgstr "동영상을 읽을 수 없습니다."
 
+#: crates/sharpcut-engine/src/messages.rs (SplitNoKeyframe)
+msgid "The video has no keyframe to split at"
+msgstr "영상에 분할할 수 있는 키프레임이 없습니다"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
 msgid "The video is still opening"
 msgstr "영상을 아직 여는 중입니다"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTooShort)
+msgid "The video is too short to split"
+msgstr "영상이 너무 짧아 분할할 수 없습니다"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
@@ -3420,6 +3489,10 @@ msgstr "이 미디어는 내보낼 수 없습니다"
 msgid "This model is already installed."
 msgstr "이미 설치된 모델입니다."
 
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectNewer)
+msgid "This project was made with a newer version of SharpCut"
+msgstr "이 프로젝트는 더 새로운 버전의 SharpCut에서 만들어졌습니다"
+
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "This takes longer and loses some quality."
 msgstr "시간이 더 걸리고 품질이 조금 떨어집니다."
@@ -3447,6 +3520,10 @@ msgstr "전체 화면 전환"
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Toggle full screen"
 msgstr "전체 화면 전환"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Too short"
+msgstr "너무 짧음"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
@@ -4109,6 +4186,10 @@ msgstr "{}/{}개 선택"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "{} of {} to export"
 msgstr "{}/{}개 내보낼 예정"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "{} of {} to split"
+msgstr "{}/{}개 분할 예정"
 
 #: crates/sharpcut-app/ui/precache.slint
 msgid "{} of {}: {}"

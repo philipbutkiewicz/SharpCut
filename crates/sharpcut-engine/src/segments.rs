@@ -46,6 +46,7 @@ pub enum EditRejected {
     NotInsideSegment,
     PlayheadInEarlierClip,
     NothingLeft,
+    NoSplitPoint,
 }
 
 #[derive(Clone, Debug)]
@@ -554,6 +555,44 @@ impl Editor {
             first.end = Some(at);
             st.selected = Some(first.id);
             st.segments.insert(index + 1, second);
+            Ok(())
+        })
+    }
+
+    /// Points outside the clip are dropped: the file may have grown since it was opened.
+    pub fn split_clip_at(
+        &mut self,
+        clip: ClipId,
+        points: &[Timestamp],
+    ) -> Result<(), EditRejected> {
+        self.edit(|e, st| {
+            let i = e.index_of(clip).ok_or(EditRejected::NoVideo)?;
+            let duration = e.clips[i].duration;
+            let zero = Timestamp::new(0, e.clips[i].frames.tb);
+            let at = st
+                .segments
+                .iter()
+                .position(|s| s.clip == clip)
+                .or_else(|| {
+                    st.segments
+                        .iter()
+                        .position(|s| e.index_of(s.clip) > Some(i))
+                })
+                .unwrap_or(st.segments.len());
+            let inside = points.iter().copied();
+            let inside: Vec<_> = inside.filter(|&p| zero < p && p < duration).collect();
+            if inside.is_empty() {
+                return Err(EditRejected::NoSplitPoint);
+            }
+            let starts = [zero].into_iter().chain(inside.iter().copied());
+            let ends = inside.iter().copied().chain([duration]);
+            let new: Vec<Segment> = starts
+                .zip(ends)
+                .map(|(start, end)| e.new_segment(clip, start, Some(end)))
+                .collect();
+            st.selected = new.first().map(|s| s.id);
+            st.segments.retain(|s| s.clip != clip);
+            st.segments.splice(at..at, new);
             Ok(())
         })
     }

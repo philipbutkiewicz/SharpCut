@@ -14,7 +14,7 @@
 #define VCVersion GetVersionNumbersString(VCRedist)
 #define AppName "SharpCut"
 #ifndef AppVersion
-  #define AppVersion "2.1.0"
+  #define AppVersion "2.1.1"
 #endif
 #define AppExe "SharpCut.exe"
 #define AppURL "https://github.com/philipbutkiewicz/SharpCut"

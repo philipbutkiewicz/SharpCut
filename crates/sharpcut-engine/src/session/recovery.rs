@@ -48,14 +48,22 @@ impl Controller {
 
     fn emit_offer(&self) {
         let offer = self.offers.next().map(|c| RecoveryOffer {
-            name: c
-                .original
+            name: self
+                .named(c)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             saved_unix_ms: c.saved_unix_ms,
         });
         self.emit(SessionEvent::Recovery(offer));
+    }
+
+    /// An implicit project's file name is a hash.
+    fn named(&self, copy: &Recovery) -> PathBuf {
+        match copy.project.clips.first() {
+            Some(clip) if self.store.is_implicit(&copy.original) => remote::name(&clip.path),
+            _ => copy.original.clone(),
+        }
     }
 
     pub(super) fn recover(&mut self, answer: RecoveryAnswer) {
@@ -98,15 +106,18 @@ impl Controller {
         }
         self.export.close();
         self.invalidate_scans();
-        let _ = self.store.touch_recent(&original);
-        self.emit(SessionEvent::Recents(self.store.recents()));
+        let implicit = self.store.is_implicit(&original);
+        if !implicit {
+            let _ = self.store.touch_recent(&original);
+            self.emit(SessionEvent::Recents(self.store.recents()));
+        }
         if base.is_some() && file_stamp(&original) == base {
             self.owned.insert(original.clone());
         } else {
             self.owned.remove(&original);
         }
         let saved = Project::read(&original).ok().map(|p| content(&p));
-        self.start(project, Some(original), false);
+        self.start(project, (!implicit).then_some(original), false);
         if let Some(l) = self.loaded.as_mut() {
             l.edited = true;
             l.touched = true;
@@ -121,15 +132,15 @@ impl Controller {
         if !self.offers.on {
             return;
         }
-        let Some(l) = self.loaded.as_mut() else {
-            return;
-        };
-        let Some(original) = l.explicit.clone() else {
-            return;
-        };
-        if !l.edited || l.discarded {
+        if !self.unsaved() {
             return;
         }
+        let Some(original) = self.target_path() else {
+            return;
+        };
+        let Some(l) = self.loaded.as_mut().filter(|l| !l.discarded) else {
+            return;
+        };
         let now = snapshot_of(l);
         if l.saved.as_ref() == Some(&content(&now)) {
             return self.remove_copy();
@@ -144,7 +155,10 @@ impl Controller {
             written
         });
         match written {
-            Ok(()) => self.copy_failed = false,
+            Ok(()) => {
+                l.copied = Some(self.edits);
+                self.copy_failed = false;
+            }
             Err(_) => {
                 self.retry_later();
                 if !std::mem::replace(&mut self.copy_failed, true) {
@@ -162,7 +176,7 @@ impl Controller {
         self.remove_copy();
     }
 
-    fn remove_copy(&mut self) {
+    pub(super) fn remove_copy(&mut self) {
         if let Some(claim) = self.loaded.as_mut().and_then(|l| l.copy.take()) {
             claim.remove();
         }
@@ -180,6 +194,10 @@ impl Controller {
             .as_mut()
             .is_some_and(|l| std::mem::take(&mut l.discarded))
         {
+            // The flush before a replacement that failed gave them up.
+            if self.may_autosave() && self.loaded.as_ref().is_some_and(|l| l.unwritten) {
+                self.retry_later();
+            }
             self.keep_copy();
         }
         if let Err(cause) = ran {

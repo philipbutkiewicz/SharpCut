@@ -1,3 +1,5 @@
+#[path = "support/gate.rs"]
+mod gate;
 #[path = "../../sharpcut-media/tests/support/mod.rs"]
 mod samples;
 mod support;
@@ -19,6 +21,7 @@ use sharpcut_engine::session::{Session, SessionDeps, SessionEvent, TestHooks, Ui
 use sharpcut_engine::settings::{Settings, settings_path};
 use sharpcut_engine::store::{MediaIdentity, ProjectStore, Staleness};
 use sharpcut_engine::{ClipId, SegmentId};
+use sharpcut_testmedia::{Cont, Kind};
 use support::{RecordingSink, ms};
 use tempfile::TempDir;
 
@@ -679,7 +682,7 @@ fn unreadable_implicit_project_is_set_aside() {
     let r = rig_in(&d.cfg, &d.data);
     let path = r.implicit(&s.path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, "(format_version: 99, nonsense").unwrap();
+    fs::write(&path, "(format_version: 1, nonsense").unwrap();
     let m = r.log.mark();
     r.send(UiCommand::OpenMedia(vec![s.path.clone()]));
     assert!(r.log.wait_after(m, 1, is_segments));
@@ -693,7 +696,7 @@ fn unreadable_implicit_project_is_set_aside() {
     bad.push(".bad");
     assert_eq!(
         fs::read_to_string(PathBuf::from(bad)).unwrap(),
-        "(format_version: 99, nonsense"
+        "(format_version: 1, nonsense"
     );
     r.at(1000);
     r.edit_ok(UiCommand::InsertCut);
@@ -2184,6 +2187,8 @@ fn a_read_only_media_dir_falls_back_to_the_implicit_project_with_one_notice() {
     r.edit_ok(UiCommand::InsertCut);
     let p = wait_project(&r.implicit(&s.path), |p| p.segments.len() == 2);
     restore(0o755);
+    assert!(r.log.wait_after(0, 1, |e| rejected(e)
+        == Some(MessageKey::SessionSidecarNotWritable)));
     assert_eq!(p.clips.len(), 1);
     assert_eq!(rejections(&r, MessageKey::SessionSidecarNotWritable), 1);
     assert!(!sidecar_of(&s.path).exists());
@@ -3485,4 +3490,260 @@ fn undoing_an_add_leaves_the_single_clip_project_current_and_the_two_clip_file_g
     assert_eq!(one.clips.len(), 1);
     sleep(Duration::from_millis(1500));
     assert!(!two.exists(), "stale two-clip project: {two:?}");
+}
+
+/// 12 s with a keyframe every second, so 4 s parts meet at 4 s and 8 s.
+fn twelve_seconds(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    fs::copy(
+        &sharpcut_testmedia::generate(Kind::ClosedGop, Cont::Mp4).path,
+        &path,
+    )
+    .unwrap();
+    path
+}
+
+fn slow_split() -> TestHooks {
+    TestHooks {
+        scan_delay: Duration::from_millis(500),
+        ..TestHooks::default()
+    }
+}
+
+fn splitting(media: &[PathBuf], hooks: TestHooks) -> (Rig, Dirs) {
+    let d = dirs();
+    let r = rig_in(&d.cfg, &d.data);
+    r.open(&media[0]);
+    for more in &media[1..] {
+        r.edit_ok(UiCommand::AddMedia(vec![more.clone()]));
+    }
+    r.session.set_test_hooks(TestHooks {
+        split_seconds: Some(4),
+        ..hooks
+    });
+    (r, d)
+}
+
+fn is_split_done(e: &SessionEvent) -> bool {
+    matches!(e, SessionEvent::SplitEveryDone)
+}
+
+/// What the session holds now: any edit reports it.
+fn spans_after(r: &Rig, c: UiCommand) -> Vec<(u64, f64, f64)> {
+    r.edit_ok(c)
+        .iter()
+        .map(|s| {
+            let end = s.end.unwrap().to_seconds();
+            (s.clip.0, s.start.to_seconds(), end)
+        })
+        .collect()
+}
+
+/// Returns the events of the whole command.
+fn split_every(r: &Rig) -> Vec<SessionEvent> {
+    let m = r.log.mark();
+    r.send(UiCommand::SplitEvery { minutes: 1 });
+    assert!(r.log.wait_after(m, 1, is_split_done), "no answer");
+    r.log.after(m)
+}
+
+#[test]
+fn split_every_takes_the_video_under_the_playhead() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [
+        twelve_seconds(tmp.path(), "a.mp4"),
+        twelve_seconds(tmp.path(), "b.mp4"),
+    ];
+    let (r, _d) = splitting(&media, TestHooks::default());
+    r.at(14_000);
+    let events = split_every(&r);
+    let new = events.iter().filter_map(segments_of).next_back().unwrap();
+    let got: Vec<(u64, f64)> = new
+        .iter()
+        .map(|s| (s.clip.0, s.start.to_seconds()))
+        .collect();
+    assert_eq!(got, [(0, 0.0), (1, 0.0), (1, 4.0), (1, 8.0)]);
+    assert!(events.iter().all(|e| rejected(e).is_none()));
+    // One step: a single undo is back to both files whole.
+    let undone = spans_after(&r, UiCommand::Undo);
+    assert_eq!(undone, [(0, 0.0, 12.0), (1, 0.0, 12.0)]);
+}
+
+#[test]
+fn a_late_result_after_close_is_dropped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let (r, _d) = splitting(&media, slow_split());
+    let m = r.log.mark();
+    r.send(UiCommand::SplitEvery { minutes: 1 });
+    r.send(UiCommand::Close);
+    r.open(&media[0]);
+    assert!(r.log.wait_after(m, 1, is_split_done), "no answer");
+    // Past the delay, so a scan that went on would have answered.
+    sleep(Duration::from_secs(1));
+    let after = r.log.after(m);
+    assert!(after.iter().all(|e| rejected(e).is_none()), "{after:?}");
+    let mut segments = after.iter().filter_map(segments_of);
+    assert!(segments.all(|s| s.is_empty()));
+}
+
+#[test]
+fn an_edit_during_the_scan_wins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let (r, _d) = splitting(&media, slow_split());
+    let m = r.log.mark();
+    r.send(UiCommand::SplitEvery { minutes: 1 });
+    r.at(2000);
+    r.edit_ok(UiCommand::InsertCut);
+    assert!(r.log.wait_after(m, 1, is_split_done), "no answer");
+    assert!(r.log.after(m).iter().all(|e| rejected(e).is_none()));
+    r.at(6000);
+    let spans = spans_after(&r, UiCommand::SetEnd);
+    assert_eq!(spans, [(0, 2.0, 6.0)]);
+}
+
+#[test]
+fn a_cancelled_split_every_changes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let (r, _d) = splitting(&media, slow_split());
+    let m = r.log.mark();
+    r.send(UiCommand::SplitEvery { minutes: 1 });
+    r.send(UiCommand::CancelSplitEvery);
+    sleep(Duration::from_secs(1));
+    let after = r.log.after(m);
+    assert!(!after.iter().any(|e| is_split_done(e) || is_segments(e)));
+}
+
+#[test]
+fn split_every_with_one_part_keeps_the_segments() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let (r, _d) = splitting(&media, TestHooks::default());
+    r.session.set_test_hooks(TestHooks::default());
+    let events = split_every(&r);
+    assert!(
+        !events
+            .iter()
+            .any(|e| is_segments(e) || rejected(e).is_some())
+    );
+}
+
+#[test]
+fn split_every_remembers_the_length() {
+    let d = dirs();
+    let r = rig_in(&d.cfg, &d.data);
+    let m = r.log.mark();
+    r.send(UiCommand::SplitEvery { minutes: 45 });
+    assert!(r.log.wait_after(m, 1, is_split_done), "no answer");
+    let told = r.log.after(m);
+    assert!(
+        told.iter()
+            .any(|e| matches!(rejected(e), Some(MessageKey::EditNoVideo)))
+    );
+    assert!(told.iter().any(|e| matches!(
+        e,
+        SessionEvent::SettingsChanged(s) if s.split_minutes == 45
+    )));
+    drop(r);
+    assert_eq!(Settings::load(&settings_path(&d.cfg)).split_minutes, 45);
+}
+
+#[test]
+fn a_scan_that_finished_before_close_does_not_reach_the_reopened_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let gate = gate::Gate::default();
+    let held = gate.clone();
+    let (r, _d) = splitting(
+        &media,
+        TestHooks {
+            after_split_scan: Some(Arc::new(move || held.hold())),
+            ..TestHooks::default()
+        },
+    );
+    r.send(UiCommand::SplitEvery { minutes: 1 });
+    gate.wait_reached();
+
+    let m = r.log.mark();
+    r.send(UiCommand::Close);
+    let closed =
+        |e: &SessionEvent| matches!(e, SessionEvent::ProjectState(i) if i.clips.is_empty());
+    assert!(r.log.wait_after(m, 1, closed), "not closed");
+    let m = r.log.mark();
+    r.send(UiCommand::OpenMedia(media.to_vec()));
+    assert!(r.log.wait_after(m, 1, is_segments), "not reopened");
+
+    let m = r.log.mark();
+    gate.open();
+    assert!(r.log.wait_after(m, 1, is_split_done), "no answer");
+    let after = r.log.after(m);
+    assert!(
+        !after
+            .iter()
+            .any(|e| is_segments(e) || rejected(e).is_some()),
+        "{after:?}"
+    );
+}
+
+#[test]
+fn a_file_that_grew_is_split_up_to_the_length_it_had() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let (r, _d) = splitting(&media, TestHooks::default());
+    r.session.set_test_hooks(TestHooks {
+        split_seconds: Some(5),
+        ..TestHooks::default()
+    });
+    // Written on while it was open: now 24 s.
+    let grown = tmp.path().join("grown.mp4");
+    let status = std::process::Command::new(sharpcut_testmedia::ffmpeg_bin())
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-stream_loop",
+            "1",
+            "-i",
+        ])
+        .arg(&media[0])
+        .args(["-c", "copy"])
+        .arg(&grown)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    // In place: a rename over a file the player holds open fails on Windows.
+    fs::write(&media[0], fs::read(&grown).unwrap()).unwrap();
+
+    let events = split_every(&r);
+    assert!(events.iter().all(|e| rejected(e).is_none()));
+    let new = events.iter().filter_map(segments_of).next_back().unwrap();
+    let got: Vec<(f64, f64)> = new
+        .iter()
+        .map(|s| (s.start.to_seconds(), s.end.unwrap().to_seconds()))
+        .collect();
+    assert_eq!(got, [(0.0, 5.0), (5.0, 12.0)]);
+}
+
+#[test]
+fn a_panic_in_the_split_scan_still_answers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = [twelve_seconds(tmp.path(), "a.mp4")];
+    let panics = Arc::new(AtomicBool::new(true));
+    let (r, _d) = splitting(
+        &media,
+        TestHooks {
+            scan_panics: Some(panics.clone()),
+            ..TestHooks::default()
+        },
+    );
+    let events = split_every(&r);
+    let errors: Vec<MessageKey> = events.iter().filter_map(rejected).collect();
+    assert_eq!(errors, [MessageKey::SessionInternalError]);
+    assert!(!events.iter().any(is_segments));
+
+    panics.store(false, Ordering::SeqCst);
+    let events = split_every(&r);
+    assert!(events.iter().any(is_segments));
 }

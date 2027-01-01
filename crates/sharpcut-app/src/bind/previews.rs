@@ -237,7 +237,9 @@ pub(super) fn on_event(win: &MainWindow, event: &SessionEvent) {
                 draw(win);
             }
         }
-        SessionEvent::Rejected(_) => hold(|p| p.opening = false),
+        SessionEvent::Rejected(_) | SessionEvent::SaveAsNeeded(_) => {
+            hold(|p| p.opening = false);
+        }
         SessionEvent::Player(Event::OpenStarted) => {
             close();
             draw(win);

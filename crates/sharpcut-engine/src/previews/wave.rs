@@ -1,6 +1,5 @@
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Instant;
 
@@ -44,8 +43,6 @@ pub(super) struct Pass {
     key: String,
     cache_name: String,
     pub(super) track: usize,
-    /// Reading only the audio touches little of the file.
-    sparse: bool,
     decoder: AudioDecoder,
     saved: Instant,
     dirty: bool,
@@ -87,7 +84,6 @@ impl Pass {
         };
         let rate = demuxer.info().audio_tracks[track].sample_rate;
         let decoder = decoder_for(&demuxer, track)?;
-        let sparse = demuxer.info().container.starts_with("mov");
         let seconds = (opened.duration_us / 1_000_000).max(1);
         let pps = (MAX_BINS / seconds).clamp(1, PEAKS_PER_SECOND);
         let bins = (opened.duration_us * pps).div_euclid(1_000_000).max(1) as usize;
@@ -135,7 +131,6 @@ impl Pass {
             key: opened.key.clone(),
             cache_name,
             track,
-            sparse,
             decoder,
             saved: Instant::now(),
             dirty: false,
@@ -271,10 +266,9 @@ fn for_each_bin(chunk: &AudioChunk, from: i64, pps: u32, mut f: impl FnMut(usize
     }
 }
 
-pub(super) const TODO: u8 = 0;
-pub(super) const BUSY: u8 = 1;
-pub(super) const DONE: u8 = 2;
-const SPLIT_MIN: usize = 4;
+const TODO: u8 = 0;
+const BUSY: u8 = 1;
+const DONE: u8 = 2;
 const MAX_WORKERS: usize = 8;
 /// In bytes; raw multichannel audio would otherwise fill the memory.
 const MAX_INFLIGHT: u64 = 128 << 20;
@@ -311,11 +305,10 @@ struct Plan {
     failed: AtomicBool,
     saved: Mutex<Instant>,
     inflight: AtomicU64,
-    fan_out: bool,
 }
 
 impl Plan {
-    fn claim(&self, ctx: &Ctx, geo: &Geo, hint: Option<usize>, spread: bool) -> Option<usize> {
+    fn claim(&self, ctx: &Ctx, geo: &Geo, hint: Option<usize>) -> Option<usize> {
         let view = ctx.view_of(geo.file);
         let playhead = {
             let f = lock(&ctx.shared.focus);
@@ -324,12 +317,10 @@ impl Plan {
         let range = view.map_or(0..0, |(a, b)| geo.block_of(a)..geo.block_of(b) + 1);
         let from = geo.block_of(playhead.or(view.map(|v| v.0)).unwrap_or(0));
         let mut st = lock(&self.state);
-        let pick = order::next_block(geo.blocks, from, &range, |b| {
-            st[b] == TODO && range.contains(&b)
-        })
-        .filter(|b| range.contains(b))
-        .or_else(|| hint.filter(|&h| st.get(h) == Some(&TODO)))
-        .or_else(|| largest_run(&st, from, spread))?;
+        let todo = |b: &usize| st.get(*b) == Some(&TODO);
+        let pick = order::next_block(from, range, |b| todo(&b))
+            .or_else(|| hint.filter(todo))
+            .or_else(|| (from..geo.blocks).chain(0..from).find(todo))?;
         st[pick] = BUSY;
         Some(pick)
     }
@@ -337,33 +328,6 @@ impl Plan {
     fn set(&self, block: usize, to: u8) {
         lock(&self.state)[block] = to;
     }
-}
-
-/// The middle when `spread`, so that workers part ways.
-pub(super) fn largest_run(st: &[u8], from: usize, spread: bool) -> Option<usize> {
-    if !spread {
-        let at = |r: std::ops::Range<usize>| r.clone().find(|&b| st[b] == TODO);
-        return at(from.min(st.len())..st.len()).or_else(|| at(0..from.min(st.len())));
-    }
-    let mut best: Option<(usize, usize)> = None;
-    let mut i = 0;
-    while i < st.len() {
-        if st[i] != TODO {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < st.len() && st[i] == TODO {
-            i += 1;
-        }
-        let len = i - start;
-        let better = best
-            .is_none_or(|(s, l)| len > l || (len == l && start.abs_diff(from) < s.abs_diff(from)));
-        if better {
-            best = Some((start, len));
-        }
-    }
-    best.map(|(s, l)| if l >= SPLIT_MIN { s + l / 2 } else { s })
 }
 
 fn worker_count(ctx: &Ctx) -> usize {
@@ -501,12 +465,12 @@ impl<'a> Reader<'a> {
         true
     }
 
-    fn next_job(&mut self, id: usize, low: &mut bool, spread: bool) -> Next {
+    fn next_job(&mut self, low: &mut bool) -> Next {
         let (ctx, geo, plan) = (self.ctx, self.geo, self.plan);
-        if plan.failed.load(Ordering::Relaxed) || !gate(ctx, plan, id, low) {
+        if !gate(ctx, plan, low) {
             return Next::Stop;
         }
-        let Some(block) = plan.claim(ctx, geo, self.reached, spread) else {
+        let Some(block) = plan.claim(ctx, geo, self.reached) else {
             return Next::Done;
         };
         let span = geo.span(block);
@@ -523,12 +487,12 @@ impl<'a> Reader<'a> {
                 return Next::Stop;
             }
         }
-        let (mut complete, mut ended) = (true, false);
+        let mut complete = true;
         loop {
             self.count = self.count.wrapping_add(1);
             if self.count.is_multiple_of(16) {
                 self.pace();
-                if plan.failed.load(Ordering::Relaxed) || !gate(ctx, plan, id, low) {
+                if !gate(ctx, plan, low) {
                     plan.set(block, TODO);
                     return Next::Stop;
                 }
@@ -545,13 +509,10 @@ impl<'a> Reader<'a> {
                         (t, p)
                     }
                     Ok(Some(_)) => continue,
-                    Ok(None) => {
-                        ended = true;
-                        break;
-                    }
+                    Ok(None) => break,
                     Err(_) => {
                         plan.failed.store(true, Ordering::Relaxed);
-                        (complete, ended) = (false, true);
+                        complete = false;
                         break;
                     }
                 },
@@ -568,7 +529,7 @@ impl<'a> Reader<'a> {
             .filter(|(t, _)| *t >= end_us - PRE_ROLL_US)
             .cloned()
             .collect();
-        self.reached = (!ended).then_some(block + 1);
+        self.reached = complete.then_some(block + 1);
         let bytes: u64 = all.iter().map(|(_, p)| p.size() as u64).sum();
         plan.inflight.fetch_add(bytes, Ordering::Relaxed);
         Next::Job(Job {
@@ -627,7 +588,7 @@ fn run_job(ctx: &Ctx, geo: &Geo, plan: &Plan, job: Job, fresh: &impl Fn() -> Opt
     );
 }
 
-/// Files that must be read through are read by one thread and decoded by many.
+/// One thread reads, many decode: a hard disk is slow when several read.
 pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
     let data = ctx.files[pass.file].clone();
     let (bins, pps) = match &lock(&data.wave).peaks {
@@ -667,18 +628,9 @@ pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
         failed: AtomicBool::new(false),
         saved: Mutex::new(Instant::now()),
         inflight: AtomicU64::new(0),
-        fan_out: !(pass.sparse || n == 1),
     };
-    if pass.sparse || n == 1 {
-        thread::scope(|scope| {
-            for id in 1..n {
-                let (geo, plan) = (&geo, &plan);
-                let _ = thread::Builder::new()
-                    .name("sharpcut-wave-pool".into())
-                    .spawn_scoped(scope, move || read_and_decode(ctx, geo, plan, id, n, false));
-            }
-            read_and_decode(ctx, &geo, &plan, 0, n, true);
-        });
+    if n == 1 {
+        read_and_decode(ctx, &geo, &plan);
     } else {
         read_then_decode(ctx, &geo, &plan, n);
     }
@@ -694,21 +646,14 @@ pub(super) fn by_blocks(ctx: &Ctx, pass: &mut Pass) {
     ctx.changed();
 }
 
-/// Only the first worker goes on while playing. False once cancelled.
-fn gate(ctx: &Ctx, plan: &Plan, id: usize, low: &mut bool) -> bool {
+/// False once cancelled or failed.
+fn gate(ctx: &Ctx, plan: &Plan, low: &mut bool) -> bool {
     loop {
-        if !ctx.yield_to_user(false) {
+        if !ctx.yield_to_user(false) || plan.failed.load(Ordering::Relaxed) {
             return false;
         }
         let playing = ctx.shared.playing.load(Ordering::Relaxed);
-        if playing && id > 0 {
-            if plan.failed.load(Ordering::Relaxed) || !lock(&plan.state).contains(&TODO) {
-                return false;
-            }
-            thread::sleep(NAP * 5);
-            continue;
-        }
-        if plan.inflight.load(Ordering::Relaxed) > MAX_INFLIGHT && (id > 0 || plan.fan_out) {
+        if plan.inflight.load(Ordering::Relaxed) > MAX_INFLIGHT {
             thread::sleep(NAP);
             continue;
         }
@@ -720,34 +665,31 @@ fn gate(ctx: &Ctx, plan: &Plan, id: usize, low: &mut bool) -> bool {
     }
 }
 
-fn read_and_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, id: usize, n: usize, lowered: bool) {
-    let mut low = lowered;
+fn read_and_decode(ctx: &Ctx, geo: &Geo, plan: &Plan) {
+    let mut low = true;
     let ready = Reader::new(ctx, geo, plan).and_then(|r| {
         let fresh = decoders_for(&r.demuxer, geo.track)?;
         Some((r, fresh))
     });
     if let Some((mut reader, fresh)) = ready {
-        loop {
-            let spread = n > 1 && !ctx.shared.playing.load(Ordering::Relaxed);
-            match reader.next_job(id, &mut low, spread) {
-                Next::Job(job) => run_job(ctx, geo, plan, job, &fresh),
-                Next::Done | Next::Stop => break,
-            }
+        while let Next::Job(job) = reader.next_job(&mut low) {
+            run_job(ctx, geo, plan, job, &fresh);
         }
     } else {
         plan.failed.store(true, Ordering::Relaxed);
     }
-    if id == 0 && !low {
+    if !low {
         priority::set(true);
     }
 }
 
 fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
     let (tx, rx) = mpsc::sync_channel::<Job>(n * 2);
-    let rx = Mutex::new(rx);
+    // Owned by the decoders alone: once all are gone, sending fails instead of waiting.
+    let rx = Arc::new(Mutex::new(rx));
     thread::scope(|scope| {
         for _ in 0..n {
-            let (rx, ctx, geo, plan) = (&rx, ctx, geo, plan);
+            let rx = rx.clone();
             let _ = thread::Builder::new()
                 .name("sharpcut-wave-pool".into())
                 .spawn_scoped(scope, move || {
@@ -759,7 +701,7 @@ fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
                     };
                     let mut low = false;
                     loop {
-                        let job = lock(rx).recv();
+                        let job = lock(&rx).recv();
                         let Ok(job) = job else { return };
                         let playing = ctx.shared.playing.load(Ordering::Relaxed);
                         if playing != low {
@@ -770,9 +712,10 @@ fn read_then_decode(ctx: &Ctx, geo: &Geo, plan: &Plan, n: usize) {
                     }
                 });
         }
+        drop(rx);
         let mut low = true;
         if let Some(mut reader) = Reader::new(ctx, geo, plan) {
-            while let Next::Job(job) = reader.next_job(0, &mut low, false) {
+            while let Next::Job(job) = reader.next_job(&mut low) {
                 if tx.send(job).is_err() {
                     break;
                 }

@@ -43,7 +43,7 @@ fn clamp(v: i128) -> i64 {
 }
 
 /// Must round like the engine's frame index.
-fn origin_ticks(origin: Timestamp, tb: Rational) -> i64 {
+pub(super) fn origin_ticks(origin: Timestamp, tb: Rational) -> i64 {
     origin.rescale(tb).pts
 }
 
@@ -57,9 +57,20 @@ fn floor_ticks(t: Timestamp, origin: i64, tb: Rational) -> i64 {
     clamp(n.div_euclid(d))
 }
 
-fn ceil_ticks(t: Timestamp, origin: i64, tb: Rational) -> i64 {
+pub(super) fn ceil_ticks(t: Timestamp, origin: i64, tb: Rational) -> i64 {
     let (n, d) = raw_frac(t, origin, tb);
     clamp(-((-n).div_euclid(d)))
+}
+
+/// Time and position, in display order.
+pub(super) fn keyframes(v: &StreamIndex) -> Vec<(i64, usize)> {
+    let packets = v.packets.iter().enumerate();
+    let mut keys: Vec<(i64, usize)> = packets
+        .filter(|(_, p)| p.key)
+        .filter_map(|(i, p)| p.time().map(|t| (t, i)))
+        .collect();
+    keys.sort();
+    keys
 }
 
 /// Runs through the leading pictures of the first keyframe at or after `bound`.
@@ -115,14 +126,7 @@ pub fn plan_video_cut(
     if end <= start || v.packets.is_empty() {
         return none(UnsupportedReason::NoVideoInRange);
     }
-    let mut keys: Vec<(i64, usize)> = v
-        .packets
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.key)
-        .filter_map(|(i, p)| p.time().map(|t| (t, i)))
-        .collect();
-    keys.sort();
+    let keys = keyframes(v);
     let Some(&(first_key, _)) = keys.first() else {
         return none(UnsupportedReason::NotDecodableFromKeyframe);
     };
@@ -252,17 +256,21 @@ pub fn plan_audio_cut(
     origin: Timestamp,
     actual_start: Timestamp,
     end: Timestamp,
+    joins_before: bool,
 ) -> AudioCut {
     let tb = a.time_base;
     let o = origin_ticks(origin, tb);
     let start = floor_ticks(actual_start, o, tb);
+    let start_ceil = ceil_ticks(actual_start, o, tb);
     let end_ceil = ceil_ticks(end, o, tb);
     let n = a.packets.len();
-    let covers = |p: &PacketMeta| {
-        p.time()
-            .is_some_and(|t| t.saturating_add(p.duration.max(1)) > start)
+    let belongs = |p: &PacketMeta| {
+        p.time().is_some_and(|t| match joins_before {
+            true => t >= start_ceil,
+            false => t.saturating_add(p.duration.max(1)) > start,
+        })
     };
-    let Some(mut first_pos) = a.packets.iter().position(covers) else {
+    let Some(mut first_pos) = a.packets.iter().position(belongs) else {
         return AudioCut {
             first_pos: n,
             end_pos: n,
@@ -270,7 +278,7 @@ pub fn plan_audio_cut(
         };
     };
     // A copy from the very beginning keeps the encoder priming (negative pts).
-    if actual_start.pts <= 0 {
+    if !joins_before && actual_start.pts <= 0 {
         while first_pos > 0 && a.packets[first_pos - 1].time().is_some_and(|t| t < 0) {
             first_pos -= 1;
         }

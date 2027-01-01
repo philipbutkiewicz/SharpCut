@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use sharpcut_app::{
     AppState, ChaptersState, DetectState, DisposalState, JobsState, MainWindow, MergeState,
-    TranscodeState, TransformState, WorkingFolderState,
+    SplitState, TranscodeState, TransformState, WorkingFolderState,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
@@ -314,6 +314,26 @@ fn dialogs() -> Vec<Dialog> {
             watch: |w, h| {
                 hook!(w, MergeState, on_close, cancel, h);
                 hook!(w, MergeState, on_start, accept, h);
+            },
+            enter: Enter::Accept,
+            esc: true,
+            typed: None,
+        },
+        Dialog {
+            name: "split",
+            open: |w| {
+                w.global::<SplitState>().set_can_start(true);
+                w.global::<SplitState>().set_shown(true);
+                tools(w, true);
+            },
+            is_open: |w| w.global::<SplitState>().get_shown(),
+            reset: |w| {
+                w.global::<SplitState>().set_shown(false);
+                tools(w, false);
+            },
+            watch: |w, h| {
+                hook!(w, SplitState, on_close, cancel, h);
+                hook!(w, SplitState, on_start, accept, h);
             },
             enter: Enter::Accept,
             esc: true,

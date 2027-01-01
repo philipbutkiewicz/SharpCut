@@ -211,6 +211,10 @@ msgstr "添加或拖入文件"
 msgid "Add or drop projects"
 msgstr "添加或拖入项目"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Add or drop videos"
+msgstr "添加或拖入视频"
+
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Add projects"
 msgstr "添加项目"
@@ -255,6 +259,10 @@ msgstr "所有帧"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Already exported"
 msgstr "已导出"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Already split"
+msgstr "已分割"
 
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Already used by {}"
@@ -1507,6 +1515,10 @@ msgctxt "side"
 msgid "Left"
 msgstr "左"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Length"
+msgstr "时长"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "许可证"
@@ -2084,6 +2096,14 @@ msgstr "覆盖现有文件"
 msgid "Padding value"
 msgstr "填充值"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Part length in minutes"
+msgstr "每段时长（分钟）"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Parts"
+msgstr "段数"
+
 #: crates/sharpcut-app/ui/open_url.slint
 msgid "Password"
 msgstr "密码"
@@ -2140,7 +2160,7 @@ msgstr "预缓存媒体预览…"
 msgid "Pre-cache media previews"
 msgstr "预缓存媒体预览"
 
-#: crates/sharpcut-app/ui/export_dialog.slint
+#: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Preparing…"
 msgstr "正在准备…"
 
@@ -2636,6 +2656,10 @@ msgstr "片段"
 msgid "Segments imported from {name}"
 msgstr "已从 {name} 导入片段"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Segments: {}"
+msgstr "片段：{}"
+
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgid "Select all"
 msgstr "全选"
@@ -2704,6 +2728,10 @@ msgstr "安装"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Setup is already running in another window."
 msgstr "安装已在另一个窗口中进行。"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Several video tracks"
+msgstr "多个视频轨"
 
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "Shape"
@@ -2849,13 +2877,34 @@ msgstr "速度"
 msgid "Speed must be 0.25 to 4"
 msgstr "速度必须在 0.25 至 4 之间"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgctxt "action"
+msgid "Split"
+msgstr "分割"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Split Cut"
 msgstr "分割剪辑点"
 
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Every…"
+msgstr "按时长分割…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Videos…"
+msgstr "分割视频…"
+
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Split cut"
 msgstr "分割剪辑点"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Split every"
+msgstr "按时长分割"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Split videos"
+msgstr "分割视频"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Standard deviation"
@@ -3220,6 +3269,10 @@ msgstr "无法写入输出文件"
 msgid "The output may be too large for the destination"
 msgstr "输出对目标位置来说可能过大"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitIncomplete)
+msgid "The parts did not hold the whole video"
+msgstr "分割出的各段合起来不是完整的视频"
+
 #: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
 msgid ""
 "The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
@@ -3335,9 +3388,17 @@ msgstr "无法保存设置"
 msgid "The source file has no usable name"
 msgstr "源文件没有可用的名称"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitJumpsBack)
+msgid "The timestamps jump back, remux the video first"
+msgstr "时间戳回跳，请先重新封装视频"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The tools are {} to download and take {} on disk."
 msgstr "工具需下载 {}，占用磁盘 {}。"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTracksChange)
+msgid "The tracks change midway, so the video cannot be split without damage"
+msgstr "轨道中途发生变化，无法在不损坏视频的情况下分割"
 
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The video cannot be read."
@@ -3359,9 +3420,17 @@ msgstr "无法打开视频"
 msgid "The video could not be read."
 msgstr "无法读取视频。"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitNoKeyframe)
+msgid "The video has no keyframe to split at"
+msgstr "视频中没有可用于分割的关键帧"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
 msgid "The video is still opening"
 msgstr "视频仍在打开中"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTooShort)
+msgid "The video is too short to split"
+msgstr "视频太短，无法分割"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
@@ -3407,6 +3476,10 @@ msgstr "无法导出此媒体"
 msgid "This model is already installed."
 msgstr "该模型已安装。"
 
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectNewer)
+msgid "This project was made with a newer version of SharpCut"
+msgstr "此项目由较新版本的 SharpCut 创建"
+
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "This takes longer and loses some quality."
 msgstr "这会花更长时间，并损失一些质量。"
@@ -3434,6 +3507,10 @@ msgstr "切换全屏"
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Toggle full screen"
 msgstr "切换全屏"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Too short"
+msgstr "太短"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
@@ -4085,6 +4162,10 @@ msgstr "已选 {}/{}"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "{} of {} to export"
 msgstr "将导出 {}/{} 个"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "{} of {} to split"
+msgstr "将分割 {}/{} 个"
 
 #: crates/sharpcut-app/ui/precache.slint
 msgid "{} of {}: {}"

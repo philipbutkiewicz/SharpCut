@@ -78,7 +78,7 @@ fn export(src: &Path, first: usize, last: usize, container: Container) -> Export
         true,
     );
     let audio_index = stream(&index, StreamType::Audio);
-    let audio = audio_index.map(|a| plan_audio_cut(a, origin, cut.actual_start, end));
+    let audio = audio_index.map(|a| plan_audio_cut(a, origin, cut.actual_start, end, false));
     let lead = prepare_edit_list_part(&cut, v);
 
     let dir = TempDir::new().unwrap();

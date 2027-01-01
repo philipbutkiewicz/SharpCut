@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use sharpcut_app::{
     AppState, ChaptersState, DetectState, DisposalState, JobsState, MainWindow, MergeState,
-    RemuxState, TranscodeState, TransformState, WorkingFolderState,
+    RemuxState, SplitState, TranscodeState, TransformState, WorkingFolderState,
 };
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, PhysicalSize, SharedString};
@@ -91,6 +91,7 @@ fn dialogs() -> Vec<Dialog> {
         tool_dialog!("detect", DetectState),
         tool_dialog!("remux", RemuxState),
         tool_dialog!("merge", MergeState),
+        tool_dialog!("split", SplitState),
         tool_dialog!("transcode", TranscodeState),
         tool_dialog!("rotate", TransformState),
         Dialog {
@@ -337,6 +338,10 @@ fn escape_closes_every_dialog_from_every_stop() {
     });
     close!(MergeState, on_close, |w| {
         w.global::<MergeState>().set_shown(false);
+        tools(w, false);
+    });
+    close!(SplitState, on_close, |w| {
+        w.global::<SplitState>().set_shown(false);
         tools(w, false);
     });
     close!(TranscodeState, on_close, |w| {

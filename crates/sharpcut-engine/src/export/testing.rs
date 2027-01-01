@@ -17,7 +17,9 @@ fn part(segment: u64, start: i64, actual: i64, video: VideoMethod) -> PartPlan {
         clip: ClipId(1),
         requested_start: secs(start),
         actual_start: secs(actual),
+        requested_end: secs(start + 5),
         end: secs(start + 5),
+        joins_before: false,
         cut: VideoCut {
             method: video.clone(),
             first_pos: 0,
@@ -84,6 +86,7 @@ impl ExportPlan {
             }),
             chapters_supported: true,
             log: None,
+            all_or_none: false,
             reencode: None,
             est_total_bytes: 2_000_000,
         }
@@ -100,6 +103,8 @@ impl ExportReport {
                 .map(|o| OutputResult {
                     path: o.path,
                     bytes: o.est_bytes,
+                    modified: None,
+                    taken: Vec::new(),
                     parts: o
                         .parts
                         .into_iter()

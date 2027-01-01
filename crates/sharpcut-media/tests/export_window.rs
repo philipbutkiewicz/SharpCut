@@ -2,7 +2,7 @@ use std::path::Path;
 
 use sharpcut_media::export::cutplan::{plan_audio_cut, plan_video_cut};
 use sharpcut_media::export::index::{
-    PacketIndex, StreamIndex, index_segment, merge_indexes, scan_packets,
+    PacketIndex, StreamIndex, Window, index_segment, merge_indexes, scan_packets,
 };
 use sharpcut_media::export::splice::open_gop_join;
 use sharpcut_media::export::{CutMode, SnapMode, StreamType};
@@ -48,7 +48,7 @@ fn describe(
         );
     }
     for a in of(index, StreamType::Audio) {
-        let c = plan_audio_cut(a, origin, cut.actual_start, ms(end));
+        let c = plan_audio_cut(a, origin, cut.actual_start, ms(end), false);
         let ends = (c.first_pos < c.end_pos).then(|| {
             (
                 a.packets[c.first_pos].time(),
@@ -81,8 +81,8 @@ fn assert_slices(full: &PacketIndex, win: &PacketIndex) {
 fn check(path: &Path, spans: &[(i64, i64)]) {
     let origin = probe(path).unwrap().start;
     let full = scan_packets(path, &never).unwrap();
-    for &span in spans {
-        let win = index_segment(path, origin, ms(span.0), ms(span.1), &never)
+    for (&span, end_moves) in spans.iter().flat_map(|s| [(s, false), (s, true)]) {
+        let win = index_segment(path, origin, ms(span.0), ms(span.1), end_moves, &never)
             .unwrap()
             .index;
         assert_slices(&full, &win);
@@ -160,12 +160,58 @@ fn a_long_file_is_read_only_around_the_cuts() {
     for cont in [Cont::Mp4, Cont::Mkv, Cont::Ts] {
         let fx = generate(Kind::LongSparse, cont);
         let origin = probe(&fx.path).unwrap().start;
-        let w = index_segment(&fx.path, origin, ms(605_000), ms(1_203_000), &never).unwrap();
+        let w = index_segment(&fx.path, origin, ms(605_000), ms(1_203_000), false, &never).unwrap();
         // 18 000 packets in the file, 100 per GOP.
         assert!(w.packets_read < 1_000, "{cont:?}: {}", w.packets_read);
         let size = std::fs::metadata(&fx.path).unwrap().len();
         assert!(w.bytes_read < size / 10, "{cont:?}: {}", w.bytes_read);
         assert_eq!(w.index.streams[0].gaps.len(), 1);
+    }
+}
+
+#[test]
+fn the_packets_before_the_last_keyframe_are_read_too() {
+    for cont in [Cont::Mp4, Cont::Mkv, Cont::Ts] {
+        // A keyframe every 10 s, one of them less than the seek margin before the end.
+        let fx = generate(Kind::LongSparse, cont);
+        let origin = probe(&fx.path).unwrap().start;
+        let full = scan_packets(&fx.path, &never).unwrap();
+        let w = index_segment(&fx.path, origin, ms(605_000), ms(1_200_500), true, &never).unwrap();
+        let frames = |index: &PacketIndex| {
+            let v = &index.streams[0];
+            let cut = plan_video_cut(
+                v,
+                origin,
+                ms(605_000),
+                ms(1_200_000),
+                CutMode::Keyframe,
+                SnapMode::Before,
+                false,
+            );
+            (v.packets[cut.end_pos - 1].time(), cut.display_end)
+        };
+        assert_eq!(frames(&w.index), frames(&full), "{cont:?}");
+    }
+}
+
+#[test]
+fn the_packets_before_the_last_keyframe_are_read_only_when_the_end_can_move() {
+    for cont in [Cont::Mp4, Cont::Mkv, Cont::Ts] {
+        let fx = generate(Kind::LongSparse, cont);
+        let origin = probe(&fx.path).unwrap().start;
+        let read = |end, end_moves| {
+            index_segment(&fx.path, origin, ms(605_000), ms(end), end_moves, &never).unwrap()
+        };
+        let (fixed, moves) = (read(1_201_500, false), read(1_201_500, true));
+        // A GOP has 100 packets.
+        assert!(
+            fixed.packets_read + 100 <= moves.packets_read,
+            "{cont:?}: {} and {}",
+            fixed.packets_read,
+            moves.packets_read
+        );
+        let key = |w: &Window| w.index.streams[0].packets[w.index.streams[0].gaps[0]].time();
+        assert!(key(&fixed) > key(&moves), "{cont:?}");
     }
 }
 
@@ -178,7 +224,7 @@ fn merged_segments_plan_like_a_full_scan() {
     let windows: Vec<_> = spans
         .iter()
         .map(|&(s, e)| {
-            index_segment(&fx.path, origin, ms(s), ms(e), &never)
+            index_segment(&fx.path, origin, ms(s), ms(e), false, &never)
                 .unwrap()
                 .index
         })

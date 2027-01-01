@@ -45,7 +45,7 @@ fn app_icon_decodes() {
 
 #[test]
 fn about_version_is_2_0_1() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "2.1.0");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "2.1.1");
 }
 
 /// A menu icon that does not rasterise is dropped without a word.

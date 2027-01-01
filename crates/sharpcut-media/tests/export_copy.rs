@@ -121,7 +121,7 @@ impl Source {
             .of(StreamType::Audio)
             .into_iter()
             .map(|a| {
-                let c = plan_audio_cut(a, self.origin, cut.actual_start, cut.display_end);
+                let c = plan_audio_cut(a, self.origin, cut.actual_start, cut.display_end, false);
                 (a.stream, c)
             })
             .collect();
@@ -137,6 +137,7 @@ impl Source {
             index: &self.index,
             start: cut.actual_start,
             end,
+            every_packet: false,
         };
         copy_part(reader, &part, mux, clock, cancel, on_bytes)
     }
@@ -385,6 +386,7 @@ fn join_drops_overlapping_audio_packet() {
                 src.origin,
                 cut.actual_start,
                 cut.display_end,
+                false,
             );
             a.end_pos - a.first_pos
         })
@@ -571,9 +573,16 @@ fn a_windowed_index_copies_the_same_packets_as_a_full_scan() {
             let parts = [(ms(span.0), ms(span.1))];
             src.index = scan_packets(&src.path, &|| false).unwrap();
             let full = export(&src, &parts, out);
-            src.index = index_segment(&src.path, src.origin, parts[0].0, parts[0].1, &|| false)
-                .unwrap()
-                .index;
+            src.index = index_segment(
+                &src.path,
+                src.origin,
+                parts[0].0,
+                parts[0].1,
+                false,
+                &|| false,
+            )
+            .unwrap()
+            .index;
             let windowed = export(&src, &parts, out);
             for stream in &src.index.streams {
                 let n = src

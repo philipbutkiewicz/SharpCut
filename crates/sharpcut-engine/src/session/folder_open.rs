@@ -1,4 +1,5 @@
 use super::*;
+use crate::project::newer_clips;
 
 /// Small, so clips keep arriving and appending does not hold up the player.
 const CHUNK: usize = 8;
@@ -51,6 +52,9 @@ impl Controller {
         self.invalidate_scans();
         self.flush();
         self.export.close();
+        if self.newer_folder_project(&files) {
+            self.tell_newer();
+        }
         self.start(fresh_project(vec![first.id]), None, true);
         self.queue_folder(&files[i + 1..], false, skipped + i);
     }
@@ -98,6 +102,34 @@ impl Controller {
             .map(|(_, p)| p.clone())
             .collect();
         Some((kept.iter().map(|&i| files[i].clone()).collect(), rest))
+    }
+
+    /// Only one that would have been taken, and only where its clips can be counted.
+    fn newer_folder_project(&self, files: &[PathBuf]) -> bool {
+        let real: Vec<PathBuf> = files
+            .iter()
+            .map(|p| fs::canonicalize(p).unwrap_or_else(|_| p.clone()))
+            .collect();
+        let entries = real.first().and_then(|f| fs::read_dir(f.parent()?).ok());
+        let beside = entries
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "sharpcut"))
+            .filter(|p| newer_clips(p).is_some_and(|n| n > 1))
+            .any(|p| {
+                let mut names = real
+                    .iter()
+                    .flat_map(|f| sidecar_candidates(f).take(SIDECAR_SCAN));
+                names.any(|n| n.file_name() == p.file_name())
+            });
+        let ids: Vec<MediaIdentity> = files
+            .iter()
+            .map_while(|p| MediaIdentity::of(p).ok())
+            .collect();
+        let implicit = |n| self.store.implicit_path(&ids[..n]);
+        beside || (2..=ids.len()).any(|n| newer_clips(&implicit(n)) == Some(n))
     }
 
     /// The sidecar with the most clips, then the newest, all in the folder.

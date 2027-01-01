@@ -3,7 +3,7 @@
 RON text file: the clips on the timeline in order, the segments cut from them, and the markers detection found. Media is referenced by path.
 
 - Times are `(pts, (num, den))`: tick count and time base in seconds. `(100, (1, 25))` is 4 s. No floats.
-- Unknown fields are ignored on read. A `format_version` that is missing, 0 or above 1 is refused. A new optional field does not change the version; only a change old builds would misread does.
+- Unknown fields are ignored on read. A `format_version` that is missing, 0 or above 1 is refused; a file above 1 comes from a newer version, is reported as that and is never written over, renamed or removed. A new optional field does not change the version; only a change old builds would misread does.
 - Writes are atomic (temp file, sync, rename).
 - A segment belongs to one clip and never crosses its boundary.
 
@@ -11,9 +11,9 @@ RON text file: the clips on the timeline in order, the segments cut from them, a
 
 | Kind | Path |
 | --- | --- |
-| Sidecar | `<stem>.sharpcut` next to the first clip, created at the first cut when `autosave_project` is on. Taken names get `-2`, `-3`. Not writable: falls back to implicit, one notice. Reopening the media prefers it. |
+| Sidecar | `<stem>.sharpcut` next to the first clip, created at the first cut when `autosave_project` is on. Taken names get `-2`, `-3`. Not writable: falls back to implicit, one notice once written. Reopening the media prefers it. |
 | Implicit | `<data>/SharpCut/implicit/<key>.sharpcut`, key hashed from the ordered media identities. |
-| Recovery copy | `<data>/SharpCut/recovery/<id>.ron`: `original` (project file), `base` (hash of that file as the changes found it, if it existed), `saved_unix_ms`, `project` (the format below as a string, media paths absolute). |
+| Recovery copy | `<data>/SharpCut/recovery/<id>.ron`: `original` (project file, also an implicit one), `base` (hash of that file as the changes found it, if it existed), `saved_unix_ms`, `project` (the format below as a string, media paths absolute). |
 | Explicit | Save As, anywhere. |
 
 A project whose first clip is a URL gets no sidecar.

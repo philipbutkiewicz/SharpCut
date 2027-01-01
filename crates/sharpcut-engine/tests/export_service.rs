@@ -57,6 +57,8 @@ impl ExportExecutor for Fake {
                 .map(|encoder| OutputResult {
                     path: plan.outputs[0].path.clone(),
                     bytes: 0,
+                    modified: None,
+                    taken: Vec::new(),
                     parts: vec![(
                         SegmentId(1),
                         PartResult::Failed(MessageKey::ToolEncoderFailed { encoder }),

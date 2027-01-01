@@ -1,10 +1,12 @@
 use sharpcut_media::remote;
 use std::io;
+use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use sharpcut_media::export::chapters::Chapter;
-use sharpcut_media::export::copy::{PartCopy, SourceReader, StreamClock, copy_part};
+use sharpcut_media::export::copy::{PartCopy, PartStats, SourceReader, StreamClock, copy_part};
 use sharpcut_media::export::cutplan::plan_audio_cut;
 use sharpcut_media::export::editlist::trim_edit_list;
 use sharpcut_media::export::join::JoinTrack;
@@ -63,6 +65,8 @@ impl ExportExecutor for MediaExecutor {
             let mut result = OutputResult {
                 path: output.path.clone(),
                 bytes: 0,
+                modified: None,
+                taken: Vec::new(),
                 parts: Vec::new(),
             };
             if report.cancelled || abort {
@@ -97,6 +101,8 @@ impl ExportExecutor for MediaExecutor {
                         report.warnings.push(SOURCE_SHORT);
                     }
                     result.bytes = written.bytes;
+                    result.modified = written.modified;
+                    result.taken = written.taken;
                     result.parts = output
                         .parts
                         .iter()
@@ -131,6 +137,9 @@ impl ExportExecutor for MediaExecutor {
                         Error::Media(e) => e.into(),
                         Error::Changed(clip) => MessageKey::ExportSourceChanged { clip },
                         Error::Key(key) => key,
+                        Error::Io(io::ErrorKind::AlreadyExists) if plan.all_or_none => {
+                            MessageKey::ExportSkippedExisting { name: name.clone() }
+                        }
                         Error::Io(_) => MessageKey::ExportFailed { name: name.clone() },
                     };
                     result.parts = skipped(output);
@@ -141,7 +150,7 @@ impl ExportExecutor for MediaExecutor {
                             p.1 = PartResult::Failed(key.clone());
                         }
                     }
-                    if full {
+                    if full || plan.all_or_none {
                         abort = true;
                         report.error = Some(key);
                     } else if plan.mode == ExportMode::Merge {
@@ -266,6 +275,8 @@ impl<E: Into<Error>> From<E> for Failure {
 struct Written {
     path: PathBuf,
     bytes: u64,
+    modified: Option<SystemTime>,
+    taken: Vec<(usize, Vec<Range<usize>>)>,
     offsets: Vec<i64>,
     short: bool,
 }
@@ -429,7 +440,7 @@ fn write_part(
     muxer: &mut Muxer,
     clock: &mut StreamClock,
     meter: &mut Meter,
-) -> Result<(i64, bool), Error> {
+) -> Result<PartStats, Error> {
     let src = source(plan, part)?;
     unchanged_source(&src)?;
     let stream = |i: usize| {
@@ -452,7 +463,13 @@ fn write_part(
     for &(i, kind) in &src.streams {
         match kind {
             StreamType::Audio => {
-                let cut = plan_audio_cut(stream(i)?, src.origin, part.cut.actual_start, part.end);
+                let cut = plan_audio_cut(
+                    stream(i)?,
+                    src.origin,
+                    part.cut.actual_start,
+                    part.end,
+                    part.joins_before,
+                );
                 audio.push((i, cut));
             }
             StreamType::Subtitle | StreamType::Data => passthrough.push(i),
@@ -496,17 +513,20 @@ fn write_part(
         index: &src.index,
         start: part.cut.actual_start,
         end: part.end,
+        every_packet: plan.all_or_none,
     };
-    let stats = copy_part(&mut reader, &copy, muxer, clock, &cancel, &mut |n| {
-        meter.add(n)
-    })?;
-    let offset = stats
-        .audio_offset_us
-        .iter()
-        .map(|o| o.1)
-        .max_by_key(|o| o.unsigned_abs())
-        .unwrap_or(0);
-    Ok((offset, stats.source_short))
+    Ok(copy_part(
+        &mut reader,
+        &copy,
+        muxer,
+        clock,
+        &cancel,
+        &mut |n| meter.add(n),
+    )?)
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
 }
 
 fn may_write(
@@ -556,6 +576,7 @@ fn write_output(
     let part_path = files.part_path(&output.path)?;
     let mut offsets = Vec::with_capacity(output.parts.len());
     let mut short = false;
+    let mut taken = Vec::new();
     let bytes;
     let length;
     {
@@ -563,13 +584,15 @@ fn write_output(
             Muxer::create_with_metadata(&part_path, plan.container, &specs, &chapters, &metadata)?;
         let mut clock = StreamClock::default();
         for (n, part) in output.parts.iter().enumerate() {
-            let (offset, cut_off) =
+            let stats =
                 write_part(plan, part, &mut muxer, &mut clock, meter).map_err(|error| Failure {
                     part: Some(n),
                     error,
                 })?;
-            offsets.push(offset);
-            short |= cut_off;
+            let offsets_us = stats.audio_offset_us.iter().map(|o| o.1);
+            offsets.push(offsets_us.max_by_key(|o| o.unsigned_abs()).unwrap_or(0));
+            short |= stats.source_short;
+            taken.extend(stats.taken);
         }
         meter.phase(Phase::Finalizing);
         length = clock.position();
@@ -586,8 +609,10 @@ fn write_output(
         plan, output, protected, meter, &mut files, &part_path, &stamps, replace,
     )?;
     Ok(Written {
-        path,
         bytes,
+        modified: modified(&path),
+        path,
+        taken,
         offsets,
         short,
     })
@@ -624,6 +649,7 @@ fn finish(
         files,
         &output.path,
         replace,
+        !plan.all_or_none,
         &plan.protected,
         protected,
     )?)
@@ -764,6 +790,8 @@ fn write_reencoded(
     Ok(Written {
         path,
         bytes,
+        modified: None,
+        taken: Vec::new(),
         offsets: vec![0; output.parts.len()],
         short: stats.source_short,
     })
@@ -773,11 +801,13 @@ fn commit(
     files: &mut OutputSet,
     planned: &Path,
     replace: bool,
+    renumber: bool,
     sources: &[PathBuf],
     queued: &Protected,
 ) -> io::Result<PathBuf> {
     let mut path = planned.to_path_buf();
-    for n in 1..1000 {
+    let tries = if renumber { 1000 } else { 2 };
+    for n in 1..tries {
         if !is_protected(&path, sources) && !queued.contains(&path) {
             match files.commit_to(planned, &path, replace) {
                 Ok(()) => return Ok(path),

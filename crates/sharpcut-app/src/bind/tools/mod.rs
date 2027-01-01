@@ -8,6 +8,7 @@ mod models;
 mod objects;
 pub(crate) mod options;
 mod remux;
+pub(super) mod split;
 mod transcode;
 mod transform;
 
@@ -27,6 +28,7 @@ pub fn bind_all_tools(win: &MainWindow, app: &AppHandle) {
     chapters::bind(win, app);
     remux::bind(win, app);
     batch::bind(win, app);
+    split::bind(win, app);
     merge::bind(win, app);
     transcode::bind(win, app);
     transform::bind(win, app);
@@ -52,6 +54,7 @@ pub fn on_session(win: &MainWindow, event: &SessionEvent) {
     chapters::on_session(win, event);
     remux::on_session(win, event);
     batch::on_session(win, event);
+    split::on_session(win, event);
     objects::on_session(win, event);
 }
 

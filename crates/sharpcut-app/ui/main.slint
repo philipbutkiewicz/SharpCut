@@ -24,6 +24,7 @@ import { DetectState, MarkersState, MarkersPanel } from "detect.slint";
 import { ChaptersState } from "tools/chapters.slint";
 import { RemuxState } from "tools/remux.slint";
 import { BatchState } from "tools/batch.slint";
+import { SplitState } from "tools/split.slint";
 import { MergeState } from "tools/merge.slint";
 import { TranscodeState } from "tools/transcode.slint";
 import { TransformState } from "tools/transform.slint";
@@ -43,6 +44,7 @@ export { DisposalState, DisposalRow } from "disposal.slint";
 export { ChaptersState } from "tools/chapters.slint";
 export { RemuxState, RemuxRow, RemuxIssue } from "tools/remux.slint";
 export { BatchState, BatchRow } from "tools/batch.slint";
+export { SplitState, SplitRow } from "tools/split.slint";
 export { MergeState, MergeTrack, MergeCell } from "tools/merge.slint";
 export { TranscodeState } from "tools/transcode.slint";
 export { TransformState } from "tools/transform.slint";
@@ -58,7 +60,7 @@ export { TrainingState, TrainBox, TrainPart } from "training/training.slint";
 export { WorkingFolderState } from "working_folder.slint";
 export { PrecacheState } from "precache.slint";
 
-export enum DialogId { none, merge, remux, transcode, rotate, crop, resize, batch-export, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, working-folder, precache }
+export enum DialogId { none, merge, remux, transcode, rotate, crop, resize, batch-export, split-videos, chapters-youtube, chapters-csv, detect, objects, models, training, export, settings, shortcuts, update, licenses, about, url, rename, set-start, set-end, go-to, split-every, working-folder, precache }
 
 component VideoImage inherits Rectangle {
     property <bool> turned: AppState.video-rotation == 90 || AppState.video-rotation == 270;
@@ -202,6 +204,8 @@ export component MainWindow inherits Window {
             PrecacheState.close();
         } else if (BatchState.shown) {
             BatchState.close();
+        } else if (SplitState.shown) {
+            SplitState.close();
         } else if (MergeState.shown) {
             MergeState.close();
         } else if (TranscodeState.shown) {
@@ -222,7 +226,7 @@ export component MainWindow inherits Window {
             return DialogId.url;
         }
         if (AppState.segment-dialog != 0) {
-            return AppState.segment-dialog == 1 ? DialogId.rename : AppState.segment-dialog == 2 ? DialogId.set-start : AppState.segment-dialog == 3 ? DialogId.set-end : DialogId.go-to;
+            return AppState.segment-dialog == 1 ? DialogId.rename : AppState.segment-dialog == 2 ? DialogId.set-start : AppState.segment-dialog == 3 ? DialogId.set-end : AppState.segment-dialog == 4 ? DialogId.go-to : DialogId.split-every;
         }
         if (AppState.info-dialog != 0) {
             return AppState.info-dialog == 1 ? DialogId.shortcuts : AppState.info-dialog == 2 ? DialogId.about : AppState.info-dialog == 3 ? DialogId.update : DialogId.licenses;
@@ -248,7 +252,7 @@ export component MainWindow inherits Window {
         if (TransformState.shown) {
             return TransformState.kind == 0 ? DialogId.rotate : TransformState.kind == 1 ? DialogId.crop : DialogId.resize;
         }
-        return BatchState.shown ? DialogId.batch-export : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
+        return BatchState.shown ? DialogId.batch-export : SplitState.shown ? DialogId.split-videos : RemuxState.shown ? DialogId.remux : MergeState.shown ? DialogId.merge : TranscodeState.shown ? DialogId.transcode : ModelsState.shown ? DialogId.models : ObjectsState.shown ? DialogId.objects : TrainingState.shown ? DialogId.training : DialogId.none;
     }
 
     // Training, detection and exports go on without their dialog.
@@ -302,6 +306,8 @@ export component MainWindow inherits Window {
             RemuxState.open();
         } else if (id == DialogId.batch-export) {
             BatchState.open();
+        } else if (id == DialogId.split-videos) {
+            SplitState.open();
         } else if (id == DialogId.transcode) {
             TranscodeState.open();
         } else if (id == DialogId.rotate) {
@@ -348,6 +354,8 @@ export component MainWindow inherits Window {
             AppState.working-folder();
         } else if (id == DialogId.go-to) {
             AppState.go-to-typed-time();
+        } else if (id == DialogId.split-every) {
+            AppState.request-split-every();
         }
     }
 
@@ -564,6 +572,14 @@ export component MainWindow inherits Window {
                     if (!AppState.modal-open) {
                         AppState.split-cut();
                     }
+                }
+            }
+            MenuItem {
+                title: @tr("Split Every…");
+                icon: MenuIcons.scissors;
+                enabled: AppState.split-every-length > 0ms;
+                activated => {
+                    root.choose(DialogId.split-every);
                 }
             }
             MenuItem {
@@ -919,6 +935,13 @@ export component MainWindow inherits Window {
                 icon: MenuIcons.save;
                 activated => {
                     root.choose(DialogId.batch-export);
+                }
+            }
+            MenuItem {
+                title: @tr("Split Videos…");
+                icon: MenuIcons.scissors;
+                activated => {
+                    root.choose(DialogId.split-videos);
                 }
             }
             MenuSeparator { }

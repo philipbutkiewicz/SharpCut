@@ -8,7 +8,7 @@ use crate::error::MediaError;
 
 pub(super) const VPS: u8 = 32;
 pub(super) const SPS: u8 = 33;
-const PPS: u8 = 34;
+pub(super) const PPS: u8 = 34;
 pub(super) const SEI: u8 = 39;
 const DV_RPU: u8 = 62;
 const DV_ENHANCEMENT: u8 = 63;
@@ -280,7 +280,7 @@ fn sei_messages(nal: &[u8]) -> Vec<(u32, Vec<u8>)> {
     messages(&payload(nal))
 }
 
-fn messages(data: &[u8]) -> Vec<(u32, Vec<u8>)> {
+pub(super) fn messages(data: &[u8]) -> Vec<(u32, Vec<u8>)> {
     let mut out = Vec::new();
     let mut at = 0;
     let number = |at: &mut usize| {

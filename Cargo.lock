@@ -4664,7 +4664,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-app"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ash",
  "chrono",
@@ -4695,7 +4695,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-engine"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "cpal",
  "dirs",
@@ -4725,7 +4725,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-media"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "dirs",
  "ffmpeg-next",
@@ -4741,7 +4741,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-ml"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "libc",
@@ -4756,7 +4756,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-net"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "rustls",
  "ureq",
@@ -4764,14 +4764,14 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-previews"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "sharpcut-testmedia"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ffmpeg-next",
  "libc",
@@ -4780,7 +4780,7 @@ dependencies = [
 
 [[package]]
 name = "sharpcut-train"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "libc",
  "png",

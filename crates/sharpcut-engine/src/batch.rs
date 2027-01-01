@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use sharpcut_media::export::index::merge_indexes;
 use sharpcut_media::export::{Container, CutMode};
 use sharpcut_media::{Rational, Timestamp, remote};
 
@@ -10,15 +11,13 @@ use crate::export::location::resolve_dir;
 use crate::export::names::{NameInputs, NameItem, is_protected, name_outputs};
 use crate::export::planner::copy_losses;
 use crate::export::same_source::{container_of_source, resolve_params};
-use crate::export::service::{ExportWork, Probed, scan_source};
+use crate::export::service::{ExportWork, Probed, analyzed, reads, scan_source};
 use crate::export::types::{Consent, ExportMode, ExportRequest, OnExists, OutputLocation};
 use crate::export::{ClipInput, ExportExecutor, PlanInputs, plan, source_container};
-use crate::folder::{is_hidden, natural_cmp};
+use crate::folder::{by_name, file_name, files_under};
 use crate::fs_detect::{profile_or_strictest, system_probe};
 use crate::job::{CancelToken, JobCtx};
-use crate::jobs::{
-    After, AfterMode, JobKind, JobSpec, Protected, Stage, TaskProgress, TaskReport, Work,
-};
+use crate::jobs::{After, AfterMode, JobKind, JobSpec, Protected, TaskProgress, TaskReport, Work};
 use crate::messages::MessageKey;
 use crate::naming::{DEFAULT_CUT_MERGED_TEMPLATE, ExportCounters, SegNameInfo};
 use crate::project::{EndSpec, Project};
@@ -102,10 +101,6 @@ fn is_project(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("sharpcut"))
 }
 
-fn by_name(a: &Path, b: &Path) -> std::cmp::Ordering {
-    natural_cmp(&a.to_string_lossy(), &b.to_string_lossy())
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Listing {
     pub projects: Vec<PathBuf>,
@@ -114,44 +109,11 @@ pub struct Listing {
 
 /// Hidden files and folders and linked folders are left out.
 pub fn list_projects(dir: &Path, subfolders: bool) -> Listing {
-    let mut out = Listing::default();
-    let mut folders = vec![(dir.to_path_buf(), 0)];
-    while let Some((folder, depth)) = folders.pop() {
-        // One unreadable folder must not hide the rest.
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            out.incomplete = true;
-            continue;
-        };
-        for entry in entries {
-            let Ok(entry) = entry else {
-                out.incomplete = true;
-                continue;
-            };
-            if is_hidden(&entry) {
-                continue;
-            }
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else {
-                out.incomplete = true;
-                continue;
-            };
-            if kind.is_dir() {
-                if subfolders && depth < 64 {
-                    folders.push((path, depth + 1));
-                } else {
-                    out.incomplete |= subfolders;
-                }
-            } else if is_project(&path) {
-                match std::fs::metadata(&path) {
-                    Ok(m) if m.is_file() => out.projects.push(path),
-                    Ok(_) => {}
-                    Err(_) => out.incomplete = true,
-                }
-            }
-        }
+    let (projects, incomplete) = files_under(dir, subfolders, is_project);
+    Listing {
+        projects,
+        incomplete,
     }
-    out.projects.sort_by(|a, b| by_name(a, b));
-    out
 }
 
 fn read(path: &Path) -> Option<Project> {
@@ -593,28 +555,9 @@ impl Work for BatchWork {
                 ..TaskReport::default()
             };
         }
-        ctx.progress_now(TaskProgress {
-            transfer: None,
-            fraction: 0.0,
-            stage: Stage::Analyzing,
-            item: 0,
-            items: 1,
-        });
-        let planned = self.plan(ctx);
-        if ctx.cancel_check() {
-            return TaskReport {
-                cancelled: true,
-                ..TaskReport::default()
-            };
-        }
-        let plan = match planned {
-            Ok(plan) => plan,
-            Err(error) => {
-                return TaskReport {
-                    error: Some(error),
-                    ..TaskReport::default()
-                };
-            }
+        let plan = match analyzed(ctx, || self.plan(ctx)) {
+            Ok(planned) => planned,
+            Err(report) => return *report,
         };
         let warnings = plan.warnings.clone();
         let work = Box::new(ExportWork {
@@ -668,7 +611,8 @@ impl BatchWork {
                     .map(|&(start, to)| (start, to.unwrap_or(end)))
                     .filter(|&(start, to)| to > start)
                     .collect();
-                let windows = scan_source(&id.path, Some(probed.clone()), spans, &token)?.windows;
+                let reads = reads(&spans, self.options.cut_mode == CutMode::Keyframe);
+                let windows = scan_source(&id.path, Some(probed.clone()), reads, &token)?.windows;
                 scanned.push((media.id, id, probed, windows));
             }
             durations.push(duration.unwrap_or(Timestamp::new(0, Rational::new(1, 1))));
@@ -695,16 +639,7 @@ impl BatchWork {
             .into_iter()
             .map(|(id, file, probed, windows)| {
                 let parts: Vec<_> = windows.iter().map(|w| &w.1).collect();
-                ClipInput {
-                    id,
-                    path: file.path,
-                    info: probed.info,
-                    index: Arc::new(sharpcut_media::export::index::merge_indexes(&parts)),
-                    params: probed.params,
-                    streams: probed.streams,
-                    size: file.size,
-                    mtime_unix_ms: file.mtime_unix_ms,
-                }
+                probed.clip(id, file, Arc::new(merge_indexes(&parts)))
             })
             .collect();
         let e = &self.settings.export;
@@ -776,12 +711,6 @@ impl BatchWork {
         output.path = path;
         Ok(out)
     }
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

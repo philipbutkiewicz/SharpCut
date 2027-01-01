@@ -8,9 +8,9 @@ use ffmpeg_next as ff;
 
 use crate::ffmpeg_bin;
 
-struct Bits<'a> {
-    data: &'a [u8],
-    at: usize,
+pub(crate) struct Bits<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl Bits<'_> {
@@ -20,31 +20,31 @@ impl Bits<'_> {
         bit == 1
     }
 
-    fn u(&mut self, n: u32) -> u32 {
+    pub(crate) fn u(&mut self, n: u32) -> u32 {
         (0..n).fold(0, |v, _| v << 1 | u32::from(self.bit()))
     }
 
-    fn ue(&mut self) -> u32 {
+    pub(crate) fn ue(&mut self) -> u32 {
         let zeros = (0..).take_while(|_| !self.bit()).count() as u32;
         (1 << zeros) - 1 + self.u(zeros)
     }
 }
 
 #[derive(Default)]
-struct Out(Vec<bool>);
+pub(crate) struct Out(Vec<bool>);
 
 impl Out {
-    fn u(&mut self, value: u32, n: u32) {
+    pub(crate) fn u(&mut self, value: u32, n: u32) {
         self.0.extend((0..n).rev().map(|i| value >> i & 1 == 1));
     }
 
-    fn ue(&mut self, value: u32) {
+    pub(crate) fn ue(&mut self, value: u32) {
         let n = (value + 1).ilog2();
         self.u(0, n);
         self.u(value + 1, n + 1);
     }
 
-    fn finish(mut self, mut from: Bits) -> Vec<u8> {
+    pub(crate) fn finish(mut self, mut from: Bits) -> Vec<u8> {
         let last = from.data.iter().rposition(|b| *b != 0).unwrap();
         let end = last * 8 + 8 - from.data[last].trailing_zeros() as usize;
         while from.at < end {
@@ -58,7 +58,7 @@ impl Out {
     }
 }
 
-fn nals(stream: &[u8]) -> Vec<Vec<u8>> {
+pub(crate) fn nals(stream: &[u8]) -> Vec<Vec<u8>> {
     let mut starts = Vec::new();
     for i in 0..stream.len().saturating_sub(3) {
         if stream[i..i + 3] == [0, 0, 1] {
@@ -85,7 +85,7 @@ fn nals(stream: &[u8]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn write_nal(to: &mut Vec<u8>, nal: &[u8]) {
+pub(crate) fn write_nal(to: &mut Vec<u8>, nal: &[u8]) {
     to.extend([0, 0, 0, 1]);
     let mut zeros = 0;
     for &b in nal {

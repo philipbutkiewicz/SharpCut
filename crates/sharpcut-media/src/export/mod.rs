@@ -11,7 +11,9 @@ pub mod mux;
 pub mod remux;
 pub mod reshape;
 pub mod splice;
+pub mod split;
 pub mod spscrop;
+mod start;
 pub mod streams;
 
 pub type CancelCheck<'a> = &'a (dyn Fn() -> bool + Sync);

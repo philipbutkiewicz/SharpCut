@@ -37,6 +37,8 @@ fn packets(count: i64, gop: i64, size: u32) -> Vec<PacketMeta> {
             key: i % gop == 0,
             discard: false,
             non_idr: false,
+            no_start: false,
+            read_at: None,
             block: None,
         })
         .collect()

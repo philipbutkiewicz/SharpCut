@@ -24,6 +24,7 @@ use crate::open_prompt::{
 };
 use crate::{
     BannerRow, BatchState, InputsState, MainWindow, MergeState, NoticeRow, PromptChoiceRow,
+    SplitState,
 };
 
 const FOLDER_CONFIRM: usize = 200;
@@ -168,7 +169,8 @@ pub(super) fn refresh_title(win: &MainWindow) {
     let (name, implicit, autosave_off) =
         FLOW.with_borrow(|f| (f.name.clone(), f.implicit, f.autosave_off));
     let s = state(win);
-    let title = if claims_autosave(implicit, !autosave_off, &name) {
+    let autosaved = !autosave_off && !app().is_some_and(|a| a.unsaved());
+    let title = if claims_autosave(implicit, autosaved, &name) {
         s.invoke_implicit_title(name.into())
     } else {
         name.into()
@@ -394,10 +396,7 @@ fn answer_save(answer: i32) {
     let quitting = FLOW.with_borrow_mut(|f| std::mem::take(&mut f.asking_to_quit));
     if quitting {
         match answer {
-            1 => {
-                FLOW.with_borrow_mut(|f| f.quit_after_save = true);
-                app.send(UiCommand::Save);
-            }
+            1 => save_and_quit(&app, UiCommand::Save),
             2 => {
                 FLOW.with_borrow_mut(|f| f.discard_on_quit = true);
                 quit();
@@ -427,6 +426,53 @@ fn answer_save(answer: i32) {
     } else {
         app.deliver(cmd, answer == 1);
     }
+}
+
+fn save_and_quit(app: &AppHandle, save: UiCommand) {
+    let unsaved = app.unsaved();
+    FLOW.with_borrow_mut(|f| f.quit_after_save = unsaved);
+    app.send(save);
+    // Autosave got there first, so nothing will report the change.
+    if !unsaved {
+        quit();
+    }
+}
+
+/// `next` and a quit that waited go on once the project is in the chosen file.
+fn save_elsewhere(next: Option<UiCommand>) {
+    let quitting = FLOW.with_borrow_mut(|f| std::mem::take(&mut f.quit_after_save));
+    pick_project_file(move |path| {
+        let (Some(path), Some(app)) = (path, app()) else {
+            return save_dropped();
+        };
+        match next {
+            Some(next) if reopens(&next) => {
+                app.deliver_saving_as(path.clone(), UiCommand::OpenProject(path));
+            }
+            Some(next) => app.deliver_saving_as(path, next),
+            None if quitting => save_and_quit(&app, UiCommand::SaveAs(path)),
+            None => send(UiCommand::SaveAs(path)),
+        }
+    });
+}
+
+/// The video alone would open without the project just saved elsewhere.
+fn reopens(cmd: &UiCommand) -> bool {
+    FLOW.with_borrow(|f| {
+        matches!(cmd, UiCommand::OpenMedia(paths) if paths.iter().eq(f.clips.iter().map(|c| &c.path)))
+    })
+}
+
+fn save_dropped() {
+    super::settings::reload_dropped();
+    FLOW.with_borrow_mut(|f| {
+        f.quit_after_save = false;
+        let (stale, dismissed) = std::mem::take(&mut f.unsaved_banners);
+        if !stale.is_empty() {
+            (f.stale, f.dismissed) = (stale, dismissed);
+        }
+    });
+    refresh_banners();
 }
 
 fn quit() {
@@ -653,8 +699,16 @@ fn drop_on_batch(files: &[PathBuf]) -> bool {
         })
 }
 
+fn drop_on_split(files: &[PathBuf]) -> bool {
+    FLOW.with_borrow(|f| f.win.as_ref().and_then(|w| w.upgrade()))
+        .is_some_and(|w| {
+            w.global::<SplitState>()
+                .invoke_drop_files(path_model(files))
+        })
+}
+
 pub fn drop_files(files: Vec<PathBuf>) {
-    if drop_on_tool(&files) || drop_on_batch(&files) {
+    if drop_on_tool(&files) || drop_on_batch(&files) || drop_on_split(&files) {
         return;
     }
     // More files can arrive while earlier ones are read or the recovery question is up.
@@ -837,9 +891,11 @@ struct DialogTexts {
     relink_media: String,
     open_folder: String,
     open_project: String,
+    #[cfg_attr(test, allow(dead_code))]
     save_project: String,
     video: String,
     projects: String,
+    #[cfg_attr(test, allow(dead_code))]
     project: String,
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     all: String,
@@ -952,6 +1008,20 @@ fn save_name(shown: &str) -> String {
 }
 
 fn save_as() {
+    pick_project_file(|path| {
+        if let Some(path) = path {
+            send(UiCommand::SaveAs(path));
+        }
+    });
+}
+
+#[cfg(test)]
+fn pick_project_file(then: impl FnOnce(Option<PathBuf>) + 'static) {
+    then(FLOW.with_borrow(|f| f.test_pick.clone()));
+}
+
+#[cfg(not(test))]
+fn pick_project_file(then: impl FnOnce(Option<PathBuf>) + 'static) {
     let name = FLOW.with_borrow(|f| save_name(&f.name));
     spawn_dialog(async move {
         let t = dialog_texts();
@@ -961,13 +1031,13 @@ fn save_as() {
             .add_filter(&t.project, &["sharpcut"])
             .save_file()
             .await;
-        if let Some(f) = picked {
+        then(picked.map(|f| {
             let mut path = f.path().to_path_buf();
             if path.extension().is_none() {
                 path.set_extension("sharpcut");
             }
-            send(UiCommand::SaveAs(path));
-        }
+            path
+        }));
     });
 }
 
@@ -1212,21 +1282,15 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
                 app.set_unsaved(*unsaved);
             }
             s.set_project_unsaved(*unsaved);
+            refresh_title(win);
             if !unsaved && FLOW.with_borrow_mut(|f| std::mem::take(&mut f.quit_after_save)) {
                 quit();
             }
         }
-        SessionEvent::Rejected(MessageKey::SessionSaveFailed) => {
-            super::settings::reload_dropped();
-            FLOW.with_borrow_mut(|f| {
-                f.quit_after_save = false;
-                let (stale, dismissed) = std::mem::take(&mut f.unsaved_banners);
-                if !stale.is_empty() {
-                    (f.stale, f.dismissed) = (stale, dismissed);
-                }
-            });
-            refresh_banners();
-        }
+        SessionEvent::Rejected(
+            MessageKey::SessionSaveFailed | MessageKey::SessionProjectNewer { save: true },
+        ) => save_dropped(),
+        SessionEvent::SaveAsNeeded(next) => save_elsewhere(next.as_deref().cloned()),
         SessionEvent::Recovery(offer) => {
             if let Some(offer) = offer {
                 s.set_recovery_name(offer.name.as_str().into());
@@ -2054,6 +2118,444 @@ mod tests {
         assert_eq!(FLOW.with_borrow(|f| f.quits), 1, "not before it is saved");
         on_event(&win, &SessionEvent::Unsaved(false));
         assert_eq!(FLOW.with_borrow(|f| f.quits), 2);
+        app.shutdown();
+    }
+
+    #[test]
+    fn a_save_as_without_a_file_brings_the_banners_back() {
+        let (win, app, tapped) = bound();
+        on_event(&win, &SessionEvent::Unsaved(true));
+        FLOW.with_borrow_mut(|f| f.stale = vec![(ClipId(1), Staleness::MediaChanged)]);
+        send(UiCommand::Close);
+        state(&win).invoke_save_answer(1);
+        assert!(FLOW.with_borrow(|f| f.stale.is_empty()));
+        tapped.lock().unwrap().clear();
+        let next = Some(Box::new(UiCommand::Close));
+        on_event(&win, &SessionEvent::SaveAsNeeded(next));
+        assert_eq!(FLOW.with_borrow(|f| f.stale.len()), 1);
+        assert!(tapped.lock().unwrap().is_empty());
+        app.shutdown();
+    }
+
+    #[test]
+    fn a_save_refused_for_a_newer_project_does_not_quit_later() {
+        let (win, app, _) = bound();
+        on_event(&win, &SessionEvent::Unsaved(true));
+        assert!(!crate::bind::tools::may_quit(&win));
+        state(&win).invoke_save_answer(1);
+        let refused = MessageKey::SessionProjectNewer { save: true };
+        on_event(&win, &SessionEvent::Rejected(refused));
+        on_event(&win, &SessionEvent::Unsaved(false));
+        assert_eq!(FLOW.with_borrow(|f| f.quits), 0);
+        app.shutdown();
+    }
+
+    /// A real session whose cut could not be saved: a file is where the folder should be.
+    struct Failing {
+        win: MainWindow,
+        app: AppHandle,
+        events: std::sync::Arc<std::sync::Mutex<Vec<SessionEvent>>>,
+        dir: tempfile::TempDir,
+        segments: usize,
+        open: PathBuf,
+        explicit: Option<PathBuf>,
+        refused: usize,
+    }
+
+    impl Failing {
+        fn new() -> Failing {
+            Failing::with(false, |f, _| {
+                std::fs::write(f.implicit(), "in the way").unwrap();
+            })
+        }
+
+        /// `spoil` gets the video and leaves autosave no place.
+        fn with(autosave: bool, spoil: impl FnOnce(&Failing, &Path)) -> Failing {
+            let win = MainWindow::new().unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let config = dir.path().join("cfg");
+            std::fs::create_dir_all(&config).unwrap();
+            std::fs::create_dir_all(dir.path().join("data")).unwrap();
+            let settings = sharpcut_engine::settings::Settings {
+                autosave_project: autosave,
+                ..Default::default()
+            };
+            settings
+                .save(&sharpcut_engine::settings::settings_path(&config))
+                .unwrap();
+            let events: std::sync::Arc<std::sync::Mutex<Vec<SessionEvent>>> = Default::default();
+            let seen = events.clone();
+            let app = AppHandle::start(
+                crate::app::AppDirs {
+                    config,
+                    data: dir.path().join("data"),
+                },
+                std::sync::Arc::new(NoVideo),
+                Box::new(sharpcut_engine::audio::NullBackend::new()),
+                Box::new(move |e| seen.lock().unwrap().push(e)),
+            );
+            reset(false);
+            bind_project(&win, &app);
+            let mut f = Failing {
+                win,
+                app,
+                events,
+                dir,
+                segments: 0,
+                open: PathBuf::new(),
+                explicit: None,
+                refused: 0,
+            };
+            let media = f.video("a.mp4");
+            spoil(&f, &media);
+            f.app.send(UiCommand::OpenMedia(vec![media.clone()]));
+            f.until("the video", |f| f.open == media);
+            f.app.send(UiCommand::InsertCut);
+            f.until("unsaved", |f| f.app.unsaved());
+            f
+        }
+
+        fn video(&self, name: &str) -> PathBuf {
+            use sharpcut_testmedia::{Cont, Kind, generate};
+            let path = std::fs::canonicalize(self.dir.path()).unwrap().join(name);
+            std::fs::copy(&generate(Kind::ClosedGop, Cont::Mp4).path, &path).unwrap();
+            path
+        }
+
+        fn implicit(&self) -> PathBuf {
+            self.dir.path().join("data").join("implicit")
+        }
+
+        fn unblock(&self) {
+            std::fs::remove_file(self.implicit()).unwrap();
+        }
+
+        fn pump(&mut self) {
+            let events: Vec<SessionEvent> = self.events.lock().unwrap().drain(..).collect();
+            for e in events {
+                match &e {
+                    SessionEvent::SegmentsChanged(s, _) => {
+                        self.segments = s.len();
+                        let clip = FLOW.with_borrow(|f| f.clips.first().map(|c| c.path.clone()));
+                        self.open = clip.unwrap_or_default();
+                    }
+                    SessionEvent::ProjectState(i) => {
+                        self.explicit = i.explicit_path.clone();
+                        if i.clips.is_empty() {
+                            self.open = PathBuf::new();
+                        }
+                    }
+                    SessionEvent::Rejected(_) => self.refused += 1,
+                    _ => {}
+                }
+                on_event(&self.win, &e);
+            }
+        }
+
+        fn until(&mut self, what: &str, is: impl Fn(&Failing) -> bool) {
+            let end = Instant::now() + Duration::from_secs(20);
+            loop {
+                self.pump();
+                if is(self) {
+                    return;
+                }
+                assert!(Instant::now() < end, "no {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn asked(&self) -> bool {
+            state(&self.win).get_save_question()
+        }
+
+        fn answer(&self, answer: i32) {
+            assert!(self.asked());
+            state(&self.win).invoke_save_answer(answer);
+            assert!(!self.asked());
+        }
+
+        fn quits(&self) -> usize {
+            FLOW.with_borrow(|f| f.quits)
+        }
+
+        /// Segments of the only project file in the folder.
+        fn saved(&self, folder: &Path) -> Option<usize> {
+            let mut files = std::fs::read_dir(folder).ok()?;
+            let file = files.find_map(|e| {
+                let path = e.unwrap().path();
+                has_project_extension(&path).then_some(path)
+            })?;
+            let project = sharpcut_engine::project::Project::read(&file).unwrap();
+            Some(project.segments.len())
+        }
+
+        fn pick(&self, name: &str) -> PathBuf {
+            let path = self.dir.path().join(name);
+            FLOW.with_borrow_mut(|f| f.test_pick = Some(path.clone()));
+            path
+        }
+
+        fn other_project(&self) -> PathBuf {
+            let folder = self.dir.path().join("other");
+            std::fs::create_dir_all(&folder).unwrap();
+            let path = folder.join("p.sharpcut");
+            let text = format!(
+                "(format_version: 1, clips: [(id: 0, path: {:?}, size: 1, mtime_unix_ms: 1)], segments: [])",
+                self.video("b.mp4").to_string_lossy()
+            );
+            std::fs::write(&path, text).unwrap();
+            path
+        }
+
+        fn leave(&self, how: &str) {
+            let s = state(&self.win);
+            match how {
+                "media" => send(UiCommand::OpenMedia(vec![self.video("b.mp4")])),
+                "folder" => send(UiCommand::OpenFolder {
+                    files: vec![self.video("b.mp4")],
+                    skipped: 0,
+                    add: false,
+                }),
+                "project" => send(UiCommand::OpenProject(self.other_project())),
+                "recent" => {
+                    let project = self.other_project();
+                    FLOW.with_borrow_mut(|f| f.recents = vec![project]);
+                    s.invoke_open_recent(0);
+                }
+                "address" => self.app.send(UiCommand::OpenUrl {
+                    url: "http://127.0.0.1:1/x.mp4".into(),
+                    credentials: None,
+                    add: false,
+                    download: false,
+                }),
+                "close" => {
+                    s.set_media_open(true);
+                    s.invoke_close_file();
+                }
+                _ => unreachable!("{how}"),
+            }
+        }
+
+        fn settle(&mut self) {
+            std::thread::sleep(Duration::from_millis(200));
+            self.pump();
+        }
+    }
+
+    impl Drop for Failing {
+        fn drop(&mut self) {
+            self.app.shutdown();
+        }
+    }
+
+    #[test]
+    fn after_a_failed_autosave_everything_that_replaces_the_project_asks() {
+        i_slint_backend_testing::init_no_event_loop();
+        for how in ["media", "folder", "project", "recent", "address", "close"] {
+            for answer in ["cancel", "no file chosen", "discard", "save", "save as"] {
+                let what = format!("{how}: {answer}");
+                let mut f = Failing::new();
+                let own = f.implicit();
+                let folder = f.dir.path().to_path_buf();
+                f.leave(how);
+                assert!(f.asked(), "{what}");
+                let refused = f.refused;
+                match answer {
+                    "cancel" => f.answer(0),
+                    "discard" => f.answer(2),
+                    "save" => {
+                        f.unblock();
+                        f.answer(1);
+                    }
+                    "save as" => {
+                        f.pick("mine.sharpcut");
+                        f.answer(1);
+                    }
+                    _ => f.answer(1),
+                }
+                if ["cancel", "no file chosen"].contains(&answer) {
+                    f.settle();
+                    assert_eq!(f.open.file_name().unwrap(), "a.mp4", "{what}");
+                    assert!(f.segments == 1 && f.app.unsaved(), "{what}");
+                    assert_eq!((f.refused, f.app.answering()), (refused, false), "{what}");
+                    continue;
+                }
+                match how {
+                    // It cannot be reached.
+                    "address" => f.until(&what, |f| f.refused > refused),
+                    "close" => f.until(&what, |f| f.open.as_os_str().is_empty()),
+                    _ => f.until(&what, |f| f.open.ends_with("b.mp4")),
+                }
+                assert!(!f.asked(), "{what}: asked twice");
+                match answer {
+                    "save" => assert_eq!(f.saved(&own), Some(1), "{what}"),
+                    "save as" => assert_eq!(f.saved(&folder), Some(1), "{what}"),
+                    _ => assert_eq!(f.saved(&folder), None, "{what}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn after_a_failed_autosave_quitting_asks() {
+        i_slint_backend_testing::init_no_event_loop();
+        let mut f = Failing::new();
+        let quit = |f: &Failing| assert!(!crate::bind::tools::may_quit(&f.win));
+        quit(&f);
+        f.answer(0);
+        quit(&f);
+        f.answer(1);
+        f.settle();
+        assert_eq!(f.quits(), 0, "no file was chosen");
+        quit(&f);
+        f.answer(2);
+        assert_eq!(f.quits(), 1);
+    }
+
+    #[test]
+    fn quitting_asks_beside_a_newer_implicit_project() {
+        use sharpcut_engine::store::{MediaIdentity, ProjectStore};
+        i_slint_backend_testing::init_no_event_loop();
+        let mut newer = PathBuf::new();
+        let mut f = Failing::with(false, |f, video| {
+            let id = MediaIdentity::of(video).unwrap();
+            newer = ProjectStore::new(f.dir.path().join("data")).implicit_path(&[id]);
+            std::fs::create_dir_all(f.implicit()).unwrap();
+            std::fs::write(&newer, "(format_version: 2)").unwrap();
+        });
+        assert!(!crate::bind::tools::may_quit(&f.win));
+        f.answer(1);
+        f.settle();
+        assert_eq!(f.quits(), 0);
+        assert!(!crate::bind::tools::may_quit(&f.win));
+        f.answer(2);
+        assert_eq!(f.quits(), 1);
+        f.app.shutdown();
+        let text = std::fs::read_to_string(newer).unwrap();
+        assert_eq!(text, "(format_version: 2)");
+    }
+
+    /// The permission bits mean nothing to root.
+    #[cfg(unix)]
+    #[test]
+    fn quitting_asks_when_both_folders_are_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        i_slint_backend_testing::init_no_event_loop();
+        let mode = |path: &Path, bits| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        let probe = tempfile::tempdir().unwrap();
+        mode(probe.path(), 0o555);
+        if std::fs::write(probe.path().join("probe"), "").is_ok() {
+            return;
+        }
+        let mut f = Failing::with(true, |f, _| {
+            mode(&f.dir.path().join("data"), 0o555);
+            mode(f.dir.path(), 0o555);
+        });
+        let quit = |f: &Failing| assert!(!crate::bind::tools::may_quit(&f.win));
+        quit(&f);
+        f.answer(1);
+        f.settle();
+        assert_eq!(f.quits(), 0, "no file was chosen");
+        quit(&f);
+        mode(f.dir.path(), 0o755);
+        mode(&f.dir.path().join("data"), 0o755);
+        f.answer(1);
+        f.until("quit", |f| f.quits() == 1);
+        assert_eq!(f.saved(&f.implicit()), Some(1));
+    }
+
+    #[test]
+    fn quitting_goes_on_after_a_save_into_a_chosen_file() {
+        i_slint_backend_testing::init_no_event_loop();
+        let mut f = Failing::new();
+        f.pick("mine.sharpcut");
+        assert!(!crate::bind::tools::may_quit(&f.win));
+        f.answer(1);
+        f.until("quit", |f| f.quits() == 1);
+        assert_eq!(f.saved(f.dir.path()), Some(1));
+    }
+
+    #[test]
+    fn quitting_goes_on_after_a_save_that_works_again() {
+        i_slint_backend_testing::init_no_event_loop();
+        // Before autosave tries again, and after it did.
+        for late in [false, true] {
+            let mut f = Failing::new();
+            assert!(!crate::bind::tools::may_quit(&f.win));
+            f.unblock();
+            if late {
+                f.until("autosave", |f| !f.app.unsaved());
+            }
+            f.answer(1);
+            f.until("quit", |f| f.quits() == 1);
+            assert_eq!(f.saved(&f.implicit()), Some(1));
+        }
+    }
+
+    #[test]
+    fn a_save_that_fails_again_stays_and_does_not_quit_later() {
+        i_slint_backend_testing::init_no_event_loop();
+        let mut f = Failing::new();
+        let path = f.dir.path().join("mine.sharpcut");
+        f.app.send(UiCommand::SaveAs(path.clone()));
+        f.until("saved", |f| !f.app.unsaved());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir_all(path.join("in the way")).unwrap();
+        let autosave = |on| sharpcut_engine::settings::Settings {
+            autosave_project: on,
+            ..Default::default()
+        };
+        f.app.send(UiCommand::UpdateSettings(autosave(true)));
+        f.app.send(UiCommand::ClearSegments);
+        f.until("unsaved", |f| f.app.unsaved());
+        assert!(!crate::bind::tools::may_quit(&f.win));
+        let refused = f.refused;
+        f.answer(1);
+        f.until("refusal", |f| f.refused > refused);
+        std::fs::remove_dir_all(&path).unwrap();
+        f.until("autosave", |f| !f.app.unsaved());
+        assert_eq!(f.quits(), 0);
+        assert!(crate::bind::tools::may_quit(&f.win));
+        assert_eq!(f.saved(f.dir.path()), Some(0));
+    }
+
+    #[test]
+    fn reopening_the_video_after_save_as_opens_the_file_that_was_chosen() {
+        i_slint_backend_testing::init_no_event_loop();
+        let mut f = Failing::new();
+        let path = f.pick("mine.sharpcut");
+        let before = f.app.replaced();
+        send(UiCommand::OpenMedia(vec![f.open.clone()]));
+        f.answer(1);
+        f.until("saved", |f| !f.app.unsaved());
+        f.settle();
+        f.until("reopened", |f| f.open.ends_with("a.mp4"));
+        assert!(f.app.replaced() > before);
+        assert_eq!((f.segments, f.explicit.clone()), (1, Some(path)));
+    }
+
+    #[test]
+    fn the_title_claims_no_autosave_while_it_fails() {
+        let (win, app, _) = bound();
+        let s = state(&win);
+        on_event(
+            &win,
+            &SessionEvent::ProjectState(ProjectInfo {
+                explicit_path: None,
+                clips: vec![clip(0, "/v/a.mp4")],
+                needs_relink: false,
+                audio_track: None,
+                working_folder: None,
+            }),
+        );
+        let claimed = s.get_project_title();
+        on_event(&win, &SessionEvent::Unsaved(true));
+        assert_eq!(s.get_project_title(), "a.mp4");
+        on_event(&win, &SessionEvent::Unsaved(false));
+        assert_eq!(s.get_project_title(), claimed);
+        assert_ne!(claimed, "a.mp4");
         app.shutdown();
     }
 

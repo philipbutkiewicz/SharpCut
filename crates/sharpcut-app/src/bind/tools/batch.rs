@@ -431,8 +431,8 @@ fn update_start(win: &MainWindow) {
     );
 }
 
-fn common_folder(plan: &BatchPlan) -> PathBuf {
-    let mut folders = plan.items.iter().filter_map(|i| i.project.parent());
+pub(super) fn common_folder<'a>(files: impl Iterator<Item = &'a Path>) -> PathBuf {
+    let mut folders = files.filter_map(Path::parent);
     let Some(first) = folders.next() else {
         return PathBuf::new();
     };
@@ -443,7 +443,7 @@ fn common_folder(plan: &BatchPlan) -> PathBuf {
 }
 
 fn rows(plan: &BatchPlan) -> Vec<BatchRow> {
-    let common = common_folder(plan);
+    let common = common_folder(plan.items.iter().map(|i| i.project.as_path()));
     plan.items
         .iter()
         .map(|i| {
@@ -516,9 +516,10 @@ fn start(win: &MainWindow) {
         return;
     };
     plan.options.after = crate::bind::after::mode(s.get_after());
-    send(BatchCommand::Start(Box::new(plan)));
     close(win);
+    // Before Start: opening the panel saves the UI's settings, which would undo what Start stores.
     win.global::<JobsState>().invoke_open();
+    send(BatchCommand::Start(Box::new(plan)));
 }
 
 pub fn on_session(win: &MainWindow, event: &SessionEvent) {

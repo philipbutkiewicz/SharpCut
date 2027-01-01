@@ -260,7 +260,7 @@ impl<'a> Check<'a> {
                 }
                 StreamType::Attachment if !fits() => self.not_carried(s),
                 // Written anew from the chapters.
-                StreamType::Data if is_chapter_track(input, s) => {}
+                StreamType::Data if is_chapter_track(&input.media, s) => {}
                 StreamType::Data => self.not_carried(s),
                 StreamType::AttachedPic | StreamType::Attachment => {}
             }

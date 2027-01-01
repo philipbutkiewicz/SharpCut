@@ -213,6 +213,10 @@ msgstr "ファイルを追加またはドロップ"
 msgid "Add or drop projects"
 msgstr "プロジェクトを追加またはドロップ"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Add or drop videos"
+msgstr "動画を追加またはドロップ"
+
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Add projects"
 msgstr "プロジェクトを追加"
@@ -257,6 +261,10 @@ msgstr "すべてのフレーム"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Already exported"
 msgstr "書き出し済み"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Already split"
+msgstr "分割済み"
 
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Already used by {}"
@@ -1514,6 +1522,10 @@ msgctxt "side"
 msgid "Left"
 msgstr "左"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Length"
+msgstr "長さ"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "ライセンス"
@@ -2098,6 +2110,14 @@ msgstr "既存のファイルを上書き"
 msgid "Padding value"
 msgstr "パディング値"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Part length in minutes"
+msgstr "各部分の長さ (分)"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Parts"
+msgstr "分割数"
+
 #: crates/sharpcut-app/ui/open_url.slint
 msgid "Password"
 msgstr "パスワード"
@@ -2154,7 +2174,7 @@ msgstr "メディアプレビューを事前作成…"
 msgid "Pre-cache media previews"
 msgstr "メディアプレビューを事前作成"
 
-#: crates/sharpcut-app/ui/export_dialog.slint
+#: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Preparing…"
 msgstr "準備中…"
 
@@ -2657,6 +2677,10 @@ msgstr "セグメント"
 msgid "Segments imported from {name}"
 msgstr "{name} からセグメントを読み込みました"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Segments: {}"
+msgstr "セグメント: {}"
+
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgid "Select all"
 msgstr "すべて選択"
@@ -2725,6 +2749,10 @@ msgstr "セットアップ"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Setup is already running in another window."
 msgstr "セットアップは別のウィンドウですでに実行中です。"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Several video tracks"
+msgstr "映像トラックが複数"
 
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "Shape"
@@ -2870,13 +2898,34 @@ msgstr "速度"
 msgid "Speed must be 0.25 to 4"
 msgstr "速度は 0.25 から 4 の範囲で指定してください"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgctxt "action"
+msgid "Split"
+msgstr "分割"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Split Cut"
 msgstr "カットを分割"
 
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Every…"
+msgstr "一定間隔で分割…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Videos…"
+msgstr "動画を分割…"
+
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Split cut"
 msgstr "カットを分割"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Split every"
+msgstr "一定間隔で分割"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Split videos"
+msgstr "動画を分割"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Standard deviation"
@@ -3248,6 +3297,10 @@ msgstr "出力ファイルを書き込めませんでした"
 msgid "The output may be too large for the destination"
 msgstr "出力が保存先には大きすぎる可能性があります"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitIncomplete)
+msgid "The parts did not hold the whole video"
+msgstr "分割した部分を合わせても動画全体になりませんでした"
+
 #: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
 msgid ""
 "The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
@@ -3366,9 +3419,17 @@ msgstr "設定を保存できませんでした"
 msgid "The source file has no usable name"
 msgstr "元のファイルに使用できる名前がありません"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitJumpsBack)
+msgid "The timestamps jump back, remux the video first"
+msgstr "タイムスタンプが巻き戻ります。先に動画を再多重化してください"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The tools are {} to download and take {} on disk."
 msgstr "ツールはダウンロード {}、ディスク使用量 {} です。"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTracksChange)
+msgid "The tracks change midway, so the video cannot be split without damage"
+msgstr "途中でトラックが変わるため、動画を壊さずに分割できません"
 
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The video cannot be read."
@@ -3390,9 +3451,17 @@ msgstr "動画を開けませんでした"
 msgid "The video could not be read."
 msgstr "動画を読み込めませんでした。"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitNoKeyframe)
+msgid "The video has no keyframe to split at"
+msgstr "動画に分割できるキーフレームがありません"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
 msgid "The video is still opening"
 msgstr "動画をまだ開いています"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTooShort)
+msgid "The video is too short to split"
+msgstr "動画が短すぎて分割できません"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
@@ -3438,6 +3507,10 @@ msgstr "このメディアは書き出せません"
 msgid "This model is already installed."
 msgstr "このモデルはインストール済みです。"
 
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectNewer)
+msgid "This project was made with a newer version of SharpCut"
+msgstr "このプロジェクトは新しいバージョンの SharpCut で作成されています"
+
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "This takes longer and loses some quality."
 msgstr "時間がかかり、画質が少し落ちます。"
@@ -3465,6 +3538,10 @@ msgstr "フルスクリーンを切り替え"
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Toggle full screen"
 msgstr "フルスクリーンを切り替え"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Too short"
+msgstr "長さ不足"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
@@ -4130,6 +4207,10 @@ msgstr "{} / {} 件を選択"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "{} of {} to export"
 msgstr "{} / {} 件を書き出し"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "{} of {} to split"
+msgstr "{} / {} 件を分割"
 
 #: crates/sharpcut-app/ui/precache.slint
 msgid "{} of {}: {}"

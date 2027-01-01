@@ -858,3 +858,313 @@ fn a_panic_while_replacing_after_discard_keeps_the_copy_armed() {
     drop(app);
     assert_eq!(d.copies(), [copy]);
 }
+
+/// A project of format 2 with a field this version does not know.
+fn newer(media: &Path) -> String {
+    format!(
+        "(format_version: 2, clips: [(id: 0, path: {:?}, size: 1, mtime_unix_ms: 1, turn: Quarter(1))], segments: [], output_fit: Fit(bars: Black))",
+        media.to_string_lossy()
+    )
+}
+
+#[test]
+fn a_copy_of_a_newer_version_is_neither_offered_nor_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let media = dir.join("a.mp4");
+    let text = format!(
+        "(original: {:?}, base: None, saved_unix_ms: 1, project: {:?})",
+        dir.join("p.sharpcut").to_string_lossy(),
+        newer(&media)
+    );
+    let copy = dir.join("1-new.ron");
+    fs::write(&copy, &text).unwrap();
+    assert!(orphans(dir).is_empty());
+    assert_eq!(fs::read_to_string(&copy).unwrap(), text);
+}
+
+#[test]
+fn a_restore_does_not_write_over_a_project_that_turned_newer() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let first = App::gui(&d);
+    unsaved(&first, &d);
+    drop(first);
+    let theirs = newer(&d.media);
+    fs::write(d.project(), &theirs).unwrap();
+
+    let app = restore(&d);
+    let m = app.mark();
+    app.send(UiCommand::Save);
+    app.wait(m, "failed save", |e| {
+        let newer = MessageKey::SessionProjectNewer { save: true };
+        matches!(e, SessionEvent::Rejected(k) if *k == newer).then_some(())
+    });
+    drop(app);
+    assert_eq!(fs::read_to_string(d.project()).unwrap(), theirs);
+    assert!(!backup(&d).exists());
+    assert_eq!(d.copies().len(), 1, "the changes stay recoverable");
+}
+
+const AUTOSAVE: MessageKey = MessageKey::SessionAutosaveFailed;
+
+impl App {
+    fn wait_unsaved(&self, mark: usize, on: bool) {
+        self.wait(mark, "unsaved", |e| {
+            matches!(e, SessionEvent::Unsaved(u) if *u == on).then_some(())
+        });
+    }
+
+    fn explicit(&self) -> Option<PathBuf> {
+        let events = self.events.lock().unwrap();
+        events.iter().rev().find_map(|e| match e {
+            SessionEvent::ProjectState(i) => Some(i.explicit_path.clone()),
+            _ => None,
+        })?
+    }
+
+    fn segments_now(&self) -> usize {
+        let events = self.events.lock().unwrap();
+        let last = events.iter().rev().find_map(|e| match e {
+            SessionEvent::SegmentsChanged(s, _) => Some(s.len()),
+            _ => None,
+        });
+        last.unwrap()
+    }
+}
+
+/// A folder where a file should be: neither read nor replaced.
+fn block(path: &Path) {
+    let _ = fs::remove_file(path);
+    fs::create_dir_all(path.join("in the way")).unwrap();
+}
+
+/// An open video whose cut found no place to be saved in: a file is in the way.
+fn nowhere_to_save(app: &App, d: &Dirs) -> PathBuf {
+    let blocker = d.data.join("implicit");
+    fs::write(&blocker, "in the way").unwrap();
+    app.open(UiCommand::OpenMedia(vec![d.media.clone()]));
+    let m = app.mark();
+    app.cut(1000, 2000);
+    app.wait_unsaved(m, true);
+    blocker
+}
+
+fn implicit_segments(d: &Dirs) -> Option<usize> {
+    let file = fs::read_dir(d.data.join("implicit")).ok()?.next()?;
+    let project = Project::read(&file.unwrap().path()).ok()?;
+    Some(project.segments.len())
+}
+
+#[test]
+fn a_failed_autosave_counts_as_unsaved_until_one_works() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, true);
+    let app = App::gui(&d);
+    unsaved(&app, &d);
+    assert!(wait_until(WAIT, || segments_on_disk(&d) == 1));
+    app.cut(3000, 4000);
+    assert!(wait_until(WAIT, || segments_on_disk(&d) == 2));
+    let asked = |e: &SessionEvent| matches!(e, SessionEvent::Unsaved(_));
+    assert!(!app.events.lock().unwrap().iter().any(asked));
+
+    block(&d.project());
+    let m = app.mark();
+    app.cut(5000, 6000);
+    app.wait_unsaved(m, true);
+    let copy = copy_appears(&d);
+    assert_eq!(times_rejected(&app, AUTOSAVE), 1);
+    let first = fs::read(&copy).unwrap();
+    sleep(Duration::from_millis(2500));
+    assert_eq!(fs::read(&copy).unwrap(), first, "written again by a retry");
+
+    fs::remove_dir_all(d.project()).unwrap();
+    app.wait_unsaved(m, false);
+    assert_eq!(segments_on_disk(&d), 3);
+    no_copy(&d);
+}
+
+#[test]
+fn a_failed_autosave_is_told_once_for_each_opened_project() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let app = App::gui(&d);
+    nowhere_to_save(&app, &d);
+    app.cut(3000, 4000);
+    sleep(SETTLE);
+    assert_eq!(times_rejected(&app, AUTOSAVE), 1);
+    let m = app.mark();
+    app.open(discarding(UiCommand::OpenMedia(vec![
+        generate(Sample::AvSecond).path.clone(),
+    ])));
+    app.wait_unsaved(m, false);
+    app.cut(1000, 2000);
+    app.wait_unsaved(m, true);
+    assert_eq!(times_rejected(&app, AUTOSAVE), 2);
+}
+
+#[test]
+fn a_save_without_a_file_to_write_asks_for_one() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let app = App::gui(&d);
+    nowhere_to_save(&app, &d);
+    let m = app.mark();
+    app.send(UiCommand::Save);
+    app.wait(m, "save as", |e| {
+        matches!(e, SessionEvent::SaveAsNeeded(None)).then_some(())
+    });
+    let m = app.mark();
+    app.send(UiCommand::SaveThen(Box::new(UiCommand::Close)));
+    let next = app.wait(m, "save as", |e| match e {
+        SessionEvent::SaveAsNeeded(next) => next.clone(),
+        _ => None,
+    });
+    assert!(matches!(*next, UiCommand::Close));
+    assert_eq!(app.segments_now(), 1, "still open");
+
+    let taken = d.project().with_file_name("taken.sharpcut");
+    block(&taken);
+    let m = app.mark();
+    app.send(UiCommand::SaveAsThen(taken, next.clone()));
+    app.wait(m, "refusal", |e| {
+        matches!(e, SessionEvent::Rejected(MessageKey::SessionSaveFailed)).then_some(())
+    });
+    assert_eq!(app.segments_now(), 1, "still open");
+    app.send(UiCommand::SaveAsThen(d.project(), next));
+    app.wait_unsaved(m, false);
+    assert_eq!(app.segments_now(), 0);
+    assert_eq!(segments_on_disk(&d), 1);
+    no_copy(&d);
+}
+
+#[test]
+fn a_save_goes_on_once_the_apps_own_file_can_be_written() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let app = App::gui(&d);
+    let blocker = nowhere_to_save(&app, &d);
+    fs::remove_file(blocker).unwrap();
+    app.open(UiCommand::SaveThen(Box::new(UiCommand::Close)));
+    assert_eq!(app.segments_now(), 0);
+    assert_eq!(implicit_segments(&d), Some(1));
+    let needed = |e: &SessionEvent| matches!(e, SessionEvent::SaveAsNeeded(_));
+    assert!(!app.events.lock().unwrap().iter().any(needed));
+    no_copy(&d);
+}
+
+#[test]
+fn changes_autosave_could_not_write_are_offered_at_the_next_start() {
+    let s = generate(Sample::AvH264);
+    // Without waiting for the failure, and after it.
+    for settled in [false, true] {
+        let d = dirs(&s, true);
+        let first = App::gui(&d);
+        unsaved(&first, &d);
+        assert!(wait_until(WAIT, || segments_on_disk(&d) == 1));
+        let before = fs::read(d.project()).unwrap();
+        block(&d.project());
+        let m = first.mark();
+        first.cut(3000, 4000);
+        if settled {
+            first.wait_unsaved(m, true);
+        }
+        drop(first);
+        assert_eq!(d.copies().len(), 1, "{settled}");
+        fs::remove_dir_all(d.project()).unwrap();
+        fs::write(d.project(), before).unwrap();
+
+        let app = restore(&d);
+        assert_eq!(app.segments_now(), 2);
+        assert!(wait_until(WAIT, || segments_on_disk(&d) == 2));
+        no_copy(&d);
+    }
+}
+
+#[test]
+fn changes_without_a_project_file_are_offered_under_the_videos_name() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let first = App::gui(&d);
+    let blocker = nowhere_to_save(&first, &d);
+    drop(first);
+    assert_eq!(d.copies().len(), 1);
+    fs::remove_file(blocker).unwrap();
+
+    let app = App::gui(&d);
+    assert_eq!(app.offer(0).expect("offered").name, "a");
+    app.open(UiCommand::Recover(RecoveryAnswer::Restore));
+    assert_eq!((app.segments_now(), app.explicit()), (1, None));
+    assert!(wait_until(WAIT, || implicit_segments(&d) == Some(1)));
+    no_copy(&d);
+    let events = app.events.lock().unwrap();
+    let recent = |e: &SessionEvent| matches!(e, SessionEvent::Recents(r) if !r.is_empty());
+    assert!(!events.iter().any(recent), "not a file the user knows");
+}
+
+#[test]
+fn an_open_that_fails_after_a_discard_leaves_autosave_trying() {
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, false);
+    let app = App::gui(&d);
+    let blocker = nowhere_to_save(&app, &d);
+    let m = app.mark();
+    app.send(discarding(UiCommand::OpenProject(d.data.join("none"))));
+    app.wait(m, "refusal", |e| {
+        matches!(e, SessionEvent::Rejected(_)).then_some(())
+    });
+    assert_eq!(d.copies().len(), 1);
+    fs::remove_file(blocker).unwrap();
+    app.wait_unsaved(m, false);
+    assert_eq!(implicit_segments(&d), Some(1));
+}
+
+#[test]
+fn a_discard_after_a_failed_autosave_leaves_nothing_behind() {
+    let s = generate(Sample::AvH264);
+    for quit in [true, false] {
+        let d = dirs(&s, false);
+        let app = App::gui(&d);
+        let blocker = nowhere_to_save(&app, &d);
+        copy_appears(&d);
+        fs::remove_file(blocker).unwrap();
+        if quit {
+            app.send(UiCommand::DiscardChanges);
+        } else {
+            app.send(discarding(UiCommand::Close));
+        }
+        drop(app);
+        assert!(d.copies().is_empty(), "{quit}");
+        assert_eq!(implicit_segments(&d), None, "{quit}");
+    }
+}
+
+/// The permission bits mean nothing to root.
+#[cfg(unix)]
+#[test]
+fn the_app_data_folder_is_only_named_once_the_project_is_there() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const BESIDE: MessageKey = MessageKey::SessionSidecarNotWritable;
+    let s = generate(Sample::AvH264);
+    let d = dirs(&s, true);
+    let videos = d.media.parent().unwrap().to_path_buf();
+    let mode = |bits| fs::set_permissions(&videos, fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o555);
+    if fs::write(videos.join("probe"), "").is_ok() {
+        return;
+    }
+    let app = App::gui(&d);
+    let blocker = nowhere_to_save(&app, &d);
+    sleep(SETTLE);
+    assert_eq!(
+        (times_rejected(&app, BESIDE), times_rejected(&app, AUTOSAVE)),
+        (0, 1)
+    );
+    let m = app.mark();
+    fs::remove_file(blocker).unwrap();
+    app.wait_unsaved(m, false);
+    mode(0o755);
+    assert_eq!(times_rejected(&app, BESIDE), 1);
+    assert_eq!(implicit_segments(&d), Some(1));
+}

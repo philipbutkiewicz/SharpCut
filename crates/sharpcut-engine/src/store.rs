@@ -94,9 +94,17 @@ impl ProjectStore {
     pub fn implicit_path(&self, ids: &[MediaIdentity]) -> PathBuf {
         let keys: Vec<String> = ids.iter().map(MediaIdentity::key).collect();
         let parts: Vec<&[u8]> = keys.iter().map(|k| k.as_bytes()).collect();
-        self.root
-            .join("implicit")
+        self.implicit_dir()
             .join(format!("{}.sharpcut", fnv1a(&parts)))
+    }
+
+    fn implicit_dir(&self) -> PathBuf {
+        self.root.join("implicit")
+    }
+
+    /// `path` is absolute.
+    pub fn is_implicit(&self, path: &Path) -> bool {
+        std::path::absolute(self.implicit_dir()).is_ok_and(|d| path.parent() == Some(&d))
     }
 
     pub fn load_implicit(&self, ids: &[MediaIdentity]) -> Option<Project> {

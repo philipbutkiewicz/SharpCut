@@ -17,11 +17,29 @@ struct Control {
     cancelled: AtomicBool,
     paused: Mutex<bool>,
     changed: Condvar,
+    #[cfg(test)]
+    checks: AtomicU64,
+    #[cfg(test)]
+    cancel_at: Option<u64>,
 }
 
 impl CancelToken {
     pub fn new() -> CancelToken {
         CancelToken::default()
+    }
+
+    /// Cancels itself at this checkpoint, counted from 1.
+    #[cfg(test)]
+    pub(crate) fn cancelling_at(check: u64) -> CancelToken {
+        CancelToken(Arc::new(Control {
+            cancel_at: Some(check),
+            ..Control::default()
+        }))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn checks(&self) -> u64 {
+        self.0.checks.load(Ordering::SeqCst)
     }
 
     pub fn cancel(&self) {
@@ -42,6 +60,10 @@ impl CancelToken {
 
     /// Never call it holding a lock that others need.
     pub fn checkpoint(&self) -> bool {
+        #[cfg(test)]
+        if Some(self.0.checks.fetch_add(1, Ordering::SeqCst) + 1) == self.0.cancel_at {
+            self.cancel();
+        }
         let mut paused = self.paused();
         while *paused && !self.is_cancelled() {
             paused = self

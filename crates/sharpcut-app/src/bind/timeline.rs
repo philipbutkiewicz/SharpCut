@@ -260,6 +260,7 @@ fn publish(win: &MainWindow) {
     )));
     super::previews::view_changed(win);
     super::detect::view_changed(win);
+    super::segments::playhead_moved(win);
 }
 
 fn set_segments(win: &MainWindow, view: TimelineView) {
@@ -769,7 +770,10 @@ pub fn on_event(win: &MainWindow, event: &SessionEvent) {
                     }
                     publish(win);
                 }
-                None => state(win).set_position_fraction(f),
+                None => {
+                    state(win).set_position_fraction(f);
+                    super::segments::playhead_moved(win);
+                }
             }
         }
         _ => {}

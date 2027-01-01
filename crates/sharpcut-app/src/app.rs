@@ -173,6 +173,11 @@ impl AppHandle {
         });
     }
 
+    /// Writes the project to `path` first and drops `cmd` if that fails.
+    pub fn deliver_saving_as(&self, path: PathBuf, cmd: UiCommand) {
+        self.pass_on(cmd, |cmd| UiCommand::SaveAsThen(path, Box::new(cmd)));
+    }
+
     /// The session drops the changes only if `cmd` drops the project.
     pub fn deliver_discarding(&self, cmd: UiCommand) {
         self.pass_on(cmd, |cmd| UiCommand::DiscardThen {

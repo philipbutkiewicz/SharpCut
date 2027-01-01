@@ -213,6 +213,10 @@ msgstr "Dateien hinzufügen oder ablegen"
 msgid "Add or drop projects"
 msgstr "Projekte hinzufügen oder ablegen"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Add or drop videos"
+msgstr "Videos hinzufügen oder ablegen"
+
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Add projects"
 msgstr "Projekte hinzufügen"
@@ -258,6 +262,10 @@ msgstr "Alle Bilder"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "Already exported"
 msgstr "Bereits exportiert"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Already split"
+msgstr "Bereits geteilt"
 
 #: crates/sharpcut-app/ui/settings_shortcuts.slint
 msgid "Already used by {}"
@@ -1520,6 +1528,10 @@ msgctxt "side"
 msgid "Left"
 msgstr "Links"
 
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Length"
+msgstr "Dauer"
+
 #: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Licenses"
 msgstr "Lizenzen"
@@ -2105,6 +2117,14 @@ msgstr "Vorhandene Dateien überschreiben"
 msgid "Padding value"
 msgstr "Füllwert"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Part length in minutes"
+msgstr "Länge je Teil in Minuten"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Parts"
+msgstr "Teile"
+
 #: crates/sharpcut-app/ui/open_url.slint
 msgid "Password"
 msgstr "Passwort"
@@ -2161,7 +2181,7 @@ msgstr "Medienvorschauen vorab erstellen…"
 msgid "Pre-cache media previews"
 msgstr "Medienvorschauen vorab erstellen"
 
-#: crates/sharpcut-app/ui/export_dialog.slint
+#: crates/sharpcut-app/ui/dialogs_segments.slint
 msgid "Preparing…"
 msgstr "Vorbereitung…"
 
@@ -2665,6 +2685,10 @@ msgstr "Segmente"
 msgid "Segments imported from {name}"
 msgstr "Segmente aus {name} importiert"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Segments: {}"
+msgstr "Segmente: {}"
+
 #: crates/sharpcut-app/ui/tools/objects.slint
 msgid "Select all"
 msgstr "Alle auswählen"
@@ -2733,6 +2757,10 @@ msgstr "Einrichtung"
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "Setup is already running in another window."
 msgstr "Die Einrichtung läuft bereits in einem anderen Fenster."
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Several video tracks"
+msgstr "Mehrere Videospuren"
 
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "Shape"
@@ -2880,13 +2908,34 @@ msgstr "Tempo"
 msgid "Speed must be 0.25 to 4"
 msgstr "Die Geschwindigkeit muss zwischen 0.25 und 4 liegen"
 
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgctxt "action"
+msgid "Split"
+msgstr "Teilen"
+
 #: crates/sharpcut-app/ui/main.slint
 msgid "Split Cut"
 msgstr "Schnitt teilen"
 
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Every…"
+msgstr "In gleichen Abständen teilen…"
+
+#: crates/sharpcut-app/ui/main.slint
+msgid "Split Videos…"
+msgstr "Videos teilen…"
+
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Split cut"
 msgstr "Schnitt teilen"
+
+#: crates/sharpcut-app/ui/dialogs_segments.slint
+msgid "Split every"
+msgstr "In gleichen Abständen teilen"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Split videos"
+msgstr "Videos teilen"
 
 #: crates/sharpcut-app/ui/tools/models.slint
 msgid "Standard deviation"
@@ -3258,6 +3307,10 @@ msgstr "Die Ausgabedatei konnte nicht geschrieben werden"
 msgid "The output may be too large for the destination"
 msgstr "Die Ausgabe ist möglicherweise zu groß für das Ziel"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitIncomplete)
+msgid "The parts did not hold the whole video"
+msgstr "Die Teile enthielten nicht das ganze Video"
+
 #: crates/sharpcut-engine/src/messages.rs (PathTooLongUtf16)
 msgid ""
 "The path is too long: it is {actual} UTF-16 units and the limit is {limit} "
@@ -3376,9 +3429,17 @@ msgstr "Die Einstellungen konnten nicht gespeichert werden"
 msgid "The source file has no usable name"
 msgstr "Die Quelldatei hat keinen brauchbaren Namen"
 
+#: crates/sharpcut-engine/src/messages.rs (SplitJumpsBack)
+msgid "The timestamps jump back, remux the video first"
+msgstr "Die Zeitstempel springen zurück, das Video zuerst remuxen"
+
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The tools are {} to download and take {} on disk."
 msgstr "Die Werkzeuge: {} Download, {} auf der Festplatte."
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTracksChange)
+msgid "The tracks change midway, so the video cannot be split without damage"
+msgstr "Die Spuren ändern sich mittendrin, das Video lässt sich nicht ohne Schaden teilen"
 
 #: crates/sharpcut-app/ui/training/training.slint
 msgid "The video cannot be read."
@@ -3400,9 +3461,17 @@ msgstr "Das Video konnte nicht geöffnet werden"
 msgid "The video could not be read."
 msgstr "Das Video konnte nicht gelesen werden."
 
+#: crates/sharpcut-engine/src/messages.rs (SplitNoKeyframe)
+msgid "The video has no keyframe to split at"
+msgstr "Das Video hat keinen Keyframe zum Teilen"
+
 #: crates/sharpcut-engine/src/messages.rs (SessionBusyOpening)
 msgid "The video is still opening"
 msgstr "Das Video wird noch geöffnet"
+
+#: crates/sharpcut-engine/src/messages.rs (SplitTooShort)
+msgid "The video is too short to split"
+msgstr "Das Video ist zum Teilen zu kurz"
 
 #: crates/sharpcut-engine/src/messages.rs (ExportNoSegments)
 msgid "There are no segments to export"
@@ -3448,6 +3517,10 @@ msgstr "Diese Medien können nicht exportiert werden"
 msgid "This model is already installed."
 msgstr "Dieses Modell ist bereits installiert."
 
+#: crates/sharpcut-engine/src/messages.rs (SessionProjectNewer)
+msgid "This project was made with a newer version of SharpCut"
+msgstr "Dieses Projekt wurde mit einer neueren Version von SharpCut erstellt"
+
 #: crates/sharpcut-app/ui/tools/transform.slint
 msgid "This takes longer and loses some quality."
 msgstr "Das dauert länger und kostet etwas Qualität."
@@ -3475,6 +3548,10 @@ msgstr "Vollbild umschalten"
 #: crates/sharpcut-app/ui/action_labels.slint
 msgid "Toggle full screen"
 msgstr "Vollbild umschalten"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "Too short"
+msgstr "Zu kurz"
 
 #: crates/sharpcut-app/ui/main.slint
 msgid "Tools"
@@ -4176,6 +4253,10 @@ msgstr "{} von {} ausgewählt"
 #: crates/sharpcut-app/ui/tools/batch.slint
 msgid "{} of {} to export"
 msgstr "{} von {} zu exportieren"
+
+#: crates/sharpcut-app/ui/tools/split.slint
+msgid "{} of {} to split"
+msgstr "{} von {} zu teilen"
 
 #: crates/sharpcut-app/ui/precache.slint
 msgid "{} of {}: {}"
